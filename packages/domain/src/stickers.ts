@@ -2,14 +2,6 @@
 
 /** Letters and digits that can't be confused with each other (no I, O, 0 or 1). */
 export const STICKER_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-export const STICKER_RE = /^AC-[A-Z0-9]{5}$/;
-
-/** A new random sticker ID, "AC-XXXXX". The rebuild reserves these on the server so they're unique. */
-export function newStickerId(
-  random: (n: number) => Uint32Array = (n) => crypto.getRandomValues(new Uint32Array(n)),
-): string {
-  return "AC-" + Array.from(random(5), (x) => STICKER_ALPHABET[x % STICKER_ALPHABET.length]).join("");
-}
 
 /**
  * The sticker ID in a scanned QR code or typed text. Reads every format printed so far: app links

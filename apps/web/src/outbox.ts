@@ -129,10 +129,6 @@ export async function discard(id: string) {
   await refresh();
 }
 
-/** Is a completion for this job waiting to send? */
-export const pendingCompletion = (jobId: string) =>
-  items.find((i) => i.kind === "complete" && i.jobId === jobId) ?? null;
-
 // ---------- sending ----------
 
 const swap = (ids: string[], from: string, to: string) => ids.map((x) => (x === from ? to : x));

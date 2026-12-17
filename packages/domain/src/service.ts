@@ -6,14 +6,6 @@ import { fgas, type Fgas } from "./fgas";
 import { formatDate } from "./format";
 import { isServiceType, type ContactLogEntry, type Job, type Settings, type System } from "./types";
 
-/** Defaults for the settings these rules read (spec 02, "Business settings"). */
-export const RULE_DEFAULTS = {
-  defaultInterval: 12,
-  reminderLeadDays: 30,
-  chaseAfterDays: 14,
-  warrantyYears: 5,
-} as const;
-
 const byDateDesc = (a: Job, b: Job) =>
   (b.date ?? "").localeCompare(a.date ?? "") || (b.time ?? "").localeCompare(a.time ?? "");
 const byDateAsc = (a: Job, b: Job) =>

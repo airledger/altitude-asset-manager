@@ -9,3 +9,4 @@ supabase/.temp/
 supabase/.branches/
 e2e/report/
 e2e/test-results/
+.DS_Store
