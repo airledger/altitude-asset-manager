@@ -1,6 +1,6 @@
 # Fix progress (working notes, branch `claude/review-2026-12`)
 
-Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); steps 1–7 done; step 8: push, open PR, fix CI.
+Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 open, CI green (database, functions, app). Waiting for Lewis to merge; then PR 2 (typed DB).
 
 ## PR 1: security (in progress, not yet pushed)
 Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI runs pgTAP):

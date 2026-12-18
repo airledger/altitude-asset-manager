@@ -41,21 +41,21 @@ of what was found and what was done.
 ### 1. Security and data loss
 | # | Finding | Where | Status |
 |---|---|---|---|
-| S1 | Subcontractor who joins with a plain team code gets full engineer access (confirmed) | database.md | |
-| S2 | Text limit (300/day) can be bypassed: counted with the caller's token, log errors ignored (confirmed) | functions.md | |
-| S3 | Signatures and sign-offs on issued reports can be overwritten; fingerprint isn't of the PDF; times from device clock | reports.md, database.md | |
-| S4 | send-report: any member can email any business PDF with any text, no limit or log, any website origin | functions.md, reports.md | |
-| S5 | Accounts OAuth callback not tied to the person who started it (another company's books can be linked) | functions.md | |
-| S6 | Production deploy can run from any branch; actions unpinned; no Dependabot | database.md | |
-| S7 | Deleting an invoice deletes its card-payment records (confirmed) | money.md | |
-| S8 | Undoing an import cascades into later site notes, documents, contracts and portal data | database.md | |
-| S9 | Outbox, offline cache and phone reminders survive sign-out and act as the next user | jobs.md, shell.md | |
-| S10 | portal-notify: a customer can trigger unlimited emails to owners | functions.md, ops.md | |
-| S11 | CSV exports open to spreadsheet formula injection | domain.md | |
-| S12 | Subcontractor can move their job onto another install and read it | database.md | |
-| S13 | `create_business` ignores the invited email; `delete_business` callable directly, skipping file cleanup | database.md | |
-| S14 | Engineer limit not enforced on join; `org_limits` answers for any business | database.md | |
-| S15 | Pay links work on unchecked drafts; payments return-URL allowlist too wide | money.md, functions.md | |
+| S1 | Subcontractor who joins with a plain team code gets full engineer access (confirmed) | database.md | Fixed in #71 |
+| S2 | Text limit (300/day) can be bypassed: counted with the caller's token, log errors ignored (confirmed) | functions.md | Fixed in #71 |
+| S3 | Signatures and sign-offs on issued reports can be overwritten; fingerprint isn't of the PDF; times from device clock | reports.md, database.md | Fixed in #71 |
+| S4 | send-report: any member can email any business PDF with any text, no limit or log, any website origin | functions.md, reports.md | Fixed in #71 |
+| S5 | Accounts OAuth callback not tied to the person who started it (another company's books can be linked) | functions.md | Fixed in #71 |
+| S6 | Production deploy can run from any branch; actions unpinned; no Dependabot | database.md | Fixed in #71 |
+| S7 | Deleting an invoice deletes its card-payment records (confirmed) | money.md | Fixed in #71 |
+| S8 | Undoing an import cascades into later site notes, documents, contracts and portal data | database.md | Fixed in #71 |
+| S9 | Outbox, offline cache and phone reminders survive sign-out and act as the next user | jobs.md, shell.md | Fixed in #71 |
+| S10 | portal-notify: a customer can trigger unlimited emails to owners | functions.md, ops.md | Fixed in #71 |
+| S11 | CSV exports open to spreadsheet formula injection | domain.md | Fixed in #71 |
+| S12 | Subcontractor can move their job onto another install and read it | database.md | Fixed in #71 |
+| S13 | `create_business` ignores the invited email; `delete_business` callable directly, skipping file cleanup | database.md | Fixed in #71 |
+| S14 | Engineer limit not enforced on join; `org_limits` answers for any business | database.md | Fixed in #71 |
+| S15 | Pay links work on unchecked drafts; payments return-URL allowlist too wide | money.md, functions.md | Return URL fixed in #71; draft pay links in bugs PR (B17) |
 
 ### 2. Wrong figures or broken work in normal use
 | # | Finding | Where | Status |
