@@ -1,6 +1,6 @@
 # Fix progress (working notes, branch `claude/review-2026-12`)
 
-Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 open, CI green (database, functions, app). Waiting for Lewis to merge; then PR 2 (typed DB).
+Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 MERGED 18 Dec (beta updated OK). PR 2 in progress: draft #77, branch claude/typed-database.
 
 ## PR 1: security (in progress, not yet pushed)
 Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI runs pgTAP):
@@ -33,3 +33,17 @@ Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI run
 8. `npm run check`, push, open PR, fix CI, tick S items in README.md.
 
 Then PR 2 (typed DB) onwards, per README.md. At the very end: handover doc for Codex to cross-check everything.
+
+## PR 2: typed database (draft #77, branch `claude/typed-database`)
+Done:
+- CI generates `supabase/database.types.ts` from the migrations and fails if it's stale (artifact "database-types").
+- `supabase/database.ts`: nullable function args, trigger-filled `units.asset_no`, `Checked` value lists (kept in
+  step by `supabase/tests/26_checked_values.sql`), `Row/Insert/Update/Returns`; app `Write<table>` in supabase.ts.
+- Client is `SupabaseClient<Database>` everywhere; hand-written row types are `Pick<Row<...>>`.
+- `apps/web/src/db.ts` (`fail/rows/one/maybe`) replaces 11 copies of `fail`; 18 result casts removed.
+- Bug found by compiler: documents kinds insurance/certificate had no label (fixed).
+Next:
+1. Remove the remaining ~53 `as` casts on query results (grep "data as |as unknown as" apps/web/src).
+2. Check every write's row count (update/delete that changes nothing should say so).
+3. Functions: use `Database` types in supabase/functions (createClient<Database>).
+4. Mark CI green, PR ready for Lewis, tick Q1 in README.
