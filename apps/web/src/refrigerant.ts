@@ -2,6 +2,7 @@
 // a completed job. The log is a database view over the job records (refrigerant_log), so it always matches them.
 import { REFRIGERANT_GWP, formatUk, type Cell } from "@airledger/domain";
 import type { Db, Row } from "./supabase";
+import { fail } from "./db";
 
 export type CylinderKind = "new" | "recovery";
 export type CylinderStatus = "in_use" | "empty" | "returned";
@@ -52,9 +53,6 @@ export const STATUS_LABEL: Record<CylinderStatus, string> = {
   returned: "Returned",
 };
 
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
 const num = (v: unknown) => Number(v ?? 0);
 const round = (n: number) => Math.round(n * 1000) / 1000;
 

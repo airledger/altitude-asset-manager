@@ -5,6 +5,7 @@ import type { Db, Row, Write } from "./supabase";
 import type { Job, Material, MaterialLine, Unit } from "@airledger/domain";
 import type { New, UnitRow } from "./assets";
 import { appOrigin } from "./native";
+import { fail, one as only, rows } from "./db";
 
 export const CHECKS = {
   filters: "Filters cleaned or replaced",
@@ -234,10 +235,6 @@ export const toPart = (l: MaterialLine): PartRow => ({
 const JOB_LIST =
   "*, job_leak_checks(performed), systems(id, name, site_address, site_postcode, access_notes, client_id, clients(name, contact_name, phone)), people(name, sub)";
 
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
-
 /** userId is the signed-in user, for "my" jobs and calendar. */
 export function jobsApi(sb: Db, orgId: string, userId = "") {
   /**
@@ -260,32 +257,30 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     orgId,
     /** Every job in the business, soonest first, with its install and client. */
     async jobs(): Promise<JobListRow[]> {
-      const { data, error } = await sb
-        .from("jobs")
-        .select(JOB_LIST)
-        .eq("org_id", orgId)
-        .is("deleted_at", null)
-        .order("date", { ascending: true })
-        .order("time", { ascending: true });
-      fail(error);
-      return (data ?? []) as JobListRow[];
+      return rows(
+        await sb
+          .from("jobs")
+          .select(JOB_LIST)
+          .eq("org_id", orgId)
+          .is("deleted_at", null)
+          .order("date", { ascending: true })
+          .order("time", { ascending: true }),
+      );
     },
 
     async systemJobs(systemId: string): Promise<JobListRow[]> {
-      const { data, error } = await sb
-        .from("jobs")
-        .select(JOB_LIST)
-        .eq("system_id", systemId)
-        .is("deleted_at", null)
-        .order("date", { ascending: false });
-      fail(error);
-      return (data ?? []) as JobListRow[];
+      return rows(
+        await sb
+          .from("jobs")
+          .select(JOB_LIST)
+          .eq("system_id", systemId)
+          .is("deleted_at", null)
+          .order("date", { ascending: false }),
+      );
     },
 
     async job(id: string): Promise<JobListRow | null> {
-      const { data, error } = await sb.from("jobs").select(JOB_LIST).eq("id", id).maybeSingle();
-      fail(error);
-      return data as JobListRow | null;
+      return only(await sb.from("jobs").select(JOB_LIST).eq("id", id).maybeSingle());
     },
 
     async saveJob(row: Write<"jobs">) {
@@ -389,23 +384,23 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     },
     /** The business's cylinders, to pick which one gas came from or went into. */
     async cylinders(): Promise<CylinderOption[]> {
-      const { data, error } = await sb
-        .from("cylinders")
-        .select("id, code, refrigerant, kind, status")
-        .eq("org_id", orgId)
-        .order("code");
-      fail(error);
-      return (data ?? []) as CylinderOption[];
+      return rows(
+        await sb
+          .from("cylinders")
+          .select("id, code, refrigerant, kind, status")
+          .eq("org_id", orgId)
+          .order("code"),
+      );
     },
     async materials(): Promise<MaterialRow[]> {
-      const { data, error } = await sb
-        .from("materials")
-        .select("id, name, supplier, sku, applies_to, qty_per, needed_when, active")
-        .eq("org_id", orgId)
-        .is("deleted_at", null)
-        .order("name");
-      fail(error);
-      return (data ?? []) as MaterialRow[];
+      return rows(
+        await sb
+          .from("materials")
+          .select("id, name, supplier, sku, applies_to, qty_per, needed_when, active")
+          .eq("org_id", orgId)
+          .is("deleted_at", null)
+          .order("name"),
+      );
     },
 
     /** Owner only. */
@@ -433,14 +428,14 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
 
     /** The team: everyone who can be booked on a job, active first, then by name. */
     async people(): Promise<PersonRow[]> {
-      const { data, error } = await sb
-        .from("people")
-        .select("id, user_id, name, email, phone, fgas_cert, active, sub, company")
-        .eq("org_id", orgId)
-        .order("active", { ascending: false })
-        .order("name");
-      fail(error);
-      return (data ?? []) as PersonRow[];
+      return rows(
+        await sb
+          .from("people")
+          .select("id, user_id, name, email, phone, fgas_cert, active, sub, company")
+          .eq("org_id", orgId)
+          .order("active", { ascending: false })
+          .order("name"),
+      );
     },
 
     /** The signed-in user's own row in the team, if they have one. */
@@ -479,20 +474,18 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
 
     /** Owner: an invite link locked to the person's email. A new one replaces any unused one. */
     async invitePerson(personId: string): Promise<string> {
-      const { data, error } = await sb.rpc("invite_person", { p_person: personId });
-      fail(error);
-      return data as string;
+      return only(await sb.rpc("invite_person", { p_person: personId }));
     },
 
     /** The private calendar feed token for a person, or for every job (null, owners only). */
     async calendarToken(personId: string | null, renew = false): Promise<string> {
-      const { data, error } = await sb.rpc("calendar_link", {
-        p_org: orgId,
-        p_person: personId,
-        p_new: renew,
-      });
-      fail(error);
-      return data as string;
+      return only(
+        await sb.rpc("calendar_link", {
+          p_org: orgId,
+          p_person: personId,
+          p_new: renew,
+        }),
+      );
     },
 
     async defaultEngineer(): Promise<string> {

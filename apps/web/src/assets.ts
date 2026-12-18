@@ -5,6 +5,7 @@ import type { StickerDesign } from "./sticker";
 import type { Db, Insert, Json, Row, Update } from "./supabase";
 import type { Settings, System } from "@airledger/domain";
 import { isNetworkError, keepDocument, savedDocument } from "./offline";
+import { fail, one, rows } from "./db";
 
 export const PREFERRED_CONTACT = ["Email", "Phone", "Text message", "WhatsApp"] as const;
 export const INDOOR_TYPES = [
@@ -200,10 +201,6 @@ export const fillTemplate = (t: string, map: Record<string, string>) =>
 
 export type New<T> = Omit<T, "id"> & { id?: string | undefined };
 
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
-
 export function toDomain(s: SystemRow): System {
   return {
     id: s.id,
@@ -287,28 +284,19 @@ export function assets(sb: Db, orgId: string) {
     },
 
     async client(id: string): Promise<ClientRow | null> {
-      const { data, error } = await sb.from("clients").select("*").eq("id", id).maybeSingle();
-      fail(error);
-      return data as ClientRow | null;
+      return one(await sb.from("clients").select("*").eq("id", id).maybeSingle());
     },
 
     saveClient: (row: New<ClientRow>) => save("clients", row),
 
     async systems(clientId: string): Promise<SystemRow[]> {
-      const { data, error } = await sb
-        .from("systems")
-        .select("*")
-        .eq("client_id", clientId)
-        .is("deleted_at", null)
-        .order("name");
-      fail(error);
-      return (data ?? []) as SystemRow[];
+      return rows(
+        await sb.from("systems").select("*").eq("client_id", clientId).is("deleted_at", null).order("name"),
+      );
     },
 
     async system(id: string): Promise<SystemRow | null> {
-      const { data, error } = await sb.from("systems").select("*").eq("id", id).maybeSingle();
-      fail(error);
-      return data as SystemRow | null;
+      return one(await sb.from("systems").select("*").eq("id", id).maybeSingle());
     },
 
     saveSystem: (row: New<SystemRow>) => save("systems", row),
@@ -334,24 +322,13 @@ export function assets(sb: Db, orgId: string) {
     },
 
     async units(systemId: string): Promise<UnitRow[]> {
-      const { data, error } = await sb
-        .from("units")
-        .select("*")
-        .eq("system_id", systemId)
-        .order("created_at");
-      fail(error);
-      return (data ?? []) as UnitRow[];
+      return rows(await sb.from("units").select("*").eq("system_id", systemId).order("created_at"));
     },
 
     async unitByCode(code: string): Promise<UnitRow | null> {
-      const { data, error } = await sb
-        .from("units")
-        .select("*")
-        .eq("org_id", orgId)
-        .eq("sticker_code", code)
-        .maybeSingle();
-      fail(error);
-      return data as UnitRow | null;
+      return one(
+        await sb.from("units").select("*").eq("org_id", orgId).eq("sticker_code", code).maybeSingle(),
+      );
     },
 
     /** A new unit without a pre-printed sticker gets a code reserved on the server, so it's unique. */
@@ -399,9 +376,7 @@ export function assets(sb: Db, orgId: string) {
 
     /** Reserves new sticker codes for printing (1–210 for anyone, up to 5,000 for owners). */
     async reserveStickers(count: number): Promise<string[]> {
-      const { data, error } = await sb.rpc("reserve_stickers", { p_org: orgId, p_count: count });
-      fail(error);
-      return data as string[];
+      return one(await sb.rpc("reserve_stickers", { p_org: orgId, p_count: count }));
     },
 
     /** Installs to pick from when registering a sticker: newest first, with the client's name. */
@@ -418,14 +393,14 @@ export function assets(sb: Db, orgId: string) {
     },
 
     async siteRecords(systemId: string): Promise<SiteRecordRow[]> {
-      const { data, error } = await sb
-        .from("site_records")
-        .select("id, system_id, unit_id, kind, date, author, text, photo_file_ids")
-        .eq("system_id", systemId)
-        .order("date", { ascending: false })
-        .order("created_at", { ascending: false });
-      fail(error);
-      return (data ?? []) as SiteRecordRow[];
+      return rows(
+        await sb
+          .from("site_records")
+          .select("id, system_id, unit_id, kind, date, author, text, photo_file_ids")
+          .eq("system_id", systemId)
+          .order("date", { ascending: false })
+          .order("created_at", { ascending: false }),
+      );
     },
 
     saveSiteRecord: (row: New<SiteRecordRow>) => save("site_records", row),
@@ -459,13 +434,13 @@ export function assets(sb: Db, orgId: string) {
     },
 
     async documents(systemId: string): Promise<DocumentRow[]> {
-      const { data, error } = await sb
-        .from("documents")
-        .select("id, system_id, unit_id, job_id, kind, name, file_id, created_at")
-        .eq("system_id", systemId)
-        .order("created_at", { ascending: false });
-      fail(error);
-      return (data ?? []) as DocumentRow[];
+      return rows(
+        await sb
+          .from("documents")
+          .select("id, system_id, unit_id, job_id, kind, name, file_id, created_at")
+          .eq("system_id", systemId)
+          .order("created_at", { ascending: false }),
+      );
     },
 
     /** Uploads a document (PDF or photo) into the business's folder and files it against the install. */
@@ -640,25 +615,25 @@ export function assets(sb: Db, orgId: string) {
     },
 
     async stickerBatches(): Promise<StickerBatch[]> {
-      const { data, error } = await sb
-        .from("sticker_batches")
-        .select("id, quantity, design, note, created_at")
-        .eq("org_id", orgId)
-        .order("created_at", { ascending: false });
-      fail(error);
-      return (data ?? []) as StickerBatch[];
+      return rows(
+        await sb
+          .from("sticker_batches")
+          .select("id, quantity, design, note, created_at")
+          .eq("org_id", orgId)
+          .order("created_at", { ascending: false }),
+      );
     },
 
     /** Owner only: reserves `count` new codes as one batch, printed in `design`. Returns the batch id. */
     async createStickerBatch(count: number, design: StickerDesign, note: string): Promise<string> {
-      const { data, error } = await sb.rpc("create_sticker_batch", {
-        p_org: orgId,
-        p_count: count,
-        p_design: design,
-        p_note: note,
-      });
-      fail(error);
-      return data as string;
+      return one(
+        await sb.rpc("create_sticker_batch", {
+          p_org: orgId,
+          p_count: count,
+          p_design: design,
+          p_note: note,
+        }),
+      );
     },
 
     /** A batch's codes, in order (fetched 1,000 at a time). */
@@ -680,21 +655,19 @@ export function assets(sb: Db, orgId: string) {
 
     /** Every unit in the business (for orders and the asset register). */
     async allUnits(): Promise<UnitRow[]> {
-      const { data, error } = await sb.from("units").select("*").eq("org_id", orgId).order("asset_no");
-      fail(error);
-      return (data ?? []) as UnitRow[];
+      return rows(await sb.from("units").select("*").eq("org_id", orgId).order("asset_no"));
     },
 
     /** Every contact logged against an install, oldest first. */
     async contactLogs(): Promise<ContactLogRow[]> {
-      const { data, error } = await sb
-        .from("contact_logs")
-        .select("id, system_id, date, method, note")
-        .eq("org_id", orgId)
-        .order("date")
-        .order("created_at");
-      fail(error);
-      return (data ?? []) as ContactLogRow[];
+      return rows(
+        await sb
+          .from("contact_logs")
+          .select("id, system_id, date, method, note")
+          .eq("org_id", orgId)
+          .order("date")
+          .order("created_at"),
+      );
     },
 
     async logContact(row: Omit<ContactLogRow, "id">): Promise<void> {
@@ -722,15 +695,15 @@ export function assets(sb: Db, orgId: string) {
     },
 
     async ruleSettings(): Promise<RuleSettings | null> {
-      const { data, error } = await sb
-        .from("org_settings")
-        .select(
-          "default_interval_months, reminder_lead_days, chase_after_days, warranty_years, phone, app_url",
-        )
-        .eq("org_id", orgId)
-        .maybeSingle();
-      fail(error);
-      return data as RuleSettings | null;
+      return one(
+        await sb
+          .from("org_settings")
+          .select(
+            "default_interval_months, reminder_lead_days, chase_after_days, warranty_years, phone, app_url",
+          )
+          .eq("org_id", orgId)
+          .maybeSingle(),
+      );
     },
   };
 }

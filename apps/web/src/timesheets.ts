@@ -1,6 +1,7 @@
 // Timesheets (part 2): each person on a job taps Set off, Arrived and Finished. Travel is set off to arrived,
 // time on site is arrived to finished. Owners see the hours per person per week and can correct them.
 import type { Db, Row } from "./supabase";
+import { fail, rows } from "./db";
 
 export type Stage = "travel" | "arrived" | "left";
 
@@ -17,10 +18,6 @@ export interface TimesheetRow extends JobTime {
     systems: { name: string; clients: { name: string } | null } | null;
   } | null;
 }
-
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
 
 /** Hours between two times, to the nearest minute; 0 when either is missing. */
 export function hoursBetween(from: string | null, to: string | null): number {
@@ -106,9 +103,7 @@ export function timesApi(sb: Db, orgId: string) {
   const cols = "job_id, user_id, name, travel_at, arrived_at, left_at";
   return {
     async forJob(jobId: string): Promise<JobTime[]> {
-      const { data, error } = await sb.from("job_times").select(cols).eq("job_id", jobId).order("name");
-      fail(error);
-      return (data ?? []) as JobTime[];
+      return rows(await sb.from("job_times").select(cols).eq("job_id", jobId).order("name"));
     },
     /** The signed-in person's tap, at the time it was made. */
     async clock(jobId: string, stage: Stage, at: string, name: string): Promise<void> {

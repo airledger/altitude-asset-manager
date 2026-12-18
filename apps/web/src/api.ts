@@ -1,5 +1,6 @@
 // Everything the app asks Supabase for. Screens call these, so tests can pass a fake client.
 import type { Db } from "./supabase";
+import { fail, one } from "./db";
 
 /** A subcontractor ("sub") sees only the jobs booked to them. */
 export type Role = "owner" | "member" | "sub";
@@ -35,9 +36,6 @@ export type InviteInfo = {
 };
 
 /** Supabase errors come back as objects; turn them into a sentence for the screen. */
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
 
 export function api(sb: Db) {
   return {
@@ -81,26 +79,22 @@ export function api(sb: Db) {
     },
 
     async createBusiness(name: string, code: string | null): Promise<string> {
-      const { data, error } = await sb.rpc("create_business", { p_name: name, p_code: code });
-      fail(error);
-      return data as string;
+      return one(await sb.rpc("create_business", { p_name: name, p_code: code }));
     },
 
     async joinBusiness(code: string): Promise<string> {
-      const { data, error } = await sb.rpc("join_business", { p_code: code });
-      fail(error);
-      return data as string;
+      return one(await sb.rpc("join_business", { p_code: code }));
     },
 
     async updateBusiness(id: string, name: string, slug: string, logoUrl: string | null): Promise<string> {
-      const { data, error } = await sb.rpc("update_business", {
-        p_org: id,
-        p_name: name,
-        p_slug: slug,
-        p_logo_url: logoUrl,
-      });
-      fail(error);
-      return data as string;
+      return one(
+        await sb.rpc("update_business", {
+          p_org: id,
+          p_name: name,
+          p_slug: slug,
+          p_logo_url: logoUrl,
+        }),
+      );
     },
 
     async uploadLogo(orgId: string, file: File): Promise<string> {
@@ -150,9 +144,7 @@ export function api(sb: Db) {
     },
 
     async createInvite(orgId: string, email: string): Promise<string> {
-      const { data, error } = await sb.rpc("create_invite", { p_org: orgId, p_email: email || null });
-      fail(error);
-      return data as string;
+      return one(await sb.rpc("create_invite", { p_org: orgId, p_email: email || null }));
     },
 
     async revokeInvite(code: string): Promise<void> {

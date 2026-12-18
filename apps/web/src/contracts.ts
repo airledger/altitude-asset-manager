@@ -4,6 +4,7 @@
 // (book_contract_visits, renew_contract, bill_due_contracts) so two devices can't double up.
 import type { Db, Row } from "./supabase";
 import { addDays, addMonths } from "@airledger/domain";
+import { fail, rows } from "./db";
 
 export const VISITS_PER_YEAR = [1, 2, 3, 4, 6, 12] as const;
 export const VISIT_TYPES = ["Annual service", "Leak check"] as const;
@@ -37,10 +38,6 @@ export type ContractPriceRow = Pick<
 >;
 
 export type ContractInput = Omit<ContractRow, "id" | "contract_systems" | "status"> & { id?: string };
-
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
 
 /** A contract runs a year from its start unless told otherwise. */
 export const defaultEnd = (start: string) => addMonths(start, 12);
@@ -76,24 +73,24 @@ export function priceText(p: Pick<ContractPriceRow, "price" | "billing">): strin
 export function contractsApi(sb: Db, orgId: string) {
   const api = {
     async forClient(clientId: string): Promise<ContractRow[]> {
-      const { data, error } = await sb
-        .from("contracts")
-        .select("*, contract_systems(system_id)")
-        .eq("client_id", clientId)
-        .order("end_date", { ascending: false });
-      fail(error);
-      return (data ?? []) as ContractRow[];
+      return rows(
+        await sb
+          .from("contracts")
+          .select("*, contract_systems(system_id)")
+          .eq("client_id", clientId)
+          .order("end_date", { ascending: false }),
+      );
     },
 
     /** Owners only: engineers get an empty list from the database. */
     async prices(ids: string[]): Promise<ContractPriceRow[]> {
       if (!ids.length) return [];
-      const { data, error } = await sb
-        .from("contract_prices")
-        .select("contract_id, price, billing, next_bill_date")
-        .in("contract_id", ids);
-      fail(error);
-      return (data ?? []) as ContractPriceRow[];
+      return rows(
+        await sb
+          .from("contract_prices")
+          .select("contract_id, price, billing, next_bill_date")
+          .in("contract_id", ids),
+      );
     },
 
     /** The next booked visit for each contract. */

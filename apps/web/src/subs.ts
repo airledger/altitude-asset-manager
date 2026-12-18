@@ -2,6 +2,7 @@
 // sure of it), accept or decline them, send their charge once a job is done, and keep their insurance and
 // certificates on file. Owners approve charges and see whose papers are running out.
 import type { Db, Row } from "./supabase";
+import { fail } from "./db";
 
 export type ChargeStatus = "submitted" | "approved" | "rejected";
 /**
@@ -119,9 +120,6 @@ export function chargeCsvRows(rows: SubChargeRow[]): string[][] {
 }
 
 const safeName = (n: string) => n.replace(/[^\w.-]+/g, "-").slice(-80) || "file";
-const fail = (error: { message: string } | null) => {
-  if (error) throw new Error(error.message);
-};
 const CHARGE = "id, job_id, person_id, amount, note, their_ref, status, reply, submitted_at, decided_at";
 const PAPER = "id, person_id, kind, name, file_id, expires_on, created_at";
 

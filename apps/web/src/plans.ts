@@ -2,6 +2,7 @@
 // every business with who to bill each month (as a Xero import, collected by Adfin Direct Debit).
 import { toCsv, type Cell } from "@airledger/domain";
 import type { Db, Row } from "./supabase";
+import { fail, rows } from "./db";
 
 /**
  * `assets`: null: unlimited.
@@ -40,6 +41,7 @@ export type PlatformSettings = Pick<
   Row<"platform">,
   "require_invite" | "dd_setup_url" | "vat_registered" | "trial_days"
 >;
+/** One business in the platform list: its org_plans row plus counts, as platform_businesses() returns it. */
 export type PlatformBusiness = OrgPlan & {
   name: string;
   created_at: string;
@@ -156,18 +158,13 @@ export function billingCsv(rows: PlatformBusiness[], month: string, vat: boolean
   return toCsv(out);
 }
 
-const fail = (error: { message: string } | null) => {
-  if (error) throw new Error(error.message);
-};
 const ORG_PLAN =
   "org_id, plan, billing, status, trial_ends, extra_engineers, billing_name, billing_email, chosen_at, dd_status, dd_ref, paid_until";
 
 export function plansApi(sb: Db) {
   return {
     async plans(): Promise<Plan[]> {
-      const { data, error } = await sb.from("plans").select("*").order("sort");
-      fail(error);
-      return (data ?? []) as Plan[];
+      return rows(await sb.from("plans").select("*").order("sort"));
     },
     /** The business's plan; null if it can't be read (an engineer's view of an older database). */
     async mine(orgId: string): Promise<OrgPlan | null> {
@@ -219,9 +216,9 @@ export function plansApi(sb: Db) {
       return (data ?? []).length > 0;
     },
     async businesses(): Promise<PlatformBusiness[]> {
-      const { data, error } = await sb.rpc("platform_businesses");
-      fail(error);
-      return (data ?? []) as PlatformBusiness[];
+      // The generator types every column a function returns as never null and its text as plain text; this list
+      // is org_plans columns (nullable, check-constrained, as in OrgPlan) plus counts.
+      return rows(await sb.rpc("platform_businesses")) as unknown as PlatformBusiness[];
     },
     async setPlan(
       orgId: string,

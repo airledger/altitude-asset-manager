@@ -2,6 +2,7 @@
 // functions, which check they belong to the client first; the business's own side (invites, requests) goes
 // through the normal tables with row-level security.
 import type { Db } from "./supabase";
+import { fail, one, rows } from "./db";
 
 export type MyPortal = {
   client_id: string;
@@ -97,10 +98,6 @@ export type OpenRequest = {
   systems: { name: string; site_postcode: string } | null;
 };
 
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
-
 export function portalApi(sb: Db) {
   const notify = (body: Record<string, string>) =>
     void Promise.resolve()
@@ -110,9 +107,7 @@ export function portalApi(sb: Db) {
   return {
     // ---------- customers ----------
     async mine(): Promise<MyPortal[]> {
-      const { data, error } = await sb.rpc("my_portals");
-      fail(error);
-      return (data ?? []) as MyPortal[];
+      return rows(await sb.rpc("my_portals"));
     },
     async inviteInfo(code: string): Promise<{ orgName: string; clientName: string; email: string } | null> {
       const { data, error } = await sb.rpc("portal_invite_info", { p_code: code });
@@ -123,19 +118,16 @@ export function portalApi(sb: Db) {
       return row?.valid ? { orgName: row.org_name, clientName: row.client_name, email: row.email } : null;
     },
     async accept(code: string): Promise<string> {
-      const { data, error } = await sb.rpc("accept_portal_invite", { p_code: code });
-      fail(error);
-      return data as string;
+      return one(await sb.rpc("accept_portal_invite", { p_code: code }));
     },
     async overview(clientId: string): Promise<PortalOverview> {
-      const { data, error } = await sb.rpc("portal_overview", { p_client: clientId });
-      fail(error);
-      return data as PortalOverview;
+      // A JSON document the database builds (public.portal_overview, tested in supabase/tests/11_portal.sql);
+      // PortalOverview is its shape.
+      return one(await sb.rpc("portal_overview", { p_client: clientId })) as unknown as PortalOverview;
     },
     async slots(clientId: string): Promise<Slot[]> {
-      const { data, error } = await sb.rpc("portal_slots", { p_client: clientId });
-      fail(error);
-      return (data ?? []) as Slot[];
+      const all = rows(await sb.rpc("portal_slots", { p_client: clientId }));
+      return all.flatMap((s) => (s.part === "am" || s.part === "pm" ? [{ day: s.day, part: s.part }] : []));
     },
     async request(a: {
       clientId: string;
@@ -197,9 +189,7 @@ export function portalApi(sb: Db) {
       };
     },
     async createInvite(clientId: string, email: string): Promise<string> {
-      const { data, error } = await sb.rpc("create_portal_invite", { p_client: clientId, p_email: email });
-      fail(error);
-      return data as string;
+      return one(await sb.rpc("create_portal_invite", { p_client: clientId, p_email: email }));
     },
     async removeAccess(clientId: string, userId: string): Promise<void> {
       const { error } = await sb

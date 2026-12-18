@@ -32,7 +32,7 @@ async function call<T>(sb: Db, body: Record<string, unknown>): Promise<T> {
     const out = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
     throw new Error((out as { error?: string } | null)?.error || error.message);
   }
-  return data as T;
+  return data;
 }
 
 /** The link to send a customer: the app's own address, so it looks like the business's app, not a server. */

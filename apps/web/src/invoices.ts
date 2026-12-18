@@ -22,6 +22,7 @@ import {
 import { toDomain, type ClientRow, type SystemRow, type UnitRow } from "./assets";
 import { toJob, toLine, toUnit, type JobRecord, type JobRow, type MaterialRow } from "./jobs";
 import { appOrigin } from "./native";
+import { fail, one, rows } from "./db";
 
 /** The live link to Xero or QuickBooks, as owners see it (never the tokens). */
 export type AccountsConnection = {
@@ -117,9 +118,6 @@ export type InvoiceRow = Pick<
   jobs: { id: string; type: string; date: string | null } | null;
 };
 
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
 const n = (v: unknown) => (v == null || v === "" ? null : Number(v));
 
 export const toLines = (rows: LineRow[]): InvoiceLine[] =>
@@ -251,7 +249,7 @@ export function invoicesApi(sb: Db, orgId: string) {
       const out = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
       throw new Error((out as { error?: string } | null)?.error || error.message);
     }
-    return data as T;
+    return data;
   }
   type Upserted = "price_list" | "material_prices" | "client_billing" | "job_quotes" | "invoice_counters";
   /** Adds or replaces this business's row, matched on `key` (with the business). */
@@ -275,12 +273,9 @@ export function invoicesApi(sb: Db, orgId: string) {
     savePriceList: (row: PriceListRow) => upsert("price_list", { ...row }, "org_id"),
 
     async materialPrices(): Promise<MaterialPriceRow[]> {
-      const { data, error } = await sb
-        .from("material_prices")
-        .select("material_id, cost, sell, chargeable")
-        .eq("org_id", orgId);
-      fail(error);
-      return (data ?? []) as MaterialPriceRow[];
+      return rows(
+        await sb.from("material_prices").select("material_id, cost, sell, chargeable").eq("org_id", orgId),
+      );
     },
     saveMaterialPrice: (row: MaterialPriceRow) => upsert("material_prices", { ...row }, "material_id"),
 
@@ -294,12 +289,12 @@ export function invoicesApi(sb: Db, orgId: string) {
       return (data as ClientBillingRow | null) ?? null;
     },
     async allClientBilling(): Promise<ClientBillingRow[]> {
-      const { data, error } = await sb
-        .from("client_billing")
-        .select("client_id, plan_price, plan_billing, accounts_name, sage_ref")
-        .eq("org_id", orgId);
-      fail(error);
-      return (data ?? []) as ClientBillingRow[];
+      return rows(
+        await sb
+          .from("client_billing")
+          .select("client_id, plan_price, plan_billing, accounts_name, sage_ref")
+          .eq("org_id", orgId),
+      );
     },
     saveClientBilling: (row: ClientBillingRow) => upsert("client_billing", { ...row }, "client_id"),
 
@@ -354,14 +349,14 @@ export function invoicesApi(sb: Db, orgId: string) {
     },
 
     async invoices(): Promise<InvoiceRow[]> {
-      const { data, error } = await sb
-        .from("invoices")
-        .select("*, invoice_lines(*), clients(name, email), jobs(id, type, date)")
-        .eq("org_id", orgId)
-        .order("date", { ascending: false })
-        .limit(2000);
-      fail(error);
-      return (data ?? []) as InvoiceRow[];
+      return rows(
+        await sb
+          .from("invoices")
+          .select("*, invoice_lines(*), clients(name, email), jobs(id, type, date)")
+          .eq("org_id", orgId)
+          .order("date", { ascending: false })
+          .limit(2000),
+      );
     },
     async invoice(id: string): Promise<InvoiceRow | null> {
       const { data, error } = await sb
@@ -428,19 +423,19 @@ export function invoicesApi(sb: Db, orgId: string) {
       accounts: AccountsSettings;
       auto: boolean;
     }): Promise<string> {
-      const { data, error } = await sb.rpc("create_invoice", {
-        p_org: orgId,
-        p_client: a.clientId,
-        p_job: a.jobId,
-        p_date: a.date,
-        p_due_date: addDays(a.date, Number(a.accounts.payment_days) || 0),
-        p_reference: a.reference,
-        p_vat: a.accounts.vat_registered,
-        p_lines: a.lines,
-        p_auto: a.auto,
-      });
-      fail(error);
-      return data as string;
+      return one(
+        await sb.rpc("create_invoice", {
+          p_org: orgId,
+          p_client: a.clientId,
+          p_job: a.jobId,
+          p_date: a.date,
+          p_due_date: addDays(a.date, Number(a.accounts.payment_days) || 0),
+          p_reference: a.reference,
+          p_vat: a.accounts.vat_registered,
+          p_lines: a.lines,
+          p_auto: a.auto,
+        }),
+      );
     },
 
     async setBilling(jobId: string, billing: "plan" | "pending"): Promise<void> {

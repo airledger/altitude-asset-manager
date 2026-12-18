@@ -6,6 +6,7 @@ import type { FormField } from "./forms";
 import { newReportRef, reportFingerprint, type IsoDate } from "@airledger/domain";
 import type { ClientRow, SystemRow, UnitRow } from "./assets";
 import { toJob, type JobListRow, type JobRecord } from "./jobs";
+import { fail, one, rows } from "./db";
 
 export type SignoffRow = Pick<
   Row<"job_signoffs">,
@@ -50,10 +51,6 @@ export type ReportSettings = Pick<
   Row<"org_settings">,
   "report_email" | "auto_email_reports" | "email" | "review_link" | "review_requests" | "review_gap_months"
 >;
-
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
 
 /** The latest revision first. */
 export const latest = (reports: ReportRow[]) => [...reports].sort((a, b) => b.rev - a.rev)[0] ?? null;
@@ -162,38 +159,45 @@ export function reportsApi(sb: Db, orgId: string) {
     async issue(r: { jobId: string; ref: string; rev: number; hash: string; pdf: Blob }): Promise<ReportRow> {
       const path = `${orgId}/reports/${r.ref}-rev${r.rev}-${crypto.randomUUID().slice(0, 8)}.pdf`;
       const fileId = await upload(r.pdf, path, "report_pdf");
-      const { data, error } = await sb
-        .from("service_reports")
-        .insert({ org_id: orgId, job_id: r.jobId, ref: r.ref, rev: r.rev, hash: r.hash, pdf_file_id: fileId })
-        .select("*, report_sends(*)")
-        .single();
-      fail(error);
-      return data as ReportRow;
+      return one(
+        await sb
+          .from("service_reports")
+          .insert({
+            org_id: orgId,
+            job_id: r.jobId,
+            ref: r.ref,
+            rev: r.rev,
+            hash: r.hash,
+            pdf_file_id: fileId,
+          })
+          .select("*, report_sends(*)")
+          .single(),
+      );
     },
 
     /** A job's reports, newest revision first, with their sends. */
     async reports(jobId: string): Promise<ReportRow[]> {
-      const { data, error } = await sb
-        .from("service_reports")
-        .select("*, report_sends(*)")
-        .eq("job_id", jobId)
-        .order("rev", { ascending: false });
-      fail(error);
-      return (data ?? []) as ReportRow[];
+      return rows(
+        await sb
+          .from("service_reports")
+          .select("*, report_sends(*)")
+          .eq("job_id", jobId)
+          .order("rev", { ascending: false }),
+      );
     },
 
     /** Every report the business has issued, newest first. */
     async allReports(): Promise<ReportListRow[]> {
-      const { data, error } = await sb
-        .from("service_reports")
-        .select(
-          "*, report_sends(*), jobs(id, type, date, engineer, systems(id, name, site_postcode, clients(name)))",
-        )
-        .eq("org_id", orgId)
-        .order("issued_at", { ascending: false })
-        .limit(1000);
-      fail(error);
-      return (data ?? []) as ReportListRow[];
+      return rows(
+        await sb
+          .from("service_reports")
+          .select(
+            "*, report_sends(*), jobs(id, type, date, engineer, systems(id, name, site_postcode, clients(name)))",
+          )
+          .eq("org_id", orgId)
+          .order("issued_at", { ascending: false })
+          .limit(1000),
+      );
     },
 
     async pdf(r: Pick<ReportRow, "pdf_file_id">): Promise<{ blob: Blob; path: string }> {
