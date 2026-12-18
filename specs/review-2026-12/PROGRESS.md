@@ -1,6 +1,6 @@
 # Fix progress (working notes, branch `claude/review-2026-12`)
 
-Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); carry on from step 7.
+Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); steps 1–7 done; step 8: push, open PR, fix CI.
 
 ## PR 1: security (in progress, not yet pushed)
 Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI runs pgTAP):
@@ -28,7 +28,7 @@ Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI run
 5. DONE (also: accounts/calendar-sync no longer return raw DB errors) `payments`: `RETURN` regex → `appUrl`.
 6. DONE (invoice 23503 message + fake tableErrors; S9 sign-out clears outbox+reminders with confirm, S11 CSV guard + test/csv.test.ts) App: outbox, offline cache and phone reminders cleared on sign-out (S9); CSV formula injection guard in
    `packages/domain/src/exports.ts` (S11); invoice delete shows "has card payments" on 23503.
-7. CI: Deno `check` + `test` for `supabase/functions`; `live.yml` main-only + `environment: production`;
+7. DONE (Deno CI job + _shared/http_test.ts; live.yml main-only + environment production; actions pinned; dependabot.yml; scrub.sql names/addresses/notes/signatures) CI: Deno `check` + `test` for `supabase/functions`; `live.yml` main-only + `environment: production`;
    pin actions to SHAs; `.github/dependabot.yml`. Beta `scrub.sql`: site notes, contact names, addresses.
 8. `npm run check`, push, open PR, fix CI, tick S items in README.md.
 

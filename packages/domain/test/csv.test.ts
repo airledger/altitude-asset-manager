@@ -7,12 +7,14 @@ describe("toCsv", () => {
   });
 
   it("stops text a spreadsheet would run as a formula", () => {
-    expect(toCsv([["=HYPERLINK(\"x\")", "+44 7700", "@SUM(A1)", "-cmd", "\tx"]])).toBe(
+    expect(toCsv([['=HYPERLINK("x")', "+44 7700", "@SUM(A1)", "-cmd", "\tx"]])).toBe(
       '"\'=HYPERLINK(""x"")",\'+44 7700,\'@SUM(A1),\'-cmd,\'\tx\r\n',
     );
   });
 
   it("leaves amounts and ordinary text alone", () => {
-    expect(toCsv([["-12.50", -3, "-.5", "Harbour Dental", "", null]])).toBe("-12.50,-3,-.5,Harbour Dental,,\r\n");
+    expect(toCsv([["-12.50", -3, "-.5", "Harbour Dental", "", null]])).toBe(
+      "-12.50,-3,-.5,Harbour Dental,,\r\n",
+    );
   });
 });
