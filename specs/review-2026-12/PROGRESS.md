@@ -1,0 +1,35 @@
+# Fix progress (working notes, branch `claude/review-2026-12`)
+
+Paused 18 Dec 2026 ~14:35 for the usage limit (resets 14:50). Pick up from "Next" below.
+
+## PR 1: security (in progress, not yet pushed)
+Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI runs pgTAP):
+- `supabase/migrations/20261218090000_security_review.sql`: S1 sub role on join, S14 engineer limit on join and
+  `org_limits` private, `org_can_add` members only, S12 subs can't move jobs, S3 signature files write-once,
+  sign-off time from the server, sign-off can't be deleted once a report is issued, S13 new-business code email
+  check, deletion only via service-key `delete_business_for` / `delete_account_for` (old functions dropped),
+  S2 `sms_log` read-only + `reserve_sms`, S4 `email_log` + `reserve_email`, S10 `service_requests.notified_at`,
+  S5 `accounts_oauth_states.code/realm_id/called_back_at`, S7 card payments FK no action, S8 `undo_import`
+  checks every FK, portal codes 12 characters.
+- `supabase/tests/25_security_review.sql` (27 checks); 01, 12, 15, 16, 19 updated for the new functions.
+- `supabase/functions/_shared/http.ts`: `serve` (app origins only, spec 04 §5; errors become a readable 500),
+  `json`, `appUrl`, `body`, `UUID`. Every function except `calendar` now uses `serve` and `json`.
+- `send-sms`: `reserve_sms` with the service key before Twilio; removed if Twilio refuses.
+- `send-report`: takes `reportId`, finds the PDF itself, `reserve_email`, writes `report_sends` after sending.
+- App `reports.ts` `email()`: sends `reportId`, no longer logs the send itself.
+
+## Next (PR 1)
+1. `screens/Reports.tsx:305` and `:455`: drop `pdfPath` from the `email()` calls; update `reports.test.tsx`.
+2. `delete-account`: call `delete_business_for` / `delete_account_for` with the admin client and `user.id`.
+3. `accounts`: callback stores code/realmId and redirects to `#/pricing?accounts=finish&s=<state>`; new
+   `finish` action (owner's JWT, `user.id === st.user_id`) does the token exchange; `returnTo` via `appUrl`.
+   App: `LiveConnection` posts `finish` when `came === "finish"`.
+4. `portal-notify`: request branch sends once (set `notified_at` with a conditional update first).
+5. `payments`: `RETURN` regex → `appUrl`.
+6. App: outbox, offline cache and phone reminders cleared on sign-out (S9); CSV formula injection guard in
+   `packages/domain/src/exports.ts` (S11); invoice delete shows "has card payments" on 23503.
+7. CI: Deno `check` + `test` for `supabase/functions`; `live.yml` main-only + `environment: production`;
+   pin actions to SHAs; `.github/dependabot.yml`. Beta `scrub.sql`: site notes, contact names, addresses.
+8. `npm run check`, push, open PR, fix CI, tick S items in README.md.
+
+Then PR 2 (typed DB) onwards, per README.md. At the very end: handover doc for Codex to cross-check everything.

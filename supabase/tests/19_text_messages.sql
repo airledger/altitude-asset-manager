@@ -24,13 +24,11 @@ select throws_ok($$ update public.org_settings set sms_sender = 'Too long a name
 select throws_ok($$ update public.org_settings set sms_sender = '1Altitude' $$, '23514', null,
   'sender names start with a letter');
 
-select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
-set local role authenticated;
-insert into public.sms_log (org_id, kind, sent_to, body)
-  values ('a0000000-0000-0000-0000-000000000000', 'on_the_way', '+447700900123', 'On my way');
+-- The send-sms function logs each text with the service key, as the person who sent it.
+select ok(public.reserve_sms('a0000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-00000000000e', 300,
+  null, null, null, 'on_the_way', '+447700900123', 'On my way') is not null, 'a text is reserved within the limit');
 select is((select sent_by from public.sms_log), '00000000-0000-0000-0000-00000000000e'::uuid,
   'a text is logged as the person who sent it');
-reset role;
 
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 set local role authenticated;

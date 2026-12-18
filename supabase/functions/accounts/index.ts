@@ -13,6 +13,7 @@
 // optional ACCOUNTS_TOKEN_KEY (otherwise a key is derived from the service key).
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
+import { json, serve } from "../_shared/http.ts";
   apiError,
   contactName,
   qbCustomer,
@@ -29,13 +30,6 @@ import {
   type System,
 } from "./map.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const env = (k: string) => Deno.env.get(k) ?? "";
 const SUPABASE_URL = env("SUPABASE_URL");
@@ -445,8 +439,7 @@ async function sync(orgId: string, ids: string[]) {
 
 // ---------- the endpoint ----------
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+serve(async (req) => {
   const url = new URL(req.url);
   if (req.method === "GET") return finishConnect(url);
   if (req.method !== "POST") return json({ error: "POST only" }, 405);

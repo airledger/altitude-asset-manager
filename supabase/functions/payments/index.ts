@@ -13,14 +13,8 @@
 // Secrets: STRIPE_SECRET_KEY (Air Ledger's platform key), STRIPE_WEBHOOK_SECRET (signing secret of the webhook
 // for events on connected accounts, pointed at this function).
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { json, serve } from "../_shared/http.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Where Stripe may send people back to: Air Ledger's own sites, the beta, and a developer's machine.
 const RETURN = /^(https:\/\/([a-z0-9-]+\.)*(airledger\.co\.uk|workers\.dev)|http:\/\/localhost(:\d+)?)$/i;
@@ -221,8 +215,7 @@ async function refresh(orgId: string) {
 
 // ---------- requests ----------
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
   // Stripe's events.

@@ -5,14 +5,8 @@
 // and no signed-in user can delete them. App stores require in-app account deletion; this is it.
 // Body: { "business": "<org id>" } to delete one business, or { "account": true } for the whole account.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import { json, serve } from "../_shared/http.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Every file path under a folder, walking sub-folders. */
@@ -44,8 +38,7 @@ async function purge(admin: SupabaseClient, orgs: string[]): Promise<number> {
   return n;
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   const url = Deno.env.get("SUPABASE_URL")!;
   const sb = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {

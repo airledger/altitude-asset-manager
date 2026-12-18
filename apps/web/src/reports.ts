@@ -231,10 +231,12 @@ export function reportsApi(sb: SupabaseClient, orgId: string) {
       fail(error);
     },
 
-    /** Emails the PDF from "<business> <reports@airledger.co.uk>" through the send-report function. */
+    /**
+     * Emails the report's PDF from "<business> <reports@airledger.co.uk>" through the send-report function, which
+     * finds the PDF from the report itself and records the send once the email has gone.
+     */
     async email(m: {
       report: ReportRow;
-      pdfPath: string;
       filename: string;
       to: string[];
       cc: string[];
@@ -244,16 +246,13 @@ export function reportsApi(sb: SupabaseClient, orgId: string) {
     }): Promise<{ reviewAsked: boolean }> {
       const { data, error } = await sb.functions.invoke("send-report", {
         body: {
-          orgId,
-          pdf: m.pdfPath,
+          reportId: m.report.id,
           filename: m.filename,
           to: m.to,
           cc: m.cc,
           subject: m.subject,
           message: m.message,
           replyTo: m.replyTo,
-          // The function asks the customer for a review if this job's customer is due one.
-          jobId: m.report.job_id,
         },
       });
       if (error) {
@@ -262,7 +261,6 @@ export function reportsApi(sb: SupabaseClient, orgId: string) {
         const body = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
         throw new Error((body as { error?: string } | null)?.error || error.message);
       }
-      await this.logSend(m.report.id, "email", [...m.to, ...m.cc]);
       return { reviewAsked: !!(data as { reviewAsked?: boolean } | null)?.reviewAsked };
     },
 
