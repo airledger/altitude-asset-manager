@@ -1,23 +1,25 @@
 // Refrigerant log (part 2): the business's cylinders, and every kilo charged into or recovered from a system on
 // a completed job. The log is a database view over the job records (refrigerant_log), so it always matches them.
 import { REFRIGERANT_GWP, formatUk, type Cell } from "@airledger/domain";
-import type { Db } from "./supabase";
+import type { Db, Row } from "./supabase";
 
 export type CylinderKind = "new" | "recovery";
 export type CylinderStatus = "in_use" | "empty" | "returned";
 
-export type Cylinder = {
-  id: string;
-  code: string;
-  refrigerant: string;
-  kind: CylinderKind;
-  size_kg: number;
-  supplier: string;
-  holder: string;
-  received_on: string;
-  status: CylinderStatus;
-  returned_on: string | null;
-  notes: string;
+export type Cylinder = Pick<
+  Row<"cylinders">,
+  | "id"
+  | "code"
+  | "refrigerant"
+  | "kind"
+  | "size_kg"
+  | "supplier"
+  | "holder"
+  | "received_on"
+  | "status"
+  | "returned_on"
+  | "notes"
+> & {
   /** Charged from it (new gas) and recovered into it, from the job records. */
   used_kg: number;
   recovered_kg: number;

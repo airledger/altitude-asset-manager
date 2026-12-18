@@ -4,7 +4,7 @@
 // Completing a job marks it "waiting to be invoiced". The next time an owner opens Invoices, each such job is
 // priced by the rules in packages/domain and drafted through create_invoice, which numbers it under a lock
 // and only ever gives a job one invoice, however many devices try at once.
-import type { Db, Insert } from "./supabase";
+import type { Db, Insert, Row } from "./supabase";
 import {
   addDays,
   exportInvoicesCsv,
@@ -39,14 +39,15 @@ export type SyncResult = {
 };
 export const SYSTEM_LABEL = { xero: "Xero", quickbooks: "QuickBooks" } as const;
 
-export type PriceListRow = {
-  labour_first: number | null;
-  labour_additional: number | null;
-  labour_hourly: number | null;
-  leak_check_charge: number | null;
-  refrigerant_per_kg: number | null;
-  callout_charge: number | null;
-};
+export type PriceListRow = Pick<
+  Row<"price_list">,
+  | "labour_first"
+  | "labour_additional"
+  | "labour_hourly"
+  | "leak_check_charge"
+  | "refrigerant_per_kg"
+  | "callout_charge"
+>;
 export const PRICE_FIELDS: [keyof PriceListRow, string][] = [
   ["labour_first", "Service: first indoor unit and the outdoor"],
   ["labour_additional", "Service: each extra indoor unit"],
@@ -56,34 +57,28 @@ export const PRICE_FIELDS: [keyof PriceListRow, string][] = [
   ["callout_charge", "Call-out (first hour)"],
 ];
 
-export type MaterialPriceRow = {
-  material_id: string;
-  cost: number | null;
-  sell: number | null;
-  chargeable: boolean;
-};
+export type MaterialPriceRow = Pick<Row<"material_prices">, "material_id" | "cost" | "sell" | "chargeable">;
 
-export type ClientBillingRow = {
-  client_id: string;
-  plan_price: number | null;
-  plan_billing: "separate" | "visit" | null;
-  accounts_name: string;
-  sage_ref: string;
-};
+export type ClientBillingRow = Pick<
+  Row<"client_billing">,
+  "client_id" | "plan_price" | "plan_billing" | "accounts_name" | "sage_ref"
+>;
 
-export type AccountsSettings = {
-  accounts_app: AccountsApp;
-  vat_registered: boolean;
-  payment_days: number;
-  xero_account_code: string;
-  xero_tax_type: string;
-  xero_tracking_name: string;
-  xero_tracking_option: string;
-  qb_item: string;
-  qb_tax_code: string;
-  sage_nominal: string;
-  sage_tax_code: string;
-  sage_no_vat_code: string;
+export type AccountsSettings = Pick<
+  Row<"org_settings">,
+  | "accounts_app"
+  | "vat_registered"
+  | "payment_days"
+  | "xero_account_code"
+  | "xero_tax_type"
+  | "xero_tracking_name"
+  | "xero_tracking_option"
+  | "qb_item"
+  | "qb_tax_code"
+  | "sage_nominal"
+  | "sage_tax_code"
+  | "sage_no_vat_code"
+> & {
   /** From the invoice counter. */
   prefix: string;
   next_number: number;
@@ -91,34 +86,32 @@ export type AccountsSettings = {
 const ACCOUNT_COLUMNS =
   "accounts_app, vat_registered, payment_days, xero_account_code, xero_tax_type, xero_tracking_name, xero_tracking_option, qb_item, qb_tax_code, sage_nominal, sage_tax_code, sage_no_vat_code";
 
-export type LineRow = {
-  id?: string;
-  position: number;
-  description: string;
-  qty: number;
-  unit_price: number;
-};
+export type LineRow = Pick<Row<"invoice_lines">, "id" | "position" | "description" | "qty" | "unit_price">;
 
-export type InvoiceRow = {
-  id: string;
-  number: string;
-  client_id: string;
-  job_id: string | null;
-  date: string;
-  due_date: string | null;
-  reference: string;
-  vat_rate: number;
-  status: "draft" | "exported";
-  exported_at: string | null;
-  auto: boolean;
-  external_system?: "xero" | "quickbooks" | "sage" | null;
-  external_id?: string | null;
-  sync_status?: "pending" | "synced" | "failed" | null;
-  sync_error?: string;
-  amount_paid?: number;
-  paid_at?: string | null;
-  /** The secret part of the invoice's card pay link. */
-  pay_token?: string;
+/**
+ * `pay_token`: The secret part of the invoice's card pay link.
+ */
+export type InvoiceRow = Pick<
+  Row<"invoices">,
+  | "id"
+  | "number"
+  | "client_id"
+  | "job_id"
+  | "date"
+  | "due_date"
+  | "reference"
+  | "vat_rate"
+  | "status"
+  | "exported_at"
+  | "auto"
+  | "external_system"
+  | "external_id"
+  | "sync_status"
+  | "sync_error"
+  | "amount_paid"
+  | "paid_at"
+  | "pay_token"
+> & {
   invoice_lines: LineRow[];
   clients: { name: string; email?: string } | null;
   jobs: { id: string; type: string; date: string | null } | null;

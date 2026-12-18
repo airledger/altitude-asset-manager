@@ -1,6 +1,6 @@
 // Forms and checklists: owners set them up for job types; engineers fill them in on the job (with no signal too,
 // through the outbox); completed ones go on the service report.
-import type { Db } from "./supabase";
+import type { Db, Row } from "./supabase";
 
 export type FieldKind = "heading" | "check" | "yesno" | "number" | "choice" | "text";
 export type FormField = {
@@ -24,23 +24,20 @@ export const KIND_LABEL: Record<FieldKind, string> = {
 };
 export const CHECK_ANSWERS = { pass: "Pass", fail: "Fail", na: "N/A" } as const;
 
-export type FormTemplate = {
-  id: string;
-  name: string;
-  job_types: string[];
-  required: boolean;
+export type FormTemplate = Pick<
+  Row<"form_templates">,
+  "id" | "name" | "job_types" | "required" | "active"
+> & {
   fields: FormField[];
-  active: boolean;
 };
-export type JobForm = {
+/** A job's form; `id` is missing until it's first saved. */
+export type JobForm = Pick<
+  Row<"job_forms">,
+  "job_id" | "template_id" | "name" | "completed_at" | "completed_by"
+> & {
   id?: string;
-  job_id: string;
-  template_id: string | null;
-  name: string;
   fields: FormField[];
   answers: Record<string, string>;
-  completed_at: string | null;
-  completed_by: string;
 };
 
 /** The forms for a job: ones already started, then active templates for its type that haven't been. */

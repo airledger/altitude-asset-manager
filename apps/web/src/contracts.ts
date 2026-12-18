@@ -2,7 +2,7 @@
 // know a site is covered; only owners can change them, and only owners can read the price (contract_prices).
 // Saving a contract books the year's visits as unassigned jobs; the database does the booking and the billing
 // (book_contract_visits, renew_contract, bill_due_contracts) so two devices can't double up.
-import type { Db } from "./supabase";
+import type { Db, Row } from "./supabase";
 import { addDays, addMonths } from "@airledger/domain";
 
 export const VISITS_PER_YEAR = [1, 2, 3, 4, 6, 12] as const;
@@ -15,26 +15,26 @@ export const BILLING = {
 } as const;
 export type Billing = keyof typeof BILLING;
 
-export type ContractRow = {
-  id: string;
-  client_id: string;
-  name: string;
-  start_date: string;
-  end_date: string;
-  visits_per_year: number;
-  visit_type: string;
-  auto_renew: boolean;
-  status: "active" | "cancelled";
-  notes: string;
+export type ContractRow = Pick<
+  Row<"contracts">,
+  | "id"
+  | "client_id"
+  | "name"
+  | "start_date"
+  | "end_date"
+  | "visits_per_year"
+  | "visit_type"
+  | "auto_renew"
+  | "status"
+  | "notes"
+> & {
   contract_systems: { system_id: string }[];
 };
 
-export type ContractPriceRow = {
-  contract_id: string;
-  price: number;
-  billing: Billing;
-  next_bill_date: string | null;
-};
+export type ContractPriceRow = Pick<
+  Row<"contract_prices">,
+  "contract_id" | "price" | "billing" | "next_bill_date"
+>;
 
 export type ContractInput = Omit<ContractRow, "id" | "contract_systems" | "status"> & { id?: string };
 

@@ -36,6 +36,7 @@ const system = {
 };
 const unit = (over: Partial<UnitRow> = {}): UnitRow => ({
   id: "un1",
+  created_at: "2026-01-01T00:00:00Z",
   asset_no: 1,
   sticker_code: "AC-AAAA1",
   system_id: "s1",

@@ -1,43 +1,45 @@
 // Paid plans: the plans, a business's own plan (trial, limits, Direct Debit), and Air Ledger Ltd's view of
 // every business with who to bill each month (as a Xero import, collected by Adfin Direct Debit).
 import { toCsv, type Cell } from "@airledger/domain";
-import type { Db } from "./supabase";
+import type { Db, Row } from "./supabase";
 
-export type Plan = {
-  code: string;
-  name: string;
-  monthly: number;
-  yearly: number;
-  engineers: number;
-  /** null: unlimited. */
-  assets: number | null;
-  extra_engineer: number;
-  blurb: string;
-  sort: number;
-  active: boolean;
-};
+/**
+ * `assets`: null: unlimited.
+ */
+export type Plan = Pick<
+  Row<"plans">,
+  | "code"
+  | "name"
+  | "monthly"
+  | "yearly"
+  | "engineers"
+  | "assets"
+  | "extra_engineer"
+  | "blurb"
+  | "sort"
+  | "active"
+>;
 export type PlanStatus = "trial" | "active" | "past_due" | "cancelled" | "free";
 export type DdStatus = "none" | "requested" | "active" | "failed" | "cancelled";
-export type OrgPlan = {
-  org_id: string;
-  plan: string;
-  billing: "monthly" | "yearly";
-  status: PlanStatus;
-  trial_ends: string;
-  extra_engineers: number;
-  billing_name: string;
-  billing_email: string;
-  chosen_at: string | null;
-  dd_status: DdStatus;
-  dd_ref: string;
-  paid_until: string | null;
-};
-export type PlatformSettings = {
-  require_invite: boolean;
-  dd_setup_url: string;
-  vat_registered: boolean;
-  trial_days: number;
-};
+export type OrgPlan = Pick<
+  Row<"org_plans">,
+  | "org_id"
+  | "plan"
+  | "billing"
+  | "status"
+  | "trial_ends"
+  | "extra_engineers"
+  | "billing_name"
+  | "billing_email"
+  | "chosen_at"
+  | "dd_status"
+  | "dd_ref"
+  | "paid_until"
+>;
+export type PlatformSettings = Pick<
+  Row<"platform">,
+  "require_invite" | "dd_setup_url" | "vat_registered" | "trial_days"
+>;
 export type PlatformBusiness = OrgPlan & {
   name: string;
   created_at: string;

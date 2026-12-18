@@ -1,7 +1,7 @@
 // Jobs, the materials catalogue and completion records (stage 5). Rows keep the database's column names;
 // the to*() helpers turn them into the shapes packages/domain's rules read.
 import type { CataloguePart } from "./catalogue";
-import type { Db } from "./supabase";
+import type { Db, Row, Write } from "./supabase";
 import type { Job, Material, MaterialLine, Unit } from "@airledger/domain";
 import type { New, UnitRow } from "./assets";
 import { appOrigin } from "./native";
@@ -34,29 +34,32 @@ export const LEAK_METHODS = [
   "Automatic leak detection system",
 ] as const;
 
-export type JobRow = {
-  id: string;
-  system_id: string;
-  type: string;
-  status: "booked" | "completed" | "cancelled";
-  date: string | null;
-  time: string | null;
-  duration_hrs: number | null;
-  engineer: string;
-  /** Whose diary the job is in. engineer stays as the name printed on reports. */
-  engineer_id: string | null;
-  notes: string;
-  materials_ordered: boolean;
-  completed_at: string | null;
-  completion_notes: string;
-  billing: string;
-  /** The customer's answer in the portal: accepted, or asked for another time (with a note). */
-  customer_response?: "accepted" | "change" | null;
-  customer_note?: string;
-  /** A subcontractor's answer to a job booked to them. */
-  sub_reply?: "" | "accepted" | "declined";
-  sub_reply_note?: string;
-};
+/**
+ * `engineer_id`: Whose diary the job is in. engineer stays as the name printed on reports.
+ * `customer_response`: The customer's answer in the portal: accepted, or asked for another time (with a note).
+ * `sub_reply`: A subcontractor's answer to a job booked to them.
+ */
+export type JobRow = Pick<
+  Row<"jobs">,
+  | "id"
+  | "system_id"
+  | "type"
+  | "status"
+  | "date"
+  | "time"
+  | "duration_hrs"
+  | "engineer"
+  | "engineer_id"
+  | "notes"
+  | "materials_ordered"
+  | "completed_at"
+  | "completion_notes"
+  | "billing"
+  | "customer_response"
+  | "customer_note"
+  | "sub_reply"
+  | "sub_reply_note"
+>;
 
 export type JobListRow = JobRow & {
   systems: {
@@ -73,40 +76,24 @@ export type JobListRow = JobRow & {
   people?: { name: string; sub?: boolean } | null;
 };
 
-export type PartRow = {
-  material_id: string | null;
-  name: string;
-  sku: string;
-  supplier: string;
-  qty: number;
-  raw_qty: number | null;
-  extra: boolean;
-};
+export type PartRow = Pick<
+  Row<"job_parts">,
+  "material_id" | "name" | "sku" | "supplier" | "qty" | "raw_qty" | "extra"
+>;
 
-export type MaterialRow = {
-  id: string;
-  name: string;
-  supplier: string;
-  sku: string;
-  applies_to: string;
-  qty_per: number;
-  needed_when: string;
-  active: boolean;
-};
+export type MaterialRow = Pick<
+  Row<"materials">,
+  "id" | "name" | "supplier" | "sku" | "applies_to" | "qty_per" | "needed_when" | "active"
+>;
 
 /** Someone who can be booked on jobs. user_id is empty until they've joined with their invite. */
-export type PersonRow = {
-  id: string;
-  user_id: string | null;
-  name: string;
-  email: string;
-  phone: string;
-  fgas_cert: string;
-  active: boolean;
-  /** A subcontractor: sees only the jobs booked to them. */
-  sub?: boolean;
-  company?: string;
-};
+/**
+ * `sub`: A subcontractor: sees only the jobs booked to them.
+ */
+export type PersonRow = Pick<
+  Row<"people">,
+  "id" | "user_id" | "name" | "email" | "phone" | "fgas_cert" | "active" | "sub" | "company"
+>;
 
 /** Everyone, or the people a feed is for: the calendar app links for a calendar feed. */
 export function calendarUrls(
@@ -127,48 +114,41 @@ export function calendarUrls(
   };
 }
 
-export type UnitCheckRow = {
-  unit_id: string;
-  checks: string[];
-  off_coil: number | null;
-  on_coil: number | null;
-  amps: number | null;
-  pressure: number | null;
-  notes: string;
-};
+export type UnitCheckRow = Pick<
+  Row<"job_unit_checks">,
+  "unit_id" | "checks" | "off_coil" | "on_coil" | "amps" | "pressure" | "notes"
+>;
 
-export type LeakCheckRow = {
-  performed: boolean;
-  method: string;
-  result: "pass" | "fail" | null;
-  added_kg: number | null;
-  recovered_kg: number | null;
-  notes: string;
-  /** Which cylinder the gas came from and went into (refrigerant log). */
-  added_cylinder?: string | null;
-  recovered_cylinder?: string | null;
-};
+/**
+ * `added_cylinder`: Which cylinder the gas came from and went into (refrigerant log).
+ */
+export type LeakCheckRow = Pick<
+  Row<"job_leak_checks">,
+  | "performed"
+  | "method"
+  | "result"
+  | "added_kg"
+  | "recovered_kg"
+  | "notes"
+  | "added_cylinder"
+  | "recovered_cylinder"
+>;
 
-export type CommissioningRow = {
-  pressure_bar: number | null;
-  pressure_mins: number | null;
-  pressure_held: boolean | null;
-  vacuum_microns: number | null;
-  decay_held: boolean | null;
-  pipe_m: number | null;
-  added_kg: number | null;
-  customer_name: string;
-  handover: boolean;
-  added_cylinder?: string | null;
-};
+export type CommissioningRow = Pick<
+  Row<"job_commissioning">,
+  | "pressure_bar"
+  | "pressure_mins"
+  | "pressure_held"
+  | "vacuum_microns"
+  | "decay_held"
+  | "pipe_m"
+  | "added_kg"
+  | "customer_name"
+  | "handover"
+  | "added_cylinder"
+>;
 
-export type CylinderOption = {
-  id: string;
-  code: string;
-  refrigerant: string;
-  kind: "new" | "recovery";
-  status: "in_use" | "empty" | "returned";
-};
+export type CylinderOption = Pick<Row<"cylinders">, "id" | "code" | "refrigerant" | "kind" | "status">;
 
 export type Completion = {
   date: string;
@@ -308,9 +288,7 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
       return data as JobListRow | null;
     },
 
-    async saveJob(
-      row: New<Omit<JobRow, "completed_at" | "completion_notes" | "billing" | "materials_ordered">>,
-    ) {
+    async saveJob(row: Write<"jobs">) {
       const { id, ...fields } = row;
       const q = id
         ? sb.from("jobs").update(fields).eq("id", id).eq("org_id", orgId).select("id").single()
@@ -431,7 +409,7 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     },
 
     /** Owner only. */
-    async saveMaterial(row: New<MaterialRow>): Promise<void> {
+    async saveMaterial(row: Write<"materials">): Promise<void> {
       const { id, ...fields } = row;
       const q = id
         ? sb.from("materials").update(fields).eq("id", id).eq("org_id", orgId).select("id")
@@ -471,7 +449,9 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     },
 
     /** Owners add and edit anyone; people can edit their own phone and F-gas certificate. */
-    async savePerson(row: New<Omit<PersonRow, "user_id">>): Promise<string> {
+    async savePerson(
+      row: New<Omit<PersonRow, "user_id" | "sub" | "company">> & Partial<Pick<PersonRow, "sub" | "company">>,
+    ): Promise<string> {
       const { id, name, email, phone, fgas_cert, active, sub, company } = row;
       const fields = {
         name,

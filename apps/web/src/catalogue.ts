@@ -2,25 +2,23 @@
 // models each business has typed in before (learned by the database, with their refrigerant and factory
 // charge once the install has them). Pick from it or type: typing always works.
 
-export type EquipmentModel = {
-  id: string;
-  org_id: string | null;
-  manufacturer: string;
-  range: string;
-  model: string;
-  role: "indoor" | "outdoor";
-  indoor_type: string | null;
-  capacity_kw: number | null;
-  refrigerant: string;
-  charge_kg: number | null;
-};
+import type { Row } from "./supabase";
 
-export type CataloguePart = {
-  name: string;
-  applies_to: string;
-  qty_per: number;
-  needed_when: string;
-};
+export type EquipmentModel = Pick<
+  Row<"equipment_models">,
+  | "id"
+  | "org_id"
+  | "manufacturer"
+  | "range"
+  | "model"
+  | "role"
+  | "indoor_type"
+  | "capacity_kw"
+  | "refrigerant"
+  | "charge_kg"
+>;
+
+export type CataloguePart = Pick<Row<"part_catalogue">, "name" | "applies_to" | "qty_per" | "needed_when">;
 
 /** What a business's own typed-in models are listed under. */
 export const OWN_RANGE = "Your models";

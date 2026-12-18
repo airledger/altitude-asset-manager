@@ -1,40 +1,32 @@
 // Service reports (stage 6, spec F10): sign-off, the issued PDFs, and every time one was sent.
 // A report is issued once and never changed. Editing the job afterwards means issuing the next revision
 // under the same reference; the database refuses anything else.
-import type { Db } from "./supabase";
+import type { Db, Row } from "./supabase";
 import type { FormField } from "./forms";
 import { newReportRef, reportFingerprint, type IsoDate } from "@airledger/domain";
 import type { ClientRow, SystemRow, UnitRow } from "./assets";
 import { toJob, type JobListRow, type JobRecord } from "./jobs";
 
-export type SignoffRow = {
-  job_id: string;
-  engineer_name: string;
-  engineer_cert: string;
-  engineer_signature_file_id: string;
-  customer_name: string;
-  client_email: string;
-  customer_absent: boolean;
-  absent_note: string;
-  customer_signature_file_id: string | null;
-  signed_at: string;
-};
+export type SignoffRow = Pick<
+  Row<"job_signoffs">,
+  | "job_id"
+  | "engineer_name"
+  | "engineer_cert"
+  | "engineer_signature_file_id"
+  | "customer_name"
+  | "client_email"
+  | "customer_absent"
+  | "absent_note"
+  | "customer_signature_file_id"
+  | "signed_at"
+>;
 
-export type SendRow = {
-  id: string;
-  via: "email" | "share" | "download" | "mail-app";
-  sent_to: string;
-  sent_at: string;
-};
+export type SendRow = Pick<Row<"report_sends">, "id" | "via" | "sent_to" | "sent_at">;
 
-export type ReportRow = {
-  id: string;
-  job_id: string;
-  ref: string;
-  rev: number;
-  hash: string;
-  pdf_file_id: string;
-  issued_at: string;
+export type ReportRow = Pick<
+  Row<"service_reports">,
+  "id" | "job_id" | "ref" | "rev" | "hash" | "pdf_file_id" | "issued_at"
+> & {
   report_sends: SendRow[];
 };
 
@@ -48,18 +40,16 @@ export type ReportListRow = ReportRow & {
   } | null;
 };
 
-export type ReportSettings = {
-  /** The office copy (Cc). */
-  report_email: string;
-  auto_email_reports: boolean;
-  /** Replies go to the business. */
-  email: string;
-  /** The business's Google review link; blank means no review requests. */
-  review_link: string;
-  review_requests: boolean;
-  /** A customer is asked at most once in this many months. */
-  review_gap_months: number;
-};
+/**
+ * `report_email`: The office copy (Cc).
+ * `email`: Replies go to the business.
+ * `review_link`: The business's Google review link; blank means no review requests.
+ * `review_gap_months`: A customer is asked at most once in this many months.
+ */
+export type ReportSettings = Pick<
+  Row<"org_settings">,
+  "report_email" | "auto_email_reports" | "email" | "review_link" | "review_requests" | "review_gap_months"
+>;
 
 const fail = (error: { message: string } | null): void => {
   if (error) throw new Error(error.message);

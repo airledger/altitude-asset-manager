@@ -1,7 +1,7 @@
 // Card payments (part 2): the business connects its own Stripe account, every invoice has a private pay link,
 // and the customer pays by card, Apple Pay or Google Pay on Stripe's checkout. Everything that talks to Stripe
 // happens in the payments server function.
-import type { Db } from "./supabase";
+import type { Db, Row } from "./supabase";
 import { appOrigin } from "./native";
 
 export type PaymentStatus = {
@@ -10,10 +10,7 @@ export type PaymentStatus = {
   details_submitted: boolean;
 };
 
-export type CardPayment = {
-  amount: number;
-  paid_at: string;
-};
+export type CardPayment = Pick<Row<"card_payments">, "amount" | "paid_at">;
 
 /** What the pay page shows a customer. */
 export type PayInfo = {

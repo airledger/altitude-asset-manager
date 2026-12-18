@@ -1,27 +1,17 @@
 // Two-way calendar: each person can connect their own Google, Outlook or iCloud calendar by its private address.
 // The calendar-sync server function reads it; the times they're busy show on the Schedule next to their jobs.
-import type { Db } from "./supabase";
+import type { Db, Row } from "./supabase";
 
-export type DiaryLink = {
-  id: string;
-  url: string;
-  show_titles: boolean;
-  synced_at: string | null;
-  error: string;
-};
+export type DiaryLink = Pick<Row<"diary_links">, "id" | "url" | "show_titles" | "synced_at" | "error">;
 export type DiaryStatus = {
   user_id: string;
   synced_at: string | null;
   error: string;
 };
-export type BusyBlock = {
-  id: string;
-  user_id: string;
-  starts_at: string;
-  ends_at: string;
-  all_day: boolean;
-  title: string;
-};
+export type BusyBlock = Pick<
+  Row<"busy_blocks">,
+  "id" | "user_id" | "starts_at" | "ends_at" | "all_day" | "title"
+>;
 
 /** The calendar services we read (the database allows only these). */
 const HOSTS =

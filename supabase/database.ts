@@ -18,6 +18,62 @@ type NullableArgs<F> = {
 /** Columns a trigger fills in on insert (the generator only sees defaults): a unit's asset number. */
 type FilledByTrigger = { units: "asset_no" };
 
+/**
+ * Text columns a check constraint limits to a list (`check (col in (...))`), which the generator types as plain
+ * text. Kept in step with the migrations by supabase/tests/26_checked_values.sql.
+ */
+type Checked = {
+  client_billing: { plan_billing: "separate" | "visit" };
+  contract_prices: { billing: "monthly" | "quarterly" | "yearly" | "visit" };
+  contracts: { status: "active" | "cancelled" };
+  cylinders: { kind: "new" | "recovery"; status: "in_use" | "empty" | "returned" };
+  documents: { kind: "warranty" | "rams" | "other" | "insurance" | "certificate" };
+  equipment_models: { role: "indoor" | "outdoor" };
+  invoices: {
+    status: "draft" | "exported";
+    external_system: "xero" | "quickbooks" | "sage";
+    sync_status: "pending" | "synced" | "failed";
+  };
+  job_leak_checks: { result: "pass" | "fail" };
+  jobs: {
+    status: "booked" | "completed" | "cancelled";
+    customer_response: "accepted" | "change";
+    sub_reply: "" | "accepted" | "declined";
+  };
+  members: { role: "owner" | "member" | "sub" };
+  org_plans: {
+    billing: "monthly" | "yearly";
+    status: "trial" | "active" | "past_due" | "cancelled" | "free";
+    dd_status: "none" | "requested" | "active" | "failed" | "cancelled";
+  };
+  org_settings: { accounts_app: "xero" | "quickbooks" | "sage" };
+  report_sends: { via: "email" | "share" | "download" | "mail-app" };
+  sub_charges: { status: "submitted" | "approved" | "rejected" };
+  units: { role: "outdoor" | "indoor" };
+};
+
+/** Narrows each listed column, keeping null where the column allows it. */
+type Narrow<R, C> = {
+  [K in keyof R]: K extends keyof C
+    ? null extends R[K]
+      ? C[K] | null
+      : undefined extends R[K]
+        ? C[K] | undefined
+        : C[K]
+    : R[K];
+};
+type WithChecked<T> = {
+  [N in keyof T]: N extends keyof Checked
+    ? T[N] extends { Row: infer R; Insert: infer I; Update: infer U }
+      ? Omit<T[N], "Row" | "Insert" | "Update"> & {
+          Row: Narrow<R, Checked[N]>;
+          Insert: Narrow<I, Checked[N]>;
+          Update: Narrow<U, Checked[N]>;
+        }
+      : T[N]
+    : T[N];
+};
+
 type WithTriggers<T> = {
   [N in keyof T]: N extends keyof FilledByTrigger
     ? T[N] extends { Insert: infer I }
@@ -30,7 +86,7 @@ type WithTriggers<T> = {
 
 export type Database = {
   [S in keyof Generated]: Omit<Generated[S], "Functions" | "Tables"> & {
-    Tables: WithTriggers<Generated[S]["Tables"]>;
+    Tables: WithTriggers<WithChecked<Generated[S]["Tables"]>>;
     Functions: NullableArgs<Generated[S]["Functions"]>;
   };
 };

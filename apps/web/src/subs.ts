@@ -1,22 +1,25 @@
 // Subcontractors: outside engineers a business sends jobs to. They see only those jobs (the database makes
 // sure of it), accept or decline them, send their charge once a job is done, and keep their insurance and
 // certificates on file. Owners approve charges and see whose papers are running out.
-import type { Db } from "./supabase";
+import type { Db, Row } from "./supabase";
 
 export type ChargeStatus = "submitted" | "approved" | "rejected";
-export type SubCharge = {
-  id: string;
-  job_id: string;
-  person_id: string;
-  amount: number;
-  note: string;
-  their_ref: string;
-  status: ChargeStatus;
-  /** The owner's reason when turning one down. */
-  reply: string;
-  submitted_at: string;
-  decided_at: string | null;
-};
+/**
+ * `reply`: The owner's reason when turning one down.
+ */
+export type SubCharge = Pick<
+  Row<"sub_charges">,
+  | "id"
+  | "job_id"
+  | "person_id"
+  | "amount"
+  | "note"
+  | "their_ref"
+  | "status"
+  | "reply"
+  | "submitted_at"
+  | "decided_at"
+>;
 export type SubChargeRow = SubCharge & {
   people: { name: string; company: string } | null;
   jobs: {

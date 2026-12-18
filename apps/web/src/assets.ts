@@ -2,7 +2,7 @@
 // toDomain() turns a system into the shape packages/domain's rules read.
 import type { EquipmentModel } from "./catalogue";
 import type { StickerDesign } from "./sticker";
-import type { Db, Insert, Json, Update } from "./supabase";
+import type { Db, Insert, Json, Row, Update } from "./supabase";
 import type { Settings, System } from "@airledger/domain";
 import { isNetworkError, keepDocument, savedDocument } from "./offline";
 
@@ -18,40 +18,42 @@ export const INDOOR_TYPES = [
 export const FILTER_TYPES = ["Washable", "Replaceable", "None"] as const;
 export const CONTROLLERS = ["Wireless remote", "Wired controller", "Wi-Fi / app", "None"] as const;
 
-export type ClientRow = {
-  id: string;
-  name: string;
-  contact_name: string;
-  phone: string;
-  email: string;
-  preferred_contact: string;
-  billing_address: string;
-  postcode: string;
-  on_service_plan: boolean;
-  reminders_opt_in: boolean;
-  notes: string;
-};
+export type ClientRow = Pick<
+  Row<"clients">,
+  | "id"
+  | "name"
+  | "contact_name"
+  | "phone"
+  | "email"
+  | "preferred_contact"
+  | "billing_address"
+  | "postcode"
+  | "on_service_plan"
+  | "reminders_opt_in"
+  | "notes"
+>;
 
-export type SystemRow = {
-  id: string;
-  client_id: string;
-  name: string;
-  site_address: string;
-  site_postcode: string;
-  install_date: string | null;
-  commissioned_by: string;
-  service_interval_months: number | null;
-  warranty_years: number | null;
-  refrigerant: string;
-  gwp: number | null;
-  factory_charge_kg: number | null;
-  added_charge_kg: number | null;
-  hermetic: boolean;
-  leak_detection: boolean;
-  access_notes: string;
-  notes: string;
-  inactive: boolean;
-};
+export type SystemRow = Pick<
+  Row<"systems">,
+  | "id"
+  | "client_id"
+  | "name"
+  | "site_address"
+  | "site_postcode"
+  | "install_date"
+  | "commissioned_by"
+  | "service_interval_months"
+  | "warranty_years"
+  | "refrigerant"
+  | "gwp"
+  | "factory_charge_kg"
+  | "added_charge_kg"
+  | "hermetic"
+  | "leak_detection"
+  | "access_notes"
+  | "notes"
+  | "inactive"
+>;
 
 export const SITE_RECORD_KINDS = [
   "Site note",
@@ -62,60 +64,56 @@ export const SITE_RECORD_KINDS = [
   "Customer request",
 ] as const;
 
-export type SiteRecordRow = {
-  id: string;
-  system_id: string;
-  unit_id: string | null;
-  kind: string;
-  date: string;
-  author: string;
-  text: string;
-  photo_file_ids: string[];
-};
+export type SiteRecordRow = Pick<
+  Row<"site_records">,
+  "id" | "system_id" | "unit_id" | "kind" | "date" | "author" | "text" | "photo_file_ids"
+>;
 
-export type UnitRow = {
-  id: string;
-  /** Numbered 1, 2, 3… within the business by the database. */
-  asset_no: number;
-  sticker_code: string;
-  system_id: string;
-  role: "outdoor" | "indoor";
-  indoor_type: string | null;
-  manufacturer: string;
-  model: string;
-  serial: string;
-  capacity_kw: number | null;
-  location: string;
-  filter_type: string | null;
-  controller: string | null;
-  condensate_pump: boolean;
-  from_sticker: boolean;
-  notes: string;
-  /** Blank means the install's warranty end (install date + warranty years). */
-  warranty_end: string | null;
-  warranty_registered: boolean;
-  warranty_ref: string;
-  created_at?: string;
-};
+/**
+ * `asset_no`: Numbered 1, 2, 3… within the business by the database.
+ * `warranty_end`: Blank means the install's warranty end (install date + warranty years).
+ */
+export type UnitRow = Pick<
+  Row<"units">,
+  | "id"
+  | "asset_no"
+  | "sticker_code"
+  | "system_id"
+  | "role"
+  | "indoor_type"
+  | "manufacturer"
+  | "model"
+  | "serial"
+  | "capacity_kw"
+  | "location"
+  | "filter_type"
+  | "controller"
+  | "condensate_pump"
+  | "from_sticker"
+  | "notes"
+  | "warranty_end"
+  | "warranty_registered"
+  | "warranty_ref"
+  | "created_at"
+>;
 
 /** A document uploaded against an install, and optionally one of its units. */
-export type DocumentRow = {
-  id: string;
-  system_id: string;
-  unit_id: string | null;
-  /** A risk assessment for one job only (others are for every job at the install). */
-  job_id?: string | null;
-  kind: "warranty" | "rams" | "other";
-  name: string;
-  file_id: string;
-  created_at: string;
-};
+/**
+ * `job_id`: A risk assessment for one job only (others are for every job at the install).
+ */
+export type DocumentRow = Pick<
+  Row<"documents">,
+  "id" | "system_id" | "unit_id" | "job_id" | "kind" | "name" | "file_id" | "created_at"
+>;
 
-export const DOCUMENT_KINDS = {
+/** A label for every kind the database allows (documents.kind). */
+export const DOCUMENT_KINDS: Record<DocumentRow["kind"], string> = {
   warranty: "Warranty",
   rams: "Risk assessment (RAMS)",
+  insurance: "Insurance",
+  certificate: "Certificate",
   other: "Other",
-} as const;
+};
 
 /** Someone saying they've read a risk assessment before starting a job. */
 export type RamsSignoff = {
@@ -164,41 +162,28 @@ export type ProfileField = (typeof PROFILE_FIELDS)[number];
 /** `sticker_design` is as stored: read it with readDesign, which checks it. */
 export type Profile = Record<ProfileField, string> & { app_url: string; sticker_design: Json };
 
-export type StickerBatch = {
-  id: string;
-  quantity: number;
-  /** As stored: read it with readDesign. */
-  design: Json;
-  note: string;
-  created_at: string;
-};
+/**
+ * `design`: As stored: read it with readDesign.
+ */
+export type StickerBatch = Pick<Row<"sticker_batches">, "id" | "quantity" | "design" | "note" | "created_at">;
 
 /** The settings the due-date rules read. */
-export type RuleSettings = {
-  default_interval_months: number;
-  reminder_lead_days: number;
-  chase_after_days: number;
-  warranty_years: number;
-  phone: string;
-  app_url: string;
-};
+export type RuleSettings = Pick<
+  Row<"org_settings">,
+  | "default_interval_months"
+  | "reminder_lead_days"
+  | "chase_after_days"
+  | "warranty_years"
+  | "phone"
+  | "app_url"
+>;
 
-export type ContactLogRow = {
-  id: string;
-  system_id: string;
-  date: string;
-  method: string;
-  note: string;
-};
+export type ContactLogRow = Pick<Row<"contact_logs">, "id" | "system_id" | "date" | "method" | "note">;
 
-export type ReminderSettings = {
-  email_subject: string;
-  email_body: string;
-  sms_body: string;
-  phone: string;
-  default_engineer: string;
-  trading_as: string;
-};
+export type ReminderSettings = Pick<
+  Row<"org_settings">,
+  "email_subject" | "email_body" | "sms_body" | "phone" | "default_engineer" | "trading_as"
+>;
 
 /** The live app's wording, used until a business writes its own (Business settings). */
 export const DEFAULT_TEMPLATES = {
@@ -370,7 +355,7 @@ export function assets(sb: Db, orgId: string) {
     },
 
     /** A new unit without a pre-printed sticker gets a code reserved on the server, so it's unique. */
-    async saveUnit(row: New<Omit<UnitRow, "asset_no">>): Promise<string> {
+    async saveUnit(row: New<Omit<UnitRow, "asset_no" | "created_at">>): Promise<string> {
       let code = row.sticker_code;
       if (!row.id && !code) {
         const { data, error } = await sb.rpc("reserve_stickers", { p_org: orgId, p_count: 1 });

@@ -89,7 +89,7 @@ export function Team({
       form.reset();
       if (invite && row.email) {
         const code = await jobs.invitePerson(id);
-        setSent({ person: { ...row, id, user_id: null }, link: inviteLink(code) });
+        setSent({ person: { sub: false, company: "", ...row, id, user_id: null }, link: inviteLink(code) });
       }
       await refresh();
     });

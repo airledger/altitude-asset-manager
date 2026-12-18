@@ -9,6 +9,12 @@ const env = readEnv();
 export type Db = SupabaseClient<Database>;
 export type { Database };
 export type { Insert, Json, Returns, Row, Update } from "../../../supabase/database";
+import type { Insert } from "../../../supabase/database";
+
+/** A row as the app saves it: the business is added by the save, and the id is there only for a change. */
+export type Write<T extends keyof Database["public"]["Tables"]> = Omit<Insert<T>, "org_id" | "id"> & {
+  id?: string | undefined;
+};
 
 export const supabase: Db | null = env
   ? createClient<Database>(env.supabaseUrl, env.supabaseAnonKey, {
