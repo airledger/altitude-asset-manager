@@ -15,7 +15,6 @@
 // optional ACCOUNTS_TOKEN_KEY (otherwise a key is derived from the service key).
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
-import { appUrl, json, serve } from "../_shared/http.ts";
   apiError,
   contactName,
   qbCustomer,
@@ -31,6 +30,7 @@ import { appUrl, json, serve } from "../_shared/http.ts";
   type SyncSettings,
   type System,
 } from "./map.ts";
+import { appUrl, json, serve } from "../_shared/http.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const env = (k: string) => Deno.env.get(k) ?? "";

@@ -1,7 +1,7 @@
 -- Text messages: the sender name must be a valid one, and each business only sees its own text log.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(5);
+select plan(6);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000e', 'ed@a.test'),

@@ -92,8 +92,15 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
 set local role authenticated;
 select throws_ok($$ update public.files set path = 'a0000000-0000-0000-0000-000000000000/signatures/other.png'
   where id = 'f0000000-0000-0000-0000-000000000001' $$, '42501', null, 'a signature file can''t be changed');
+reset role;
+-- Engineers can't delete files at all; the owner can delete most, but not a signature.
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
+set local role authenticated;
 select throws_ok($$ delete from public.files where id = 'f0000000-0000-0000-0000-000000000001' $$, '42501', null,
-  'or deleted');
+  'or deleted, even by the owner');
+reset role;
+select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
+set local role authenticated;
 insert into public.job_signoffs (job_id, org_id, engineer_name, engineer_signature_file_id, customer_absent,
   absent_note, signed_at) values
   ('10000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000000', 'Ed',
