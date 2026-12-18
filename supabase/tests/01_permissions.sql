@@ -2,7 +2,7 @@
 -- Two businesses: A (owner Olivia, engineer Ed) and B (owner Bea).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(85);
+select plan(86);
 
 -- ---------- set-up, as the database owner ----------
 insert into auth.users (id, email) values
@@ -198,10 +198,14 @@ select lives_ok($$select * from public.org_public('nobody')$$, 'signed out: bran
 reset role;
 
 -- ---------- deleting a business removes everything ----------
+-- Only the delete-account function (service key) deletes, so files go too; signed-in users can't call it.
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000b');
 set local role authenticated;
-select lives_ok($$select public.delete_business('b0000000-0000-0000-0000-000000000000')$$, 'owner deletes business B');
+select throws_ok($$select public.delete_business_for('00000000-0000-0000-0000-00000000000b', 'b0000000-0000-0000-0000-000000000000')$$,
+  '42501', null, 'the browser can''t delete a business directly');
 reset role;
+select lives_ok($$select public.delete_business_for('00000000-0000-0000-0000-00000000000b', 'b0000000-0000-0000-0000-000000000000')$$,
+  'the server deletes business B for its owner');
 select is((select count(*) from public.clients where org_id = 'b0000000-0000-0000-0000-000000000000')
   + (select count(*) from public.jobs where org_id = 'b0000000-0000-0000-0000-000000000000')
   + (select count(*) from public.invoices where org_id = 'b0000000-0000-0000-0000-000000000000')

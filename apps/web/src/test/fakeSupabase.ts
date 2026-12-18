@@ -9,6 +9,8 @@ export function fakeSupabase(opts: {
   rpc?: Record<string, unknown>;
   /** RPCs that fail with this message. */
   rpcErrors?: Record<string, string>;
+  /** Table writes that fail, keyed "<table>.<insert|update|upsert|delete>", as Postgres reports them. */
+  tableErrors?: Record<string, { message: string; code: string }>;
 }) {
   const calls: Call[] = [];
   const session = opts.signedInAs ? { user: opts.signedInAs } : null;
@@ -17,6 +19,7 @@ export function fakeSupabase(opts: {
   function query(table: string) {
     const chain: Record<string, unknown> = {};
     let one = false;
+    let write = "";
     let wrote = false;
     for (const m of [
       "select",
@@ -44,12 +47,16 @@ export function fakeSupabase(opts: {
         calls.push({ kind: "from", name: `${table}.${m}`, args });
         if (m === "single" || m === "maybeSingle") one = true;
         if (m === "insert" || m === "update" || m === "upsert") wrote = true;
+        if (m === "insert" || m === "update" || m === "upsert" || m === "delete") write = m;
         return chain;
       };
     const rows = () => opts.tables?.[table] ?? [];
     // Writes answer with a new id; single rows are the table's first row.
-    chain.then = (ok: (v: unknown) => unknown) =>
-      result(wrote ? { id: `new-${table}` } : one ? (rows()[0] ?? null) : rows()).then(ok);
+    chain.then = (ok: (v: unknown) => unknown) => {
+      const error = opts.tableErrors?.[`${table}.${write}`];
+      if (error) return Promise.resolve({ data: null, error }).then(ok);
+      return result(wrote ? { id: `new-${table}` } : one ? (rows()[0] ?? null) : rows()).then(ok);
+    };
     return chain;
   }
 

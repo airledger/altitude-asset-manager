@@ -297,7 +297,7 @@ describe("service reports", () => {
     );
   });
 
-  it("emails the report to the customer with the office copied, and logs it", async () => {
+  it("emails the report to the customer with the office copied; the server records the send", async () => {
     window.location.hash = "#/job/j1?do=send";
     const calls = app({
       service_reports: [report("h")],
@@ -311,20 +311,18 @@ describe("service reports", () => {
     fireEvent.click(screen.getByRole("button", { name: "Email it" }));
     expect(await screen.findByText("Emailed to pat@harbour.test and office@a.test.")).toBeTruthy();
     const sent = calls.find((c) => c.name === "fn.send-report")?.args as { body: Record<string, unknown> };
-    expect(sent.body).toMatchObject({
-      orgId: "org-a",
-      pdf: "org-a/reports/SR-261103-ABCD-rev1.pdf",
+    // The app names the report, never a file: the function finds the issued PDF itself.
+    expect(sent.body).toEqual({
+      reportId: "r1",
       filename: "SR-261103-ABCD-harbour-dental.pdf",
       to: ["pat@harbour.test"],
       cc: ["office@a.test"],
+      subject: "Service report SR-261103-ABCD – BH1 1AA",
+      message: expect.any(String) as unknown,
       replyTo: "hello@a.test",
-      jobId: "j1",
     });
-    expect((calls.find((c) => c.name === "report_sends.insert")?.args as unknown[])[0]).toMatchObject({
-      report_id: "r1",
-      via: "email",
-      sent_to: "pat@harbour.test, office@a.test",
-    });
+    // send-report logs it once the email has gone, so the app doesn't log it again.
+    expect(calls.some((c) => c.name === "report_sends.insert")).toBe(false);
   });
 
   it("says when the customer was also asked for a Google review", async () => {

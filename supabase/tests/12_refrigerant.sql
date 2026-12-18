@@ -89,8 +89,7 @@ select is((select count(*)::int from public.cylinders), 2, 'engineers can''t del
 reset role;
 
 -- Deleting the business takes its cylinders and job records with it.
-select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
-select lives_ok($$select public.delete_business('a0000000-0000-0000-0000-000000000000')$$,
+select lives_ok($$select public.delete_business_for('00000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-000000000000')$$,
   'a business with cylinders used on jobs can be deleted');
 
 select * from finish();

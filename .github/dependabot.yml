@@ -1,0 +1,15 @@
+# Weekly pull requests for out-of-date dependencies (spec 04 §7). Actions are pinned to commits, so updates to
+# them come through here too, each to be checked by CI before merging.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

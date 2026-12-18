@@ -173,6 +173,23 @@ export async function scheduleReminders(o: Overview, leadDays: number): Promise<
   }
 }
 
+/** Cancels the phone's reminders, for signing out, so the next person doesn't get this business's. */
+export async function clearReminders(): Promise<void> {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* private mode */
+  }
+  if (!isNative()) return;
+  try {
+    const pending = await Notes.getPending();
+    if (pending.notifications.length)
+      await Notes.cancel({ notifications: pending.notifications.map((n) => ({ id: n.id })) });
+  } catch (e) {
+    console.warn("Couldn't cancel reminders", e);
+  }
+}
+
 /** Called once at start-up in the app: tapping a reminder opens Reminders, and the splash screen goes. */
 export function startNative() {
   if (!isNative()) return;

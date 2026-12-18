@@ -68,10 +68,8 @@ set local role authenticated;
 select is((select count(*)::int from public.document_signoffs), 0, 'another business doesn''t see them');
 reset role;
 
-select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
-set local role authenticated;
-select lives_ok($$ select public.delete_business('a0000000-0000-0000-0000-000000000000') $$, 'the business can still be deleted');
-reset role;
+select lives_ok($$ select public.delete_business_for('00000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-000000000000') $$,
+  'the business can still be deleted');
 
 select * from finish();
 rollback;

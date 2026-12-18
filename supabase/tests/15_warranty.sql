@@ -60,10 +60,8 @@ select is((select count(*)::int from public.documents where unit_id is null), 1,
 delete from public.files where id = 'f1000000-0000-0000-0000-00000000000a';
 select is((select count(*)::int from public.documents), 0, 'deleting the file removes its document');
 
-select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
-set local role authenticated;
-select lives_ok($$ select public.delete_business('a0000000-0000-0000-0000-000000000000') $$, 'the business can still be deleted');
-reset role;
+select lives_ok($$ select public.delete_business_for('00000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-000000000000') $$,
+  'the business can still be deleted');
 
 select * from finish();
 rollback;

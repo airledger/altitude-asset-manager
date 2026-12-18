@@ -35,14 +35,21 @@ jobs:
         run: |
           echo "Type LIVE in the confirm box to update the real app."
           exit 1
+      # Only what's been reviewed and merged goes live, never a branch (review: ops).
+      - if: github.ref != 'refs/heads/main'
+        run: |
+          echo "The live app can only be updated from main. Choose main in the branch box."
+          exit 1
 
   database:
     needs: check
     if: inputs.what != 'site'
     runs-on: ubuntu-latest
+    # Settings → Environments → production can require an approval before this runs, and hold the live secrets.
+    environment: production
     steps:
-      - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: supabase/setup-cli@1dedf2c611547ede7232d26866dd3c56ab903bbb # v1
         with:
           version: 2.122.0
       - env:
@@ -69,8 +76,8 @@ jobs:
     if: always() && needs.check.result == 'success' && needs.database.result != 'failure' && inputs.what != 'database'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -79,7 +86,7 @@ jobs:
       - run: |
           echo app.airledger.co.uk > apps/web/dist/CNAME
           cp apps/web/dist/index.html apps/web/dist/404.html
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: apps/web/dist
 
@@ -95,4 +102,4 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

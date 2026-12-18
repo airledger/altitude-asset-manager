@@ -5,14 +5,8 @@
 // (or all of them, or just the caller's, when asked).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { busyTimes } from "./ics.ts";
+import { json, serve } from "../_shared/http.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const UUID = /^[0-9a-f-]{36}$/i;
 /** Same list as the database check: only these are ever fetched. */
 const HOSTS = /^(calendar\.google\.com|outlook\.office365\.com|outlook\.live\.com|outlook\.office\.com|p[0-9]+-caldav\.icloud\.com|p[0-9]+-calendars\.icloud\.com)$/;
@@ -33,8 +27,7 @@ async function download(url: string): Promise<string> {
   return text;
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   const url = Deno.env.get("SUPABASE_URL")!;
   const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
@@ -53,7 +46,7 @@ Deno.serve(async (req) => {
   let q = admin.from("diary_links").select("id, user_id, url, show_titles, synced_at").eq("org_id", orgId);
   if (b.mine === true) q = q.eq("user_id", user.id);
   const { data: links, error } = await q;
-  if (error) return json({ error: error.message }, 500);
+  if (error) throw error;
   const now = Date.now();
   const due = (links ?? []).filter(
     (l) => b.mine === true || b.force === true || !l.synced_at || now - Date.parse(l.synced_at) > FRESH_MS,

@@ -13,17 +13,10 @@
 // Secrets: STRIPE_SECRET_KEY (Air Ledger's platform key), STRIPE_WEBHOOK_SECRET (signing secret of the webhook
 // for events on connected accounts, pointed at this function).
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { appUrl, json, serve } from "../_shared/http.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Where Stripe may send people back to: Air Ledger's own sites, the beta, and a developer's machine.
-const RETURN = /^(https:\/\/([a-z0-9-]+\.)*(airledger\.co\.uk|workers\.dev)|http:\/\/localhost(:\d+)?)$/i;
 const env = (k: string) => Deno.env.get(k) ?? "";
 const admin = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
 
@@ -221,8 +214,7 @@ async function refresh(orgId: string) {
 
 // ---------- requests ----------
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
   // Stripe's events.
@@ -263,7 +255,7 @@ Deno.serve(async (req) => {
       });
     }
     if (b.action === "checkout") {
-      if (!RETURN.test(returnTo)) return json({ error: "Bad request" }, 400);
+      if (!appUrl(returnTo)) return json({ error: "Bad request" }, 400);
       return json({ url: await checkout(String(b.token ?? ""), returnTo) });
     }
 
@@ -287,7 +279,7 @@ Deno.serve(async (req) => {
 
     switch (b.action) {
       case "connect":
-        if (!RETURN.test(returnTo)) return json({ error: "Bad request" }, 400);
+        if (!appUrl(returnTo)) return json({ error: "Bad request" }, 400);
         return json({ url: await connect(orgId, user.id, user.email ?? "", returnTo) });
       case "status":
         return json(await refresh(orgId));

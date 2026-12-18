@@ -1,13 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { keys, local, readLinkParams } from "../local";
+import { enqueue, outboxItems, resetOutboxForTests } from "../outbox";
 import { fakeSupabase } from "../test/fakeSupabase";
 
 const olivia = { id: "u-olivia", email: "olivia@a.test" };
 const bizA = { id: "org-a", name: "Business A", slug: "business-a", logo_url: null };
 
 beforeEach(() => {
+  resetOutboxForTests();
   localStorage.clear();
   window.location.hash = "";
 });
@@ -107,6 +109,33 @@ describe("signed in", () => {
     expect(await screen.findByText("olivia@a.test")).toBeTruthy();
     fireEvent.click(screen.getByText("Sign out and use another account"));
     expect(local.get(keys.invite)).toBe("FORED");
+  });
+
+  it("asks before signing out with unsent work, then leaves nothing behind for the next person", async () => {
+    local.set(keys.invite, "FORED");
+    await enqueue({
+      kind: "time",
+      orgId: "org-a",
+      label: "Arrived",
+      jobId: "j1",
+      stage: "arrived",
+      at: "2026-12-18T09:00:00Z",
+      name: "Olivia",
+    });
+    const { client, calls } = fakeSupabase({
+      signedInAs: olivia,
+      rpc: { invite_info: [{ valid: true, joins: true, org_name: "Business A" }] },
+    });
+    render(<App client={client} />);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    fireEvent.click(await screen.findByText("Sign out and use another account"));
+    expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/^1 change hasn't been sent yet/));
+    expect(outboxItems()).toHaveLength(1);
+    expect(calls.some((c) => c.name === "signOut")).toBe(false);
+    fireEvent.click(screen.getByText("Sign out and use another account"));
+    await waitFor(() => expect(calls.some((c) => c.name === "signOut")).toBe(true));
+    expect(outboxItems()).toHaveLength(0);
+    confirm.mockRestore();
   });
 
   it("doesn't let an engineer change the business or the team", async () => {

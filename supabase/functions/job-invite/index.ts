@@ -9,14 +9,8 @@
 //   - saving with nothing that shows in the calendar changed sends nothing.
 // Secrets: RESEND_API_KEY (required), INVITE_FROM (optional, default jobs@airledger.co.uk).
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { json, serve } from "../_shared/http.ts";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
@@ -140,8 +134,7 @@ const niceDate = (j: Job) =>
       }) + (j.time ? ` ${j.time.slice(0, 5)}` : "")
     : "";
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   const key = Deno.env.get("RESEND_API_KEY");
   if (!key) return json({ error: "Email isn't set up yet (RESEND_API_KEY missing)" }, 503);

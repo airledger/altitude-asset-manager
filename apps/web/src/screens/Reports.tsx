@@ -298,11 +298,9 @@ export function SignOff(p: {
       if (settings.auto_email_reports && to) {
         setStep("Emailing it…");
         try {
-          const { path } = await p.reports.pdf(report);
           const d = draft(p.business.name, ctx, client, report, row.engineer_name);
           const sent = await p.reports.email({
             report,
-            pdfPath: path,
             filename: reportFileName(report, client?.name ?? ""),
             to: [to],
             cc: settings.report_email ? [settings.report_email] : [],
@@ -449,10 +447,8 @@ export function SendReport(p: {
       const to = emails(f.text("to"));
       const cc = emails(f.text("cc"));
       if (!to.length) throw new Error("Who should it go to?");
-      const { path } = await getPdf();
       const sent = await p.reports.email({
         report,
-        pdfPath: path,
         filename: file,
         to,
         cc,
