@@ -170,7 +170,7 @@ async function startConnect(orgId: string, userId: string, system: System, retur
   const { error } = await admin
     .from("accounts_oauth_states")
     .insert({ state, org_id: orgId, user_id: userId, system, return_to: returnTo });
-  if (error) throw new Problem(error.message);
+  if (error) throw error;
   const q = new URLSearchParams({
     response_type: "code",
     client_id: p.id(),
@@ -267,7 +267,7 @@ async function finishConnect(orgId: string, userId: string, state: string): Prom
       connected_at: new Date().toISOString(),
       last_error: "",
     });
-    if (error) throw new Problem(error.message);
+    if (error) throw error;
     // Remember which accounts software the business uses, so exports and the Invoices page match.
     await admin.from("org_settings").update({ accounts_app: system }).eq("org_id", st.org_id);
     return "connected";

@@ -127,6 +127,14 @@ serve(async (req) => {
         .eq("id", b.request)
         .maybeSingle();
       if (!q || q.created_by !== user.id) return json({ error: "Request not found" }, 404);
+      // Each request emails the business once, however many times this is called (review S10).
+      const { data: claimed } = await admin
+        .from("service_requests")
+        .update({ notified_at: new Date().toISOString() })
+        .eq("id", b.request)
+        .is("notified_at", null)
+        .select("id");
+      if (!claimed?.length) return json({ sent: [] });
       const r = q as unknown as {
         org_id: string;
         kind: string;
@@ -174,6 +182,6 @@ serve(async (req) => {
     return json({ error: "Bad request" }, 400);
   } catch (e) {
     console.error(e);
-    return json({ error: e instanceof Error ? e.message : "Email failed" }, 502);
+    return json({ error: "The email didn't send. Try again in a minute." }, 502);
   }
 });

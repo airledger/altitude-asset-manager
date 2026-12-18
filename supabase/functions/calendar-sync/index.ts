@@ -46,7 +46,7 @@ serve(async (req) => {
   let q = admin.from("diary_links").select("id, user_id, url, show_titles, synced_at").eq("org_id", orgId);
   if (b.mine === true) q = q.eq("user_id", user.id);
   const { data: links, error } = await q;
-  if (error) return json({ error: error.message }, 500);
+  if (error) throw error;
   const now = Date.now();
   const due = (links ?? []).filter(
     (l) => b.mine === true || b.force === true || !l.synced_at || now - Date.parse(l.synced_at) > FRESH_MS,

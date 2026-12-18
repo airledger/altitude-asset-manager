@@ -1,6 +1,6 @@
 # Fix progress (working notes, branch `claude/review-2026-12`)
 
-Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); carry on from step 4.
+Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); carry on from step 6.
 
 ## PR 1: security (in progress, not yet pushed)
 Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI runs pgTAP):
@@ -24,8 +24,8 @@ Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI run
 3. DONE (app `finishConnect` + LiveConnection, test in accounts.test.tsx) `accounts`: callback stores code/realmId and redirects to `#/pricing?accounts=finish&s=<state>`; new
    `finish` action (owner's JWT, `user.id === st.user_id`) does the token exchange; `returnTo` via `appUrl`.
    App: `LiveConnection` posts `finish` when `came === "finish"`.
-4. `portal-notify`: request branch sends once (set `notified_at` with a conditional update first).
-5. `payments`: `RETURN` regex → `appUrl`.
+4. DONE `portal-notify`: request branch sends once (set `notified_at` with a conditional update first).
+5. DONE (also: accounts/calendar-sync no longer return raw DB errors) `payments`: `RETURN` regex → `appUrl`.
 6. App: outbox, offline cache and phone reminders cleared on sign-out (S9); CSV formula injection guard in
    `packages/domain/src/exports.ts` (S11); invoice delete shows "has card payments" on 23503.
 7. CI: Deno `check` + `test` for `supabase/functions`; `live.yml` main-only + `environment: production`;

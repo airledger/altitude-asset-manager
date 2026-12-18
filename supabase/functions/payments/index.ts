@@ -13,11 +13,10 @@
 // Secrets: STRIPE_SECRET_KEY (Air Ledger's platform key), STRIPE_WEBHOOK_SECRET (signing secret of the webhook
 // for events on connected accounts, pointed at this function).
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { json, serve } from "../_shared/http.ts";
+import { appUrl, json, serve } from "../_shared/http.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Where Stripe may send people back to: Air Ledger's own sites, the beta, and a developer's machine.
-const RETURN = /^(https:\/\/([a-z0-9-]+\.)*(airledger\.co\.uk|workers\.dev)|http:\/\/localhost(:\d+)?)$/i;
 const env = (k: string) => Deno.env.get(k) ?? "";
 const admin = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
 
@@ -256,7 +255,7 @@ serve(async (req) => {
       });
     }
     if (b.action === "checkout") {
-      if (!RETURN.test(returnTo)) return json({ error: "Bad request" }, 400);
+      if (!appUrl(returnTo)) return json({ error: "Bad request" }, 400);
       return json({ url: await checkout(String(b.token ?? ""), returnTo) });
     }
 
@@ -280,7 +279,7 @@ serve(async (req) => {
 
     switch (b.action) {
       case "connect":
-        if (!RETURN.test(returnTo)) return json({ error: "Bad request" }, 400);
+        if (!appUrl(returnTo)) return json({ error: "Bad request" }, 400);
         return json({ url: await connect(orgId, user.id, user.email ?? "", returnTo) });
       case "status":
         return json(await refresh(orgId));
