@@ -133,7 +133,7 @@ export function subsApi(sb: Db, orgId: string) {
     async charge(jobId: string): Promise<SubCharge | null> {
       const { data, error } = await sb.from("sub_charges").select(CHARGE).eq("job_id", jobId).maybeSingle();
       fail(error);
-      return (data as SubCharge | null) ?? null;
+      return data ?? null;
     },
     /** Sends (or sends again, after a change or being turned down) the charge for a completed job. */
     async sendCharge(c: {
@@ -173,7 +173,7 @@ export function subsApi(sb: Db, orgId: string) {
         .eq("org_id", orgId)
         .order("submitted_at", { ascending: false });
       fail(error);
-      return (data ?? []) as unknown as SubChargeRow[];
+      return data ?? [];
     },
     /** Insurance and certificates: a subcontractor sees their own, owners see everyone's. */
     async papers(personId?: string): Promise<SubPaperRow[]> {
@@ -185,7 +185,10 @@ export function subsApi(sb: Db, orgId: string) {
       if (personId) q = q.eq("person_id", personId);
       const { data, error } = await q.order("created_at", { ascending: false });
       fail(error);
-      return (data ?? []) as unknown as SubPaperRow[];
+      // A person's documents are their paperwork; anything else filed against them isn't shown here.
+      return (data ?? []).flatMap((d) =>
+        d.kind === "insurance" || d.kind === "certificate" ? [{ ...d, kind: d.kind }] : [],
+      );
     },
     async addPaper(personId: string, kind: PaperKind, name: string, expires: string | null, file: File) {
       if (file.size > 20 * 1024 * 1024) throw new Error("That file is over 20 MB. Try a smaller scan.");

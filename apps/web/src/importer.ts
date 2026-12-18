@@ -428,7 +428,7 @@ export function importApi(sb: Db, orgId: string) {
         .order("created_at", { ascending: false })
         .limit(20);
       if (error) throw new Error(error.message);
-      return (data as ImportRecord[] | null) ?? [];
+      return data ?? [];
     },
     async undo(id: string): Promise<void> {
       const { error } = await sb.rpc("undo_import", { p_import: id });

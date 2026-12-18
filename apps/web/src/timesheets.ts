@@ -130,7 +130,7 @@ export function timesApi(sb: Db, orgId: string) {
         .lt("arrived_at", new Date(`${to}T00:00:00`).toISOString())
         .order("arrived_at");
       fail(error);
-      return (data ?? []) as unknown as TimesheetRow[];
+      return data ?? [];
     },
   };
 }

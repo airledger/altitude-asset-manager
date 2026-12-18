@@ -85,7 +85,7 @@ export function diaryApi(sb: Db, orgId: string) {
         .eq("org_id", orgId)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      return (data as DiaryLink | null) ?? null;
+      return data ?? null;
     },
     /** Saves the address (replacing any earlier one), then reads it straight away. */
     async connect(url: string, showTitles: boolean, existing: string | null): Promise<void> {
@@ -104,7 +104,7 @@ export function diaryApi(sb: Db, orgId: string) {
     async status(): Promise<DiaryStatus[]> {
       const { data, error } = await sb.rpc("diary_status", { p_org: orgId });
       if (error) throw new Error(error.message);
-      return (data as DiaryStatus[] | null) ?? [];
+      return data ?? [];
     },
     /** Refreshes the business's calendars that haven't been read for 10 minutes (or just mine, now). */
     async sync(o: { mine?: boolean; force?: boolean } = {}): Promise<{ userId: string; error?: string }[]> {
@@ -128,7 +128,7 @@ export function diaryApi(sb: Db, orgId: string) {
         .gte("ends_at", `${fromIso}T00:00:00Z`)
         .order("starts_at");
       if (error) throw new Error(error.message);
-      return (data as BusyBlock[] | null) ?? [];
+      return data ?? [];
     },
   };
 }

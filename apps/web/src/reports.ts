@@ -142,7 +142,7 @@ export function reportsApi(sb: Db, orgId: string) {
     async signoff(jobId: string): Promise<SignoffRow | null> {
       const { data, error } = await sb.from("job_signoffs").select("*").eq("job_id", jobId).maybeSingle();
       fail(error);
-      return (data as SignoffRow | null) ?? null;
+      return data ?? null;
     },
 
     async saveSignoff(row: Omit<SignoffRow, "signed_at">): Promise<void> {
@@ -215,7 +215,7 @@ export function reportsApi(sb: Db, orgId: string) {
       const path = (f.data as { path: string } | null)?.path;
       if (!path) return null;
       const { data } = await sb.storage.from("photos").download(path);
-      return (data as Blob | null) ?? null;
+      return data ?? null;
     },
 
     async logSend(reportId: string, via: SendRow["via"], to: string[] = []): Promise<void> {

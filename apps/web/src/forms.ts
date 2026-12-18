@@ -1,6 +1,6 @@
 // Forms and checklists: owners set them up for job types; engineers fill them in on the job (with no signal too,
 // through the outbox); completed ones go on the service report.
-import type { Db, Row } from "./supabase";
+import type { Db, Json, Row } from "./supabase";
 
 export type FieldKind = "heading" | "check" | "yesno" | "number" | "choice" | "text";
 export type FormField = {
@@ -23,6 +23,42 @@ export const KIND_LABEL: Record<FieldKind, string> = {
   text: "Notes",
 };
 export const CHECK_ANSWERS = { pass: "Pass", fail: "Fail", na: "N/A" } as const;
+
+const isKind = (k: unknown): k is FieldKind => typeof k === "string" && k in KIND_LABEL;
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * A form's fields as stored (JSON the app wrote). Anything that isn't a field is left out rather than breaking
+ * the form, so a bad row can't stop an engineer finishing a job.
+ */
+export function readFields(raw: Json): FormField[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((f): FormField[] => {
+    if (!isObject(f) || typeof f.id !== "string" || typeof f.label !== "string") return [];
+    if (!isKind(f.kind)) return [];
+    return [
+      {
+        id: f.id,
+        kind: f.kind,
+        label: f.label,
+        ...(typeof f.unit === "string" ? { unit: f.unit } : {}),
+        ...(Array.isArray(f.options)
+          ? { options: f.options.filter((o): o is string => typeof o === "string") }
+          : {}),
+        ...(typeof f.required === "boolean" ? { required: f.required } : {}),
+      },
+    ];
+  });
+}
+
+/** A form's answers as stored: field id → answer. */
+export function readAnswers(raw: Json): Record<string, string> {
+  if (!isObject(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string"),
+  );
+}
 
 export type FormTemplate = Pick<
   Row<"form_templates">,
@@ -174,7 +210,7 @@ export function formsApi(sb: Db, orgId: string) {
         .eq("org_id", orgId)
         .order("created_at");
       if (error) throw new Error(error.message);
-      return (data as FormTemplate[] | null) ?? [];
+      return (data ?? []).map((t) => ({ ...t, fields: readFields(t.fields) }));
     },
     async saveTemplate(t: Omit<FormTemplate, "id"> & { id?: string | undefined }): Promise<string> {
       const row = {
@@ -206,7 +242,11 @@ export function formsApi(sb: Db, orgId: string) {
         .eq("job_id", jobId)
         .order("updated_at");
       if (error) throw new Error(error.message);
-      return (data as JobForm[] | null) ?? [];
+      return (data ?? []).map((f) => ({
+        ...f,
+        fields: readFields(f.fields),
+        answers: readAnswers(f.answers),
+      }));
     },
     /** Saves a job's form; a second save of the same form replaces the first. */
     async saveForJob(form: JobForm): Promise<void> {

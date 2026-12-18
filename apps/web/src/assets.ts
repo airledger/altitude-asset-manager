@@ -361,7 +361,7 @@ export function assets(sb: Db, orgId: string) {
         .eq("org_id", orgId)
         .order("created_at", { ascending: false });
       fail(error);
-      return (data ?? []) as unknown as StickerRow[];
+      return data ?? [];
     },
 
     /** How many codes this business has reserved in all (printed, ordered or put on units). */

@@ -170,7 +170,7 @@ export function plansApi(sb: Db) {
     async mine(orgId: string): Promise<OrgPlan | null> {
       const { data, error } = await sb.from("org_plans").select(ORG_PLAN).eq("org_id", orgId).maybeSingle();
       fail(error);
-      return (data as OrgPlan | null) ?? null;
+      return data ?? null;
     },
     async choose(
       orgId: string,

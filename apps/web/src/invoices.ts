@@ -268,7 +268,7 @@ export function invoicesApi(sb: Db, orgId: string) {
     async priceList(): Promise<PriceListRow | null> {
       const { data, error } = await sb.from("price_list").select("*").eq("org_id", orgId).maybeSingle();
       fail(error);
-      return (data as PriceListRow | null) ?? null;
+      return data ?? null;
     },
     savePriceList: (row: PriceListRow) => upsert("price_list", { ...row }, "org_id"),
 
@@ -286,7 +286,7 @@ export function invoicesApi(sb: Db, orgId: string) {
         .eq("client_id", clientId)
         .maybeSingle();
       fail(error);
-      return (data as ClientBillingRow | null) ?? null;
+      return data ?? null;
     },
     async allClientBilling(): Promise<ClientBillingRow[]> {
       return rows(
@@ -365,7 +365,7 @@ export function invoicesApi(sb: Db, orgId: string) {
         .eq("id", id)
         .maybeSingle();
       fail(error);
-      return (data as InvoiceRow | null) ?? null;
+      return data ?? null;
     },
     async jobInvoice(jobId: string): Promise<InvoiceRow | null> {
       const { data, error } = await sb
@@ -374,7 +374,7 @@ export function invoicesApi(sb: Db, orgId: string) {
         .eq("job_id", jobId)
         .maybeSingle();
       fail(error);
-      return (data as InvoiceRow | null) ?? null;
+      return data ?? null;
     },
 
     async save(
