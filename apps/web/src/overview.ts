@@ -28,7 +28,7 @@ import {
 } from "./assets";
 import { toJob, toMaterial, toUnit, type JobListRow, type JobsApi, type MaterialRow } from "./jobs";
 
-export interface SiteView {
+export type SiteView = {
   system: SystemRow;
   client: ClientRow | null;
   units: UnitRow[];
@@ -36,9 +36,9 @@ export interface SiteView {
   contacts: ContactLogRow[];
   info: SystemInfo;
   status: DueStatus;
-}
+};
 
-export interface Overview {
+export type Overview = {
   sites: SiteView[];
   jobs: JobListRow[];
   materials: MaterialRow[];
@@ -46,7 +46,7 @@ export interface Overview {
   /** How many days before a service is due it shows as coming up. */
   leadDays: number;
   today: string;
-}
+};
 
 export async function loadOverview(assets: Assets, jobs: JobsApi, today: string): Promise<Overview> {
   const [systems, clients, jobRows, contacts, rules, units, materials, templates] = await Promise.all([
@@ -122,11 +122,11 @@ export function reminderMessages(
   };
 }
 
-export interface OrderJob {
+export type OrderJob = {
   job: JobListRow;
   site: SiteView;
   lines: MaterialLine[];
-}
+};
 
 /** Booked jobs from today to `days` ahead whose parts aren't ordered yet, each with its parts list. */
 export function jobsToOrder(o: Overview, days: number): OrderJob[] {
@@ -158,12 +158,12 @@ export function bySupplier(list: OrderJob[]): [string, MaterialLine[]][] {
   );
 }
 
-export interface WarrantyAlert {
+export type WarrantyAlert = {
   unit: UnitRow;
   site: SiteView;
   end: string;
   why: "ending" | "unregistered";
-}
+};
 
 /**
  * Warranties to act on: ones running out in the next 60 days, and units installed in the last 60 days that

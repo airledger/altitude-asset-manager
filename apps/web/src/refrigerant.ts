@@ -1,12 +1,12 @@
 // Refrigerant log (part 2): the business's cylinders, and every kilo charged into or recovered from a system on
 // a completed job. The log is a database view over the job records (refrigerant_log), so it always matches them.
 import { REFRIGERANT_GWP, formatUk, type Cell } from "@airledger/domain";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 
 export type CylinderKind = "new" | "recovery";
 export type CylinderStatus = "in_use" | "empty" | "returned";
 
-export interface Cylinder {
+export type Cylinder = {
   id: string;
   code: string;
   refrigerant: string;
@@ -21,14 +21,14 @@ export interface Cylinder {
   /** Charged from it (new gas) and recovered into it, from the job records. */
   used_kg: number;
   recovered_kg: number;
-}
+};
 
 export type CylinderInput = Pick<
   Cylinder,
   "code" | "refrigerant" | "kind" | "size_kg" | "supplier" | "holder" | "received_on" | "notes"
 >;
 
-export interface LogRow {
+export type LogRow = {
   job_id: string;
   date: string | null;
   engineer: string;
@@ -41,7 +41,7 @@ export interface LogRow {
   kind: "added" | "recovered";
   kg: number;
   cylinder_id: string | null;
-}
+};
 
 export const KIND_LABEL: Record<CylinderKind, string> = { new: "New gas", recovery: "Recovery" };
 export const STATUS_LABEL: Record<CylinderStatus, string> = {
@@ -56,7 +56,7 @@ const fail = (error: { message: string } | null): void => {
 const num = (v: unknown) => Number(v ?? 0);
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-export function refrigerantApi(sb: SupabaseClient, orgId: string) {
+export function refrigerantApi(sb: Db, orgId: string) {
   return {
     async cylinders(): Promise<Cylinder[]> {
       const { data, error } = await sb
@@ -126,13 +126,13 @@ export const cylinderName = (c: Pick<Cylinder, "code" | "refrigerant" | "kind">)
 const gwpOf = (refrigerant: string): number | null =>
   (REFRIGERANT_GWP as Record<string, number>)[refrigerant] ?? null;
 
-export interface GasTotal {
+export type GasTotal = {
   refrigerant: string;
   added: number;
   recovered: number;
   /** Tonnes CO₂e charged, when the refrigerant's GWP is known. */
   tonnes: number | null;
-}
+};
 
 /** Totals by refrigerant, most charged first. */
 export function totals(rows: LogRow[]): GasTotal[] {

@@ -2,7 +2,7 @@
 // models each business has typed in before (learned by the database, with their refrigerant and factory
 // charge once the install has them). Pick from it or type: typing always works.
 
-export interface EquipmentModel {
+export type EquipmentModel = {
   id: string;
   org_id: string | null;
   manufacturer: string;
@@ -13,14 +13,14 @@ export interface EquipmentModel {
   capacity_kw: number | null;
   refrigerant: string;
   charge_kg: number | null;
-}
+};
 
-export interface CataloguePart {
+export type CataloguePart = {
   name: string;
   applies_to: string;
   qty_per: number;
   needed_when: string;
-}
+};
 
 /** What a business's own typed-in models are listed under. */
 export const OWN_RANGE = "Your models";

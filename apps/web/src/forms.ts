@@ -1,9 +1,9 @@
 // Forms and checklists: owners set them up for job types; engineers fill them in on the job (with no signal too,
 // through the outbox); completed ones go on the service report.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 
 export type FieldKind = "heading" | "check" | "yesno" | "number" | "choice" | "text";
-export interface FormField {
+export type FormField = {
   id: string;
   kind: FieldKind;
   label: string;
@@ -13,7 +13,7 @@ export interface FormField {
   options?: string[];
   /** Must be answered before the form is done. */
   required?: boolean;
-}
+};
 export const KIND_LABEL: Record<FieldKind, string> = {
   heading: "Heading",
   check: "Pass / fail / N/A",
@@ -24,15 +24,15 @@ export const KIND_LABEL: Record<FieldKind, string> = {
 };
 export const CHECK_ANSWERS = { pass: "Pass", fail: "Fail", na: "N/A" } as const;
 
-export interface FormTemplate {
+export type FormTemplate = {
   id: string;
   name: string;
   job_types: string[];
   required: boolean;
   fields: FormField[];
   active: boolean;
-}
-export interface JobForm {
+};
+export type JobForm = {
   id?: string;
   job_id: string;
   template_id: string | null;
@@ -41,7 +41,7 @@ export interface JobForm {
   answers: Record<string, string>;
   completed_at: string | null;
   completed_by: string;
-}
+};
 
 /** The forms for a job: ones already started, then active templates for its type that haven't been. */
 export function formsForJob(
@@ -168,7 +168,7 @@ export function readyMade(): Omit<FormTemplate, "id">[] {
   ];
 }
 
-export function formsApi(sb: SupabaseClient, orgId: string) {
+export function formsApi(sb: Db, orgId: string) {
   return {
     async templates(): Promise<FormTemplate[]> {
       const { data, error } = await sb

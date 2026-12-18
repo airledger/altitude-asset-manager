@@ -4,7 +4,7 @@
 // Completing a job marks it "waiting to be invoiced". The next time an owner opens Invoices, each such job is
 // priced by the rules in packages/domain and drafted through create_invoice, which numbers it under a lock
 // and only ever gives a job one invoice, however many devices try at once.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Insert } from "./supabase";
 import {
   addDays,
   exportInvoicesCsv,
@@ -24,29 +24,29 @@ import { toJob, toLine, toUnit, type JobRecord, type JobRow, type MaterialRow } 
 import { appOrigin } from "./native";
 
 /** The live link to Xero or QuickBooks, as owners see it (never the tokens). */
-export interface AccountsConnection {
+export type AccountsConnection = {
   system: "xero" | "quickbooks";
   tenant_name: string;
   connected_at: string;
   last_sync_at: string | null;
   last_error: string;
-}
-export interface SyncResult {
+};
+export type SyncResult = {
   system: "xero" | "quickbooks";
   sent: number;
   paid: number;
   errors: { number: string; error: string }[];
-}
+};
 export const SYSTEM_LABEL = { xero: "Xero", quickbooks: "QuickBooks" } as const;
 
-export interface PriceListRow {
+export type PriceListRow = {
   labour_first: number | null;
   labour_additional: number | null;
   labour_hourly: number | null;
   leak_check_charge: number | null;
   refrigerant_per_kg: number | null;
   callout_charge: number | null;
-}
+};
 export const PRICE_FIELDS: [keyof PriceListRow, string][] = [
   ["labour_first", "Service: first indoor unit and the outdoor"],
   ["labour_additional", "Service: each extra indoor unit"],
@@ -56,22 +56,22 @@ export const PRICE_FIELDS: [keyof PriceListRow, string][] = [
   ["callout_charge", "Call-out (first hour)"],
 ];
 
-export interface MaterialPriceRow {
+export type MaterialPriceRow = {
   material_id: string;
   cost: number | null;
   sell: number | null;
   chargeable: boolean;
-}
+};
 
-export interface ClientBillingRow {
+export type ClientBillingRow = {
   client_id: string;
   plan_price: number | null;
   plan_billing: "separate" | "visit" | null;
   accounts_name: string;
   sage_ref: string;
-}
+};
 
-export interface AccountsSettings {
+export type AccountsSettings = {
   accounts_app: AccountsApp;
   vat_registered: boolean;
   payment_days: number;
@@ -87,19 +87,19 @@ export interface AccountsSettings {
   /** From the invoice counter. */
   prefix: string;
   next_number: number;
-}
+};
 const ACCOUNT_COLUMNS =
   "accounts_app, vat_registered, payment_days, xero_account_code, xero_tax_type, xero_tracking_name, xero_tracking_option, qb_item, qb_tax_code, sage_nominal, sage_tax_code, sage_no_vat_code";
 
-export interface LineRow {
+export type LineRow = {
   id?: string;
   position: number;
   description: string;
   qty: number;
   unit_price: number;
-}
+};
 
-export interface InvoiceRow {
+export type InvoiceRow = {
   id: string;
   number: string;
   client_id: string;
@@ -122,7 +122,7 @@ export interface InvoiceRow {
   invoice_lines: LineRow[];
   clients: { name: string; email?: string } | null;
   jobs: { id: string; type: string; date: string | null } | null;
-}
+};
 
 const fail = (error: { message: string } | null): void => {
   if (error) throw new Error(error.message);
@@ -190,12 +190,12 @@ export const toAccountsSettings = (a: AccountsSettings): Settings => ({
 });
 
 /** Everything pricing a job needs, loaded once for a batch of jobs. */
-export interface PricingData {
+export type PricingData = {
   prices: PriceList;
   materials: MaterialRow[];
   materialPrices: MaterialPriceRow[];
   accounts: AccountsSettings;
-}
+};
 
 /** A completed job's invoice lines, by the domain rules. `ignorePlan` is "Invoice anyway" on a plan visit. */
 export function linesForJob(a: {
@@ -250,7 +250,7 @@ export function linesForJob(a: {
   });
 }
 
-export function invoicesApi(sb: SupabaseClient, orgId: string) {
+export function invoicesApi(sb: Db, orgId: string) {
   async function accountsCall<T>(body: Record<string, unknown>): Promise<T> {
     const { data, error } = await sb.functions.invoke("accounts", { body: { ...body, orgId } });
     if (error) {
@@ -260,8 +260,14 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
     }
     return data as T;
   }
-  async function upsert(table: string, row: Record<string, unknown>, key: string) {
-    const { error } = await sb.from(table).upsert({ ...row, org_id: orgId }, { onConflict: key });
+  type Upserted = "price_list" | "material_prices" | "client_billing" | "job_quotes" | "invoice_counters";
+  /** Adds or replaces this business's row, matched on `key` (with the business). */
+  async function upsert<T extends Upserted>(table: T, row: Omit<Insert<T>, "org_id">, key: string) {
+    // postgrest-js can't type a query on a table chosen by a type parameter, so it's typed as one of them here;
+    // the signature above is what checks each caller's row against its own table.
+    const { error } = await sb
+      .from(table as "price_list")
+      .upsert({ ...(row as Omit<Insert<"price_list">, "org_id">), org_id: orgId }, { onConflict: key });
     fail(error);
   }
 

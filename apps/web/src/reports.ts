@@ -1,13 +1,13 @@
 // Service reports (stage 6, spec F10): sign-off, the issued PDFs, and every time one was sent.
 // A report is issued once and never changed. Editing the job afterwards means issuing the next revision
 // under the same reference; the database refuses anything else.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 import type { FormField } from "./forms";
 import { newReportRef, reportFingerprint, type IsoDate } from "@airledger/domain";
 import type { ClientRow, SystemRow, UnitRow } from "./assets";
 import { toJob, type JobListRow, type JobRecord } from "./jobs";
 
-export interface SignoffRow {
+export type SignoffRow = {
   job_id: string;
   engineer_name: string;
   engineer_cert: string;
@@ -18,16 +18,16 @@ export interface SignoffRow {
   absent_note: string;
   customer_signature_file_id: string | null;
   signed_at: string;
-}
+};
 
-export interface SendRow {
+export type SendRow = {
   id: string;
   via: "email" | "share" | "download" | "mail-app";
   sent_to: string;
   sent_at: string;
-}
+};
 
-export interface ReportRow {
+export type ReportRow = {
   id: string;
   job_id: string;
   ref: string;
@@ -36,7 +36,7 @@ export interface ReportRow {
   pdf_file_id: string;
   issued_at: string;
   report_sends: SendRow[];
-}
+};
 
 export type ReportListRow = ReportRow & {
   jobs: {
@@ -48,7 +48,7 @@ export type ReportListRow = ReportRow & {
   } | null;
 };
 
-export interface ReportSettings {
+export type ReportSettings = {
   /** The office copy (Cc). */
   report_email: string;
   auto_email_reports: boolean;
@@ -59,7 +59,7 @@ export interface ReportSettings {
   review_requests: boolean;
   /** A customer is asked at most once in this many months. */
   review_gap_months: number;
-}
+};
 
 const fail = (error: { message: string } | null): void => {
   if (error) throw new Error(error.message);
@@ -122,7 +122,7 @@ const VIA_LABEL: Record<SendRow["via"], string> = {
 };
 export const viaLabel = (v: SendRow["via"]) => VIA_LABEL[v] ?? v;
 
-export function reportsApi(sb: SupabaseClient, orgId: string) {
+export function reportsApi(sb: Db, orgId: string) {
   async function upload(blob: Blob, path: string, kind: "signature" | "report_pdf"): Promise<string> {
     const up = await sb.storage.from("photos").upload(path, blob, { contentType: blob.type });
     fail(up.error);

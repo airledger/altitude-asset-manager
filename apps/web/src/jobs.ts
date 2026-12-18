@@ -1,7 +1,7 @@
 // Jobs, the materials catalogue and completion records (stage 5). Rows keep the database's column names;
 // the to*() helpers turn them into the shapes packages/domain's rules read.
 import type { CataloguePart } from "./catalogue";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 import type { Job, Material, MaterialLine, Unit } from "@airledger/domain";
 import type { New, UnitRow } from "./assets";
 import { appOrigin } from "./native";
@@ -34,7 +34,7 @@ export const LEAK_METHODS = [
   "Automatic leak detection system",
 ] as const;
 
-export interface JobRow {
+export type JobRow = {
   id: string;
   system_id: string;
   type: string;
@@ -56,7 +56,7 @@ export interface JobRow {
   /** A subcontractor's answer to a job booked to them. */
   sub_reply?: "" | "accepted" | "declined";
   sub_reply_note?: string;
-}
+};
 
 export type JobListRow = JobRow & {
   systems: {
@@ -73,7 +73,7 @@ export type JobListRow = JobRow & {
   people?: { name: string; sub?: boolean } | null;
 };
 
-export interface PartRow {
+export type PartRow = {
   material_id: string | null;
   name: string;
   sku: string;
@@ -81,9 +81,9 @@ export interface PartRow {
   qty: number;
   raw_qty: number | null;
   extra: boolean;
-}
+};
 
-export interface MaterialRow {
+export type MaterialRow = {
   id: string;
   name: string;
   supplier: string;
@@ -92,10 +92,10 @@ export interface MaterialRow {
   qty_per: number;
   needed_when: string;
   active: boolean;
-}
+};
 
 /** Someone who can be booked on jobs. user_id is empty until they've joined with their invite. */
-export interface PersonRow {
+export type PersonRow = {
   id: string;
   user_id: string | null;
   name: string;
@@ -106,7 +106,7 @@ export interface PersonRow {
   /** A subcontractor: sees only the jobs booked to them. */
   sub?: boolean;
   company?: string;
-}
+};
 
 /** Everyone, or the people a feed is for: the calendar app links for a calendar feed. */
 export function calendarUrls(
@@ -127,7 +127,7 @@ export function calendarUrls(
   };
 }
 
-export interface UnitCheckRow {
+export type UnitCheckRow = {
   unit_id: string;
   checks: string[];
   off_coil: number | null;
@@ -135,9 +135,9 @@ export interface UnitCheckRow {
   amps: number | null;
   pressure: number | null;
   notes: string;
-}
+};
 
-export interface LeakCheckRow {
+export type LeakCheckRow = {
   performed: boolean;
   method: string;
   result: "pass" | "fail" | null;
@@ -147,9 +147,9 @@ export interface LeakCheckRow {
   /** Which cylinder the gas came from and went into (refrigerant log). */
   added_cylinder?: string | null;
   recovered_cylinder?: string | null;
-}
+};
 
-export interface CommissioningRow {
+export type CommissioningRow = {
   pressure_bar: number | null;
   pressure_mins: number | null;
   pressure_held: boolean | null;
@@ -160,17 +160,17 @@ export interface CommissioningRow {
   customer_name: string;
   handover: boolean;
   added_cylinder?: string | null;
-}
+};
 
-export interface CylinderOption {
+export type CylinderOption = {
   id: string;
   code: string;
   refrigerant: string;
   kind: "new" | "recovery";
   status: "in_use" | "empty" | "returned";
-}
+};
 
-export interface Completion {
+export type Completion = {
   date: string;
   engineer: string;
   type: string;
@@ -181,9 +181,9 @@ export interface Completion {
   leak_check: LeakCheckRow | null;
   commissioning: CommissioningRow | null;
   parts_used: PartRow[];
-}
+};
 
-export interface JobRecord {
+export type JobRecord = {
   checks: UnitCheckRow[];
   leak: LeakCheckRow | null;
   commissioning: CommissioningRow | null;
@@ -191,7 +191,7 @@ export interface JobRecord {
   used: PartRow[];
   /** The engineer's report and photos (a site record linked to the job). */
   report: { text: string; photo_file_ids: string[] } | null;
-}
+};
 
 const one = <T>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
 
@@ -259,7 +259,7 @@ const fail = (error: { message: string } | null): void => {
 };
 
 /** userId is the signed-in user, for "my" jobs and calendar. */
-export function jobsApi(sb: SupabaseClient, orgId: string, userId = "") {
+export function jobsApi(sb: Db, orgId: string, userId = "") {
   /**
    * Emails the engineer a calendar invite, an update or a cancellation for the job, so it's in their own
    * calendar without any setup. Runs in the background: a failed email never stops the booking.

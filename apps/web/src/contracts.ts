@@ -2,7 +2,7 @@
 // know a site is covered; only owners can change them, and only owners can read the price (contract_prices).
 // Saving a contract books the year's visits as unassigned jobs; the database does the booking and the billing
 // (book_contract_visits, renew_contract, bill_due_contracts) so two devices can't double up.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 import { addDays, addMonths } from "@airledger/domain";
 
 export const VISITS_PER_YEAR = [1, 2, 3, 4, 6, 12] as const;
@@ -15,7 +15,7 @@ export const BILLING = {
 } as const;
 export type Billing = keyof typeof BILLING;
 
-export interface ContractRow {
+export type ContractRow = {
   id: string;
   client_id: string;
   name: string;
@@ -27,14 +27,14 @@ export interface ContractRow {
   status: "active" | "cancelled";
   notes: string;
   contract_systems: { system_id: string }[];
-}
+};
 
-export interface ContractPriceRow {
+export type ContractPriceRow = {
   contract_id: string;
   price: number;
   billing: Billing;
   next_bill_date: string | null;
-}
+};
 
 export type ContractInput = Omit<ContractRow, "id" | "contract_systems" | "status"> & { id?: string };
 
@@ -73,7 +73,7 @@ export function priceText(p: Pick<ContractPriceRow, "price" | "billing">): strin
     : `${money(Number(p.price))} a year, billed ${months === 1 ? "monthly" : "every 3 months"} (${money(each)})`;
 }
 
-export function contractsApi(sb: SupabaseClient, orgId: string) {
+export function contractsApi(sb: Db, orgId: string) {
   const api = {
     async forClient(clientId: string): Promise<ContractRow[]> {
       const { data, error } = await sb

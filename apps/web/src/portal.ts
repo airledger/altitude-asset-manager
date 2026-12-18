@@ -1,17 +1,17 @@
 // Customer portal (part 2). Customers only ever reach the business's records through the portal_* database
 // functions, which check they belong to the client first; the business's own side (invites, requests) goes
 // through the normal tables with row-level security.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 
-export interface MyPortal {
+export type MyPortal = {
   client_id: string;
   client_name: string;
   org_id: string;
   org_name: string;
   logo_url: string | null;
-}
+};
 
-export interface PortalVisit {
+export type PortalVisit = {
   id: string;
   date: string | null;
   time: string | null;
@@ -21,9 +21,9 @@ export interface PortalVisit {
   engineer: string;
   customer_response: "accepted" | "change" | null;
   customer_note: string;
-}
+};
 
-export interface PortalRequest {
+export type PortalRequest = {
   id: string;
   kind: string;
   message: string;
@@ -32,9 +32,9 @@ export interface PortalRequest {
   reply: string;
   created_at: string;
   site: string | null;
-}
+};
 
-export interface PortalOverview {
+export type PortalOverview = {
   business: { name: string; logo_url: string | null; phone: string; email: string; self_booking: boolean };
   client: { id: string; name: string };
   sites: {
@@ -72,20 +72,20 @@ export interface PortalOverview {
     visit_type: string;
   }[];
   requests: PortalRequest[];
-}
+};
 
-export interface Slot {
+export type Slot = {
   day: string;
   part: "am" | "pm";
-}
+};
 
 /** The business's side: who has access to a client's portal, and links not yet used. */
-export interface PortalAccess {
+export type PortalAccess = {
   users: { user_id: string; email: string; created_at: string }[];
   invites: { code: string; email: string; created_at: string; expires_at: string }[];
-}
+};
 
-export interface OpenRequest {
+export type OpenRequest = {
   id: string;
   client_id: string;
   system_id: string | null;
@@ -95,13 +95,13 @@ export interface OpenRequest {
   created_at: string;
   clients: { name: string } | null;
   systems: { name: string; site_postcode: string } | null;
-}
+};
 
 const fail = (error: { message: string } | null): void => {
   if (error) throw new Error(error.message);
 };
 
-export function portalApi(sb: SupabaseClient) {
+export function portalApi(sb: Db) {
   const notify = (body: Record<string, string>) =>
     void Promise.resolve()
       .then(() => sb.functions.invoke("portal-notify", { body }))

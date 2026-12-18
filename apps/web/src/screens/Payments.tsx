@@ -1,7 +1,7 @@
 // Card payments: the owner sets up Stripe (Prices and accounts), each invoice's pay link (invoice page), and the
 // page a customer lands on from a pay link.
 import { formatDate } from "@airledger/domain";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "../supabase";
 import { useState } from "react";
 import type { InvoiceRow } from "../invoices";
 import { checkoutUrl, payInfo, payLink, type PaymentsApi } from "../payments";
@@ -160,7 +160,7 @@ export function InvoicePayCard(p: {
 }
 
 /** Where a pay link lands: the invoice, what's owed, and Pay by card. No sign-in. */
-export function PayPage(p: { client: SupabaseClient; token: string; paid: boolean }) {
+export function PayPage(p: { client: Db; token: string; paid: boolean }) {
   const info = useLoad(() => payInfo(p.client, p.token), [p.client, p.token]);
   const act = useAction();
   const i = info.value;

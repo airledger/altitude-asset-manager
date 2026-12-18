@@ -1,7 +1,8 @@
 // Clients, installs (systems) and units: the typed tables from stage 2. Rows keep the database's column names;
 // toDomain() turns a system into the shape packages/domain's rules read.
 import type { EquipmentModel } from "./catalogue";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { StickerDesign } from "./sticker";
+import type { Db, Insert, Json, Update } from "./supabase";
 import type { Settings, System } from "@airledger/domain";
 import { isNetworkError, keepDocument, savedDocument } from "./offline";
 
@@ -17,7 +18,7 @@ export const INDOOR_TYPES = [
 export const FILTER_TYPES = ["Washable", "Replaceable", "None"] as const;
 export const CONTROLLERS = ["Wireless remote", "Wired controller", "Wi-Fi / app", "None"] as const;
 
-export interface ClientRow {
+export type ClientRow = {
   id: string;
   name: string;
   contact_name: string;
@@ -29,9 +30,9 @@ export interface ClientRow {
   on_service_plan: boolean;
   reminders_opt_in: boolean;
   notes: string;
-}
+};
 
-export interface SystemRow {
+export type SystemRow = {
   id: string;
   client_id: string;
   name: string;
@@ -50,7 +51,7 @@ export interface SystemRow {
   access_notes: string;
   notes: string;
   inactive: boolean;
-}
+};
 
 export const SITE_RECORD_KINDS = [
   "Site note",
@@ -61,7 +62,7 @@ export const SITE_RECORD_KINDS = [
   "Customer request",
 ] as const;
 
-export interface SiteRecordRow {
+export type SiteRecordRow = {
   id: string;
   system_id: string;
   unit_id: string | null;
@@ -70,9 +71,9 @@ export interface SiteRecordRow {
   author: string;
   text: string;
   photo_file_ids: string[];
-}
+};
 
-export interface UnitRow {
+export type UnitRow = {
   id: string;
   /** Numbered 1, 2, 3… within the business by the database. */
   asset_no: number;
@@ -95,10 +96,10 @@ export interface UnitRow {
   warranty_registered: boolean;
   warranty_ref: string;
   created_at?: string;
-}
+};
 
 /** A document uploaded against an install, and optionally one of its units. */
-export interface DocumentRow {
+export type DocumentRow = {
   id: string;
   system_id: string;
   unit_id: string | null;
@@ -108,7 +109,7 @@ export interface DocumentRow {
   name: string;
   file_id: string;
   created_at: string;
-}
+};
 
 export const DOCUMENT_KINDS = {
   warranty: "Warranty",
@@ -117,19 +118,19 @@ export const DOCUMENT_KINDS = {
 } as const;
 
 /** Someone saying they've read a risk assessment before starting a job. */
-export interface RamsSignoff {
+export type RamsSignoff = {
   document_id: string;
   job_id: string;
   user_id: string;
   name: string;
   signed_at: string;
-}
+};
 
 /** A job's risk assessments (the install's and the job's own), each with who has signed it for this job. */
-export interface JobRams {
+export type JobRams = {
   doc: DocumentRow;
   signed: RamsSignoff[];
-}
+};
 
 /** A unit's warranty end: its own, or else the install's. */
 export const unitWarrantyEnd = (u: Pick<UnitRow, "warranty_end">, installEnd: string | null) =>
@@ -160,42 +161,44 @@ export const PROFILE_FIELDS = [
   "fgas_cert",
 ] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
-export type Profile = Record<ProfileField, string> & { app_url: string; sticker_design: unknown };
+/** `sticker_design` is as stored: read it with readDesign, which checks it. */
+export type Profile = Record<ProfileField, string> & { app_url: string; sticker_design: Json };
 
-export interface StickerBatch {
+export type StickerBatch = {
   id: string;
   quantity: number;
-  design: unknown;
+  /** As stored: read it with readDesign. */
+  design: Json;
   note: string;
   created_at: string;
-}
+};
 
 /** The settings the due-date rules read. */
-export interface RuleSettings {
+export type RuleSettings = {
   default_interval_months: number;
   reminder_lead_days: number;
   chase_after_days: number;
   warranty_years: number;
   phone: string;
   app_url: string;
-}
+};
 
-export interface ContactLogRow {
+export type ContactLogRow = {
   id: string;
   system_id: string;
   date: string;
   method: string;
   note: string;
-}
+};
 
-export interface ReminderSettings {
+export type ReminderSettings = {
   email_subject: string;
   email_body: string;
   sms_body: string;
   phone: string;
   default_engineer: string;
   trading_as: string;
-}
+};
 
 /** The live app's wording, used until a business writes its own (Business settings). */
 export const DEFAULT_TEMPLATES = {
@@ -246,22 +249,43 @@ export function toSettings(r: RuleSettings | null): Settings {
   };
 }
 
-export function assets(sb: SupabaseClient, orgId: string) {
-  async function save(
-    table: string,
-    row: { id?: string | undefined } & Record<string, unknown>,
+export function assets(sb: Db, orgId: string) {
+  type Saved = "clients" | "systems" | "units" | "site_records";
+  /** Adds a whole row to this business (no id), or replaces one of its rows (with an id). Returns the row's id. */
+  async function save<T extends Saved>(
+    table: T,
+    row: Omit<Insert<T>, "org_id" | "id"> & { id?: string | undefined },
   ): Promise<string> {
     const { id, ...fields } = row;
+    // postgrest-js can't type a query on a table chosen by a type parameter, so it's typed as one of them here;
+    // the signature above is what checks each caller's row against its own table.
+    const t = sb.from(table as "clients");
     const q = id
-      ? sb.from(table).update(fields).eq("id", id).eq("org_id", orgId).select("id").single()
-      : sb
-          .from(table)
-          .insert({ ...fields, org_id: orgId })
+      ? t
+          .update(fields as Update<"clients">)
+          .eq("id", id)
+          .eq("org_id", orgId)
+          .select("id")
+          .single()
+      : t
+          .insert({ ...(fields as Omit<Insert<"clients">, "org_id">), org_id: orgId })
           .select("id")
           .single();
     const { data, error } = await q;
     fail(error);
-    return (data as { id: string }).id;
+    if (!data) throw new Error("That record wasn't saved. Reload and try again.");
+    return data.id;
+  }
+  /** Changes some fields of one of this business's rows. */
+  async function change<T extends Saved>(table: T, id: string, fields: Omit<Update<T>, "org_id" | "id">) {
+    const { data, error } = await sb
+      .from(table as "clients")
+      .update(fields as Update<"clients">)
+      .eq("id", id)
+      .eq("org_id", orgId)
+      .select("id");
+    fail(error);
+    if (!data?.length) throw new Error("That record wasn't saved. Reload and try again.");
   }
 
   return {
@@ -305,7 +329,7 @@ export function assets(sb: SupabaseClient, orgId: string) {
     saveSystem: (row: New<SystemRow>) => save("systems", row),
     /** Sets the install's refrigerant and factory charge from a unit picked out of the catalogue. */
     setSystemGas: (id: string, refrigerant: string, charge: number | null) =>
-      save("systems", { id, refrigerant, ...(charge != null ? { factory_charge_kg: charge } : {}) }),
+      change("systems", id, { refrigerant, ...(charge != null ? { factory_charge_kg: charge } : {}) }),
 
     /** Air Ledger's equipment list plus the business's own models. */
     async equipment(): Promise<EquipmentModel[]> {
@@ -620,7 +644,7 @@ export function assets(sb: SupabaseClient, orgId: string) {
     },
 
     /** Owner only (the database refuses anyone else). */
-    async saveProfile(fields: Partial<Record<ProfileField, string>> & { sticker_design?: unknown }) {
+    async saveProfile(fields: Partial<Record<ProfileField, string>> & { sticker_design?: StickerDesign }) {
       const { data, error } = await sb
         .from("org_settings")
         .update(fields)
@@ -641,7 +665,7 @@ export function assets(sb: SupabaseClient, orgId: string) {
     },
 
     /** Owner only: reserves `count` new codes as one batch, printed in `design`. Returns the batch id. */
-    async createStickerBatch(count: number, design: unknown, note: string): Promise<string> {
+    async createStickerBatch(count: number, design: StickerDesign, note: string): Promise<string> {
       const { data, error } = await sb.rpc("create_sticker_batch", {
         p_org: orgId,
         p_count: count,

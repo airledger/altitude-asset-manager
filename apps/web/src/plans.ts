@@ -1,9 +1,9 @@
 // Paid plans: the plans, a business's own plan (trial, limits, Direct Debit), and Air Ledger Ltd's view of
 // every business with who to bill each month (as a Xero import, collected by Adfin Direct Debit).
 import { toCsv, type Cell } from "@airledger/domain";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 
-export interface Plan {
+export type Plan = {
   code: string;
   name: string;
   monthly: number;
@@ -15,10 +15,10 @@ export interface Plan {
   blurb: string;
   sort: number;
   active: boolean;
-}
+};
 export type PlanStatus = "trial" | "active" | "past_due" | "cancelled" | "free";
 export type DdStatus = "none" | "requested" | "active" | "failed" | "cancelled";
-export interface OrgPlan {
+export type OrgPlan = {
   org_id: string;
   plan: string;
   billing: "monthly" | "yearly";
@@ -31,13 +31,13 @@ export interface OrgPlan {
   dd_status: DdStatus;
   dd_ref: string;
   paid_until: string | null;
-}
-export interface PlatformSettings {
+};
+export type PlatformSettings = {
   require_invite: boolean;
   dd_setup_url: string;
   vat_registered: boolean;
   trial_days: number;
-}
+};
 export type PlatformBusiness = OrgPlan & {
   name: string;
   created_at: string;
@@ -160,7 +160,7 @@ const fail = (error: { message: string } | null) => {
 const ORG_PLAN =
   "org_id, plan, billing, status, trial_ends, extra_engineers, billing_name, billing_email, chosen_at, dd_status, dd_ref, paid_until";
 
-export function plansApi(sb: SupabaseClient) {
+export function plansApi(sb: Db) {
   return {
     async plans(): Promise<Plan[]> {
       const { data, error } = await sb.from("plans").select("*").order("sort");

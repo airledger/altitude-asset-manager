@@ -4,7 +4,7 @@
 //
 // Something the server turns down (say the office cancelled the job while you were offline) stays in
 // the outbox marked as failed, with the reason, so it can be retried after fixing it or thrown away.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 import { assets, type ContactLogRow, type New, type SiteRecordRow } from "./assets";
 import { jobsApi, type Completion } from "./jobs";
 import { isNetworkError } from "./offline";
@@ -144,7 +144,7 @@ export async function discard(id: string) {
 const swap = (ids: string[], from: string, to: string) => ids.map((x) => (x === from ? to : x));
 
 /** Sends everything waiting, oldest first. Stops at the first network failure and tries again later. */
-export async function flush(sb: SupabaseClient): Promise<void> {
+export async function flush(sb: Db): Promise<void> {
   if (sending) return;
   sending = true;
   notify();
@@ -167,7 +167,7 @@ export async function flush(sb: SupabaseClient): Promise<void> {
   }
 }
 
-async function send(sb: SupabaseClient, item: OutboxItem) {
+async function send(sb: Db, item: OutboxItem) {
   // A record still waiting on one of its photos isn't sent before it.
   const waitingOn = (ids: string[]) => ids.some((x) => x.startsWith(LOCAL_PHOTO));
   switch (item.kind) {
@@ -218,7 +218,7 @@ async function send(sb: SupabaseClient, item: OutboxItem) {
 }
 
 /** Clears an item's failure so the next send tries it again. */
-export async function retry(sb: SupabaseClient, id: string) {
+export async function retry(sb: Db, id: string) {
   const item = items.find((i) => i.id === id);
   if (!item) return;
   const { error: _gone, ...rest } = item;
@@ -250,7 +250,7 @@ export async function sendOrSave(
 }
 
 /** Sends the outbox now, whenever the connection comes back, when the app is reopened, and every 30 s. */
-export function startOutbox(sb: SupabaseClient): () => void {
+export function startOutbox(sb: Db): () => void {
   const go = () => void flush(sb);
   void refresh().then(go);
   const visible = () => document.visibilityState === "visible" && go();

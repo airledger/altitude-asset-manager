@@ -25,7 +25,7 @@ export const STICKER_COLOURS = [
   ["Black", "#111111"],
 ] as const;
 
-export interface StickerDesign {
+export type StickerDesign = {
   size: StickerSize;
   style: StickerStyle;
   colour: string;
@@ -37,7 +37,7 @@ export interface StickerDesign {
   website: boolean;
   extra: string;
   fgas: boolean;
-}
+};
 
 export const DEFAULT_DESIGN: StickerDesign = {
   size: "63x38",
@@ -78,13 +78,13 @@ export function readDesign(raw: unknown): StickerDesign {
   };
 }
 
-export interface StickerBrand {
+export type StickerBrand = {
   businessName: string;
   phone: string;
   website: string;
   /** PNG data URL of the logo, and its width ÷ height. */
   logo: { src: string; aspect: number } | null;
-}
+};
 
 /** Text width in mm for a font size in points. Pass jsPDF's measure for exact widths. */
 export type Measure = (text: string, pt: number, font: Font) => number;
@@ -120,14 +120,14 @@ export type Shape =
   | { t: "qr"; x: number; y: number; size: number; data: string }
   | { t: "image"; x: number; y: number; w: number; h: number; src: string };
 
-export interface Artwork {
+export type Artwork = {
   w: number;
   h: number;
   round: boolean;
   /** Background colour, also used for the bleed. */
   bg: string;
   shapes: Shape[];
-}
+};
 
 const PT = 0.3528; // mm per point
 const lum = (hex: string) => {

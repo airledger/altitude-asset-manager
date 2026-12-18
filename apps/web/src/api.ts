@@ -1,45 +1,45 @@
 // Everything the app asks Supabase for. Screens call these, so tests can pass a fake client.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 
 /** A subcontractor ("sub") sees only the jobs booked to them. */
 export type Role = "owner" | "member" | "sub";
 
-export interface Business {
+export type Business = {
   id: string;
   name: string;
   slug: string | null;
   logoUrl: string | null;
   role: Role;
-}
+};
 
-export interface Member {
+export type Member = {
   userId: string;
   email: string;
   role: Role;
   joined: string;
-}
+};
 
-export interface Invite {
+export type Invite = {
   code: string;
   email: string | null;
   createdAt: string;
   expiresAt: string;
-}
+};
 
 /** What an invite is for. email and name are filled in when the owner added the person first. */
-export interface InviteInfo {
+export type InviteInfo = {
   joins: boolean;
   businessName: string | null;
   email: string;
   name: string;
-}
+};
 
 /** Supabase errors come back as objects; turn them into a sentence for the screen. */
 const fail = (error: { message: string } | null): void => {
   if (error) throw new Error(error.message);
 };
 
-export function api(sb: SupabaseClient) {
+export function api(sb: Db) {
   return {
     client: sb,
     async myBusinesses(userId: string): Promise<Business[]> {

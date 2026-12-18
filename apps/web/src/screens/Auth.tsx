@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "../supabase";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, type InviteInfo } from "../api";
 import { keys, local } from "../local";
@@ -11,7 +11,7 @@ type Mode = "signin" | "signup" | "forgot";
 const field = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
 /** Signed-out screens: sign in, sign up with an invite, and forgotten password. */
-export function SignedOut({ client }: { client: SupabaseClient }) {
+export function SignedOut({ client }: { client: Db }) {
   const [invite] = useState(() => local.get(keys.invite));
   const [portalCode] = useState(() => local.get(keys.portal));
   const [mode, setMode] = useState<Mode>(invite || portalCode ? "signup" : "signin");
@@ -59,7 +59,7 @@ export function SignedOut({ client }: { client: SupabaseClient }) {
 }
 
 /** A business's name and logo when someone arrives from its sign-in link (?b=slug). */
-function Brand({ client }: { client: SupabaseClient }) {
+function Brand({ client }: { client: Db }) {
   const [brand, setBrand] = useState<{ name: string; logoUrl: string | null } | null>(null);
   useEffect(() => {
     const slug = local.get(keys.brand);
@@ -94,7 +94,7 @@ function SignIn({
   setMode,
   canSignUp,
 }: {
-  client: SupabaseClient;
+  client: Db;
   setMode: (m: Mode) => void;
   canSignUp: boolean;
 }) {
@@ -144,7 +144,7 @@ function SignUp({
   setMode,
   email: invited,
 }: {
-  client: SupabaseClient;
+  client: Db;
   setMode: (m: Mode) => void;
   /** The email the invite was sent to, filled in and fixed. */
   email: string;
@@ -206,7 +206,7 @@ function SignUp({
   );
 }
 
-function Forgot({ client, setMode }: { client: SupabaseClient; setMode: (m: Mode) => void }) {
+function Forgot({ client, setMode }: { client: Db; setMode: (m: Mode) => void }) {
   const { busy, error, run } = useAction();
   const [sent, setSent] = useState(false);
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -245,7 +245,7 @@ function Forgot({ client, setMode }: { client: SupabaseClient; setMode: (m: Mode
 }
 
 /** Shown after someone opens a password-reset link. */
-export function SetNewPassword({ client, done }: { client: SupabaseClient; done: () => void }) {
+export function SetNewPassword({ client, done }: { client: Db; done: () => void }) {
   const { busy, error, setError, run } = useAction();
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

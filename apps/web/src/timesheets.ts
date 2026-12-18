@@ -1,17 +1,17 @@
 // Timesheets (part 2): each person on a job taps Set off, Arrived and Finished. Travel is set off to arrived,
 // time on site is arrived to finished. Owners see the hours per person per week and can correct them.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 
 export type Stage = "travel" | "arrived" | "left";
 
-export interface JobTime {
+export type JobTime = {
   job_id: string;
   user_id: string;
   name: string;
   travel_at: string | null;
   arrived_at: string | null;
   left_at: string | null;
-}
+};
 
 /** A timesheet row with the job it's for. */
 export interface TimesheetRow extends JobTime {
@@ -106,7 +106,7 @@ export function timesheetCsvRows(rows: TimesheetRow[]): string[][] {
   ];
 }
 
-export function timesApi(sb: SupabaseClient, orgId: string) {
+export function timesApi(sb: Db, orgId: string) {
   const cols = "job_id, user_id, name, travel_at, arrived_at, left_at";
   return {
     async forJob(jobId: string): Promise<JobTime[]> {

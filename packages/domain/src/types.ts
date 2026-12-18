@@ -169,11 +169,11 @@ export interface MaterialPrice {
   chargeable?: boolean;
 }
 
-export interface InvoiceLine {
+export type InvoiceLine = {
   desc: string;
   qty: Num;
   unit: Num;
-}
+};
 
 export interface Invoice {
   id?: string;

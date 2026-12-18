@@ -1,10 +1,10 @@
 // Subcontractors: outside engineers a business sends jobs to. They see only those jobs (the database makes
 // sure of it), accept or decline them, send their charge once a job is done, and keep their insurance and
 // certificates on file. Owners approve charges and see whose papers are running out.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 
 export type ChargeStatus = "submitted" | "approved" | "rejected";
-export interface SubCharge {
+export type SubCharge = {
   id: string;
   job_id: string;
   person_id: string;
@@ -16,7 +16,7 @@ export interface SubCharge {
   reply: string;
   submitted_at: string;
   decided_at: string | null;
-}
+};
 export type SubChargeRow = SubCharge & {
   people: { name: string; company: string } | null;
   jobs: {
@@ -31,7 +31,7 @@ export const PAPER_KINDS: Record<PaperKind, string> = {
   insurance: "Insurance",
   certificate: "Certificate (F-gas, electrical, …)",
 };
-export interface SubPaper {
+export type SubPaper = {
   id: string;
   person_id: string;
   kind: PaperKind;
@@ -39,7 +39,7 @@ export interface SubPaper {
   file_id: string;
   expires_on: string | null;
   created_at: string;
-}
+};
 export type SubPaperRow = SubPaper & { people: { name: string; company: string } | null };
 
 export const CHARGE_LABEL: Record<ChargeStatus, string> = {
@@ -122,7 +122,7 @@ const fail = (error: { message: string } | null) => {
 const CHARGE = "id, job_id, person_id, amount, note, their_ref, status, reply, submitted_at, decided_at";
 const PAPER = "id, person_id, kind, name, file_id, expires_on, created_at";
 
-export function subsApi(sb: SupabaseClient, orgId: string) {
+export function subsApi(sb: Db, orgId: string) {
   return {
     /** The subcontractor says yes, or no with a reason. */
     async reply(jobId: string, accept: boolean, note = ""): Promise<void> {
