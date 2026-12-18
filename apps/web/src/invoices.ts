@@ -401,6 +401,9 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
 
     async remove(id: string): Promise<void> {
       const { error } = await sb.from("invoices").delete().eq("id", id).eq("org_id", orgId);
+      // The database keeps card payments, so an invoice someone has paid by card can't be deleted (review S7).
+      if (error?.code === "23503")
+        throw new Error("This invoice has a card payment against it, so it can't be deleted.");
       fail(error);
     },
 

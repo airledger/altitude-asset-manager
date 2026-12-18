@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { linesForJob, type PricingData } from "../invoices";
+import { invoicesApi, linesForJob, type PricingData } from "../invoices";
 import { fakeSupabase } from "../test/fakeSupabase";
 
 const olivia = { id: "u-o", email: "olivia@a.test" };
@@ -285,6 +285,17 @@ describe("invoices", () => {
     await waitFor(() => expect(window.location.hash).toBe("#/invoice/i-new"));
     expect((calls.find((c) => c.name === "create_invoice")?.args as Record<string, unknown>).p_auto).toBe(
       false,
+    );
+  });
+});
+
+describe("deleting an invoice", () => {
+  it("explains that an invoice paid by card can't be deleted", async () => {
+    const { client } = fakeSupabase({
+      tableErrors: { "invoices.delete": { message: "violates foreign key constraint", code: "23503" } },
+    });
+    await expect(invoicesApi(client, "org-a").remove("i1")).rejects.toThrow(
+      "This invoice has a card payment against it, so it can't be deleted.",
     );
   });
 });
