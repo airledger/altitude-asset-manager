@@ -6,11 +6,11 @@ select plan(22);
 
 -- The values a column's check constraint allows, sorted.
 create function pg_temp.allowed(t text, c text) returns text[] language sql stable as $$
-  select array(select distinct m[1] from pg_constraint k,
+  select array(select v from (select distinct m[1] as v from pg_constraint k,
     regexp_matches(pg_get_constraintdef(k.oid), '''([^'']*)''::text', 'g') m
     where k.conrelid = ('public.' || t)::regclass and k.contype = 'c'
       and pg_get_constraintdef(k.oid) ~ ('\m' || c || '\M')
-    order by 1 collate "C") $$;
+    ) vals order by v collate "C") $$;
 
 select is(pg_temp.allowed('client_billing', 'plan_billing'), array['separate', 'visit']::text[], 'client_billing.plan_billing');
 select is(pg_temp.allowed('contract_prices', 'billing'), array['monthly', 'quarterly', 'visit', 'yearly']::text[], 'contract_prices.billing');
