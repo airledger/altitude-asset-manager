@@ -22,7 +22,7 @@ import {
 import { toDomain, type ClientRow, type SystemRow, type UnitRow } from "./assets";
 import { toJob, toLine, toUnit, type JobRecord, type JobRow, type MaterialRow } from "./jobs";
 import { appOrigin } from "./native";
-import { fail, one, rows } from "./db";
+import { changed, fail, one, rows } from "./db";
 
 /** The live link to Xero or QuickBooks, as owners see it (never the tokens). */
 export type AccountsConnection = {
@@ -394,24 +394,26 @@ export function invoicesApi(sb: Db, orgId: string) {
     },
 
     async remove(id: string): Promise<void> {
-      const { error } = await sb.from("invoices").delete().eq("id", id).eq("org_id", orgId);
+      const res = await sb.from("invoices").delete().eq("id", id).eq("org_id", orgId).select("id");
       // The database keeps card payments, so an invoice someone has paid by card can't be deleted (review S7).
-      if (error?.code === "23503")
+      if (res.error?.code === "23503")
         throw new Error("This invoice has a card payment against it, so it can't be deleted.");
-      fail(error);
+      changed(res);
     },
 
     async setExported(ids: string[], exported: boolean): Promise<void> {
       if (!ids.length) return;
-      const { error } = await sb
-        .from("invoices")
-        .update({
-          status: exported ? "exported" : "draft",
-          exported_at: exported ? new Date().toISOString() : null,
-        })
-        .in("id", ids)
-        .eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb
+          .from("invoices")
+          .update({
+            status: exported ? "exported" : "draft",
+            exported_at: exported ? new Date().toISOString() : null,
+          })
+          .in("id", ids)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
 
     async create(a: {
@@ -439,8 +441,7 @@ export function invoicesApi(sb: Db, orgId: string) {
     },
 
     async setBilling(jobId: string, billing: "plan" | "pending"): Promise<void> {
-      const { error } = await sb.from("jobs").update({ billing }).eq("id", jobId).eq("org_id", orgId);
-      fail(error);
+      changed(await sb.from("jobs").update({ billing }).eq("id", jobId).eq("org_id", orgId).select("id"));
     },
 
     async pricing(): Promise<PricingData> {
@@ -479,7 +480,7 @@ export function invoicesApi(sb: Db, orgId: string) {
         .order("date", { ascending: false })
         .limit(200);
       fail(error);
-      return (data ?? []) as never;
+      return data ?? [];
     },
 
     /** What drafting one job needs. */

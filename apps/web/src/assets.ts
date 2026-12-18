@@ -5,7 +5,7 @@ import type { StickerDesign } from "./sticker";
 import type { Db, Insert, Json, Row, Update } from "./supabase";
 import type { Settings, System } from "@airledger/domain";
 import { isNetworkError, keepDocument, savedDocument } from "./offline";
-import { fail, maybe, one, rows } from "./db";
+import { changed, fail, maybe, one, rows } from "./db";
 
 export const PREFERRED_CONTACT = ["Email", "Phone", "Text message", "WhatsApp"] as const;
 export const INDOOR_TYPES = [
@@ -406,8 +406,7 @@ export function assets(sb: Db, orgId: string) {
     saveSiteRecord: (row: New<SiteRecordRow>) => save("site_records", row),
 
     async deleteSiteRecord(id: string): Promise<void> {
-      const { error } = await sb.from("site_records").delete().eq("id", id).eq("org_id", orgId);
-      fail(error);
+      changed(await sb.from("site_records").delete().eq("id", id).eq("org_id", orgId).select("id"));
     },
 
     /** Uploads a photo into the business's own folder and records it. Returns the file id. */
@@ -550,8 +549,7 @@ export function assets(sb: Db, orgId: string) {
     async deleteDocument(d: DocumentRow): Promise<void> {
       const f = await sb.from("files").select("path").eq("id", d.file_id).maybeSingle();
       fail(f.error);
-      const { error } = await sb.from("files").delete().eq("id", d.file_id).eq("org_id", orgId);
-      fail(error);
+      changed(await sb.from("files").delete().eq("id", d.file_id).eq("org_id", orgId).select("id"));
       const path = f.data?.path;
       if (path) await sb.storage.from("photos").remove([path]);
     },
@@ -576,12 +574,14 @@ export function assets(sb: Db, orgId: string) {
 
     /** Moves a unit onto a new sticker (the old one was lost or damaged). The unit keeps all its history. */
     async replaceSticker(unitId: string, code: string): Promise<void> {
-      const { error } = await sb
-        .from("units")
-        .update({ sticker_code: code, from_sticker: true })
-        .eq("id", unitId)
-        .eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb
+          .from("units")
+          .update({ sticker_code: code, from_sticker: true })
+          .eq("id", unitId)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
 
     /** The business's contact details and saved sticker design. */

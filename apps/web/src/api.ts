@@ -1,6 +1,6 @@
 // Everything the app asks Supabase for. Screens call these, so tests can pass a fake client.
 import type { Db } from "./supabase";
-import { fail, one } from "./db";
+import { changed, fail, one } from "./db";
 
 /** A subcontractor ("sub") sees only the jobs booked to them. */
 export type Role = "owner" | "member" | "sub";
@@ -144,13 +144,11 @@ export function api(sb: Db) {
     },
 
     async revokeInvite(code: string): Promise<void> {
-      const { error } = await sb.from("invites").delete().eq("code", code);
-      fail(error);
+      changed(await sb.from("invites").delete().eq("code", code).select("code"));
     },
 
     async removeMember(orgId: string, userId: string): Promise<void> {
-      const { error } = await sb.from("members").delete().eq("org_id", orgId).eq("user_id", userId);
-      fail(error);
+      changed(await sb.from("members").delete().eq("org_id", orgId).eq("user_id", userId).select("user_id"));
     },
 
     async makeOwner(orgId: string, userId: string): Promise<void> {

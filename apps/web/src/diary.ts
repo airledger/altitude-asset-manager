@@ -1,6 +1,7 @@
 // Two-way calendar: each person can connect their own Google, Outlook or iCloud calendar by its private address.
 // The calendar-sync server function reads it; the times they're busy show on the Schedule next to their jobs.
 import type { Db, Row } from "./supabase";
+import { changed } from "./db";
 
 export type DiaryLink = Pick<Row<"diary_links">, "id" | "url" | "show_titles" | "synced_at" | "error">;
 export type DiaryStatus = {
@@ -89,15 +90,20 @@ export function diaryApi(sb: Db, orgId: string) {
     },
     /** Saves the address (replacing any earlier one), then reads it straight away. */
     async connect(url: string, showTitles: boolean, existing: string | null): Promise<void> {
-      const { error } = existing
-        ? await sb.from("diary_links").update({ url, show_titles: showTitles }).eq("id", existing)
-        : await sb.from("diary_links").insert({ org_id: orgId, url, show_titles: showTitles });
-      if (error) throw new Error(error.message);
+      changed(
+        existing
+          ? await sb
+              .from("diary_links")
+              .update({ url, show_titles: showTitles })
+              .eq("id", existing)
+              .eq("org_id", orgId)
+              .select("id")
+          : await sb.from("diary_links").insert({ org_id: orgId, url, show_titles: showTitles }).select("id"),
+      );
       await this.sync({ mine: true });
     },
     async disconnect(id: string): Promise<void> {
-      const { error } = await sb.from("diary_links").delete().eq("id", id);
-      if (error) throw new Error(error.message);
+      changed(await sb.from("diary_links").delete().eq("id", id).eq("org_id", orgId).select("id"));
       // Clears the busy times the sync saved for this person.
       await this.sync({ mine: true }).catch(() => undefined);
     },

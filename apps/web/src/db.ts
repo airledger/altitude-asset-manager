@@ -10,6 +10,18 @@ export function fail(error: { message: string } | null): void {
   if (error) throw new Error(error.message);
 }
 
+/**
+ * A change that must reach a row. When row rules stop an update or delete, or the row has gone, the database
+ * reports success having changed nothing; this says so instead. The query must end in .select(...).
+ */
+export function changed(r: Reply<unknown[]>): void {
+  fail(r.error);
+  if (!r.data?.length)
+    throw new Error(
+      "That wasn't saved: it may have been removed, or you can't change it. Reload and try again.",
+    );
+}
+
 /** The rows a query returned (none is fine). */
 export function rows<T>(r: Reply<T[]>): T[] {
   fail(r.error);

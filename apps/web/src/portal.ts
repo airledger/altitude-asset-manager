@@ -2,7 +2,7 @@
 // functions, which check they belong to the client first; the business's own side (invites, requests) goes
 // through the normal tables with row-level security.
 import type { Db } from "./supabase";
-import { built, fail, one, rows } from "./db";
+import { built, changed, fail, one, rows } from "./db";
 
 export type MyPortal = {
   client_id: string;
@@ -189,16 +189,17 @@ export function portalApi(sb: Db) {
       return one(await sb.rpc("create_portal_invite", { p_client: clientId, p_email: email }));
     },
     async removeAccess(clientId: string, userId: string): Promise<void> {
-      const { error } = await sb
-        .from("portal_users")
-        .delete()
-        .eq("client_id", clientId)
-        .eq("user_id", userId);
-      fail(error);
+      changed(
+        await sb
+          .from("portal_users")
+          .delete()
+          .eq("client_id", clientId)
+          .eq("user_id", userId)
+          .select("user_id"),
+      );
     },
     async cancelInvite(code: string): Promise<void> {
-      const { error } = await sb.from("portal_invites").delete().eq("code", code);
-      fail(error);
+      changed(await sb.from("portal_invites").delete().eq("code", code).select("code"));
     },
     async bookingSettings(orgId: string): Promise<{ self_booking: boolean; slots: number }> {
       const { data, error } = await sb
@@ -230,14 +231,16 @@ export function portalApi(sb: Db) {
         .order("created_at")
         .limit(50);
       fail(error);
-      return (data ?? []) as never;
+      return data ?? [];
     },
     async decline(requestId: string, reply: string): Promise<void> {
-      const { error } = await sb
-        .from("service_requests")
-        .update({ status: "declined", reply })
-        .eq("id", requestId);
-      fail(error);
+      changed(
+        await sb
+          .from("service_requests")
+          .update({ status: "declined", reply })
+          .eq("id", requestId)
+          .select("id"),
+      );
     },
   };
 }

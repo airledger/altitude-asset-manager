@@ -2,7 +2,7 @@
 // sure of it), accept or decline them, send their charge once a job is done, and keep their insurance and
 // certificates on file. Owners approve charges and see whose papers are running out.
 import type { Db, Row } from "./supabase";
-import { fail, one } from "./db";
+import { changed, fail, one } from "./db";
 
 export type ChargeStatus = "submitted" | "approved" | "rejected";
 /**
@@ -150,20 +150,25 @@ export function subsApi(sb: Db, orgId: string) {
         their_ref: c.their_ref.trim(),
         status: "submitted" as const,
       };
-      const { error } = c.id
-        ? await sb.from("sub_charges").update(row).eq("id", c.id)
-        : await sb
-            .from("sub_charges")
-            .insert({ ...row, org_id: orgId, job_id: c.job_id, person_id: c.person_id });
-      fail(error);
+      changed(
+        c.id
+          ? await sb.from("sub_charges").update(row).eq("id", c.id).eq("org_id", orgId).select("id")
+          : await sb
+              .from("sub_charges")
+              .insert({ ...row, org_id: orgId, job_id: c.job_id, person_id: c.person_id })
+              .select("id"),
+      );
     },
     /** Owners: approve, or turn down with a reason. */
     async decide(id: string, approve: boolean, reply = ""): Promise<void> {
-      const { error } = await sb
-        .from("sub_charges")
-        .update({ status: approve ? "approved" : "rejected", reply: reply.trim() })
-        .eq("id", id);
-      fail(error);
+      changed(
+        await sb
+          .from("sub_charges")
+          .update({ status: approve ? "approved" : "rejected", reply: reply.trim() })
+          .eq("id", id)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
     /** Owners: every charge, newest first. */
     async charges(): Promise<SubChargeRow[]> {

@@ -2,7 +2,7 @@
 // a completed job. The log is a database view over the job records (refrigerant_log), so it always matches them.
 import { REFRIGERANT_GWP, formatUk, type Cell } from "@airledger/domain";
 import type { Db, Row } from "./supabase";
-import { fail } from "./db";
+import { changed, fail } from "./db";
 
 export type CylinderKind = "new" | "recovery";
 export type CylinderStatus = "in_use" | "empty" | "returned";
@@ -73,17 +73,24 @@ export function refrigerantApi(sb: Db, orgId: string) {
       }));
     },
     async save(c: CylinderInput, id?: string): Promise<void> {
-      const { error } = id
-        ? await sb.from("cylinders").update(c).eq("id", id)
-        : await sb.from("cylinders").insert({ ...c, org_id: orgId });
-      fail(error);
+      changed(
+        id
+          ? await sb.from("cylinders").update(c).eq("id", id).eq("org_id", orgId).select("id")
+          : await sb
+              .from("cylinders")
+              .insert({ ...c, org_id: orgId })
+              .select("id"),
+      );
     },
     async setStatus(id: string, status: CylinderStatus, on: string | null = null): Promise<void> {
-      const { error } = await sb
-        .from("cylinders")
-        .update({ status, returned_on: status === "returned" ? on : null })
-        .eq("id", id);
-      fail(error);
+      changed(
+        await sb
+          .from("cylinders")
+          .update({ status, returned_on: status === "returned" ? on : null })
+          .eq("id", id)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
     async remove(id: string): Promise<void> {
       const { data, error } = await sb.from("cylinders").delete().eq("id", id).select("id");

@@ -4,7 +4,7 @@
 // (book_contract_visits, renew_contract, bill_due_contracts) so two devices can't double up.
 import type { Db, Row } from "./supabase";
 import { addDays, addMonths } from "@airledger/domain";
-import { fail, one, rows } from "./db";
+import { changed, fail, one, rows } from "./db";
 
 export const VISITS_PER_YEAR = [1, 2, 3, 4, 6, 12] as const;
 export const VISIT_TYPES = ["Annual service", "Leak check"] as const;
@@ -171,12 +171,14 @@ export function contractsApi(sb: Db, orgId: string) {
 
     /** Cancels the contract and takes its visits that haven't happened yet out of the diary. */
     async cancel(id: string, today: string): Promise<void> {
-      const { error } = await sb
-        .from("contracts")
-        .update({ status: "cancelled" })
-        .eq("id", id)
-        .eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb
+          .from("contracts")
+          .update({ status: "cancelled" })
+          .eq("id", id)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
       const j = await sb
         .from("jobs")
         .update({ status: "cancelled" })
@@ -206,7 +208,7 @@ export function contractsApi(sb: Db, orgId: string) {
         .lte("end_date", addDays(today, days))
         .order("end_date");
       fail(error);
-      return (data ?? []) as never;
+      return data ?? [];
     },
   };
   return api;

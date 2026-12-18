@@ -2,7 +2,7 @@
 // every business with who to bill each month (as a Xero import, collected by Adfin Direct Debit).
 import { toCsv, type Cell } from "@airledger/domain";
 import type { Db, Row } from "./supabase";
-import { fail, rows } from "./db";
+import { changed, fail, rows } from "./db";
 
 /**
  * `assets`: null: unlimited.
@@ -240,13 +240,11 @@ export function plansApi(sb: Db) {
       fail(error);
     },
     async saveSettings(s: PlatformSettings) {
-      const { error } = await sb.from("platform").update(s).eq("id", true);
-      fail(error);
+      changed(await sb.from("platform").update(s).eq("id", true).select("id"));
     },
     async savePlan(p: Plan) {
       const { code, ...rest } = p;
-      const { error } = await sb.from("plans").update(rest).eq("code", code);
-      fail(error);
+      changed(await sb.from("plans").update(rest).eq("code", code).select("code"));
     },
     /** An invite code for a new business, while sign-up is invite-only. */
     async businessInvite(email: string): Promise<string> {

@@ -6,7 +6,7 @@ import { readAnswers, readFields, type FormField } from "./forms";
 import { newReportRef, reportFingerprint, type IsoDate } from "@airledger/domain";
 import type { ClientRow, SystemRow, UnitRow } from "./assets";
 import { toJob, type JobListRow, type JobRecord } from "./jobs";
-import { fail, one, rows } from "./db";
+import { changed, fail, one, rows } from "./db";
 
 export type SignoffRow = Pick<
   Row<"job_signoffs">,
@@ -289,8 +289,9 @@ export function reportsApi(sb: Db, orgId: string) {
     /** A customer email typed at sign-off is kept on the client if they had none. */
     async keepClientEmail(client: ClientRow | null, email: string): Promise<void> {
       if (!client || client.email || !email) return;
-      const { error } = await sb.from("clients").update({ email }).eq("id", client.id).eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb.from("clients").update({ email }).eq("id", client.id).eq("org_id", orgId).select("id"),
+      );
     },
   };
 }

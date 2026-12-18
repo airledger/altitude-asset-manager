@@ -1,7 +1,7 @@
 // Timesheets (part 2): each person on a job taps Set off, Arrived and Finished. Travel is set off to arrived,
 // time on site is arrived to finished. Owners see the hours per person per week and can correct them.
 import type { Db, Row } from "./supabase";
-import { fail, rows } from "./db";
+import { changed, fail, rows } from "./db";
 
 export type Stage = "travel" | "arrived" | "left";
 
@@ -112,13 +112,15 @@ export function timesApi(sb: Db, orgId: string) {
     },
     /** Owners correct someone's times. */
     async correct(t: JobTime): Promise<void> {
-      const { error } = await sb
-        .from("job_times")
-        .update({ travel_at: t.travel_at, arrived_at: t.arrived_at, left_at: t.left_at })
-        .eq("org_id", orgId)
-        .eq("job_id", t.job_id)
-        .eq("user_id", t.user_id);
-      fail(error);
+      changed(
+        await sb
+          .from("job_times")
+          .update({ travel_at: t.travel_at, arrived_at: t.arrived_at, left_at: t.left_at })
+          .eq("org_id", orgId)
+          .eq("job_id", t.job_id)
+          .eq("user_id", t.user_id)
+          .select("job_id"),
+      );
     },
     /** Everyone's times that started in [from, to) (ISO dates). */
     async week(from: string, to: string): Promise<TimesheetRow[]> {

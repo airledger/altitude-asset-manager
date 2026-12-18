@@ -1,7 +1,7 @@
 // Forms and checklists: owners set them up for job types; engineers fill them in on the job (with no signal too,
 // through the outbox); completed ones go on the service report.
 import type { Db, Json, Row } from "./supabase";
-import { one } from "./db";
+import { changed, one } from "./db";
 
 export type FieldKind = "heading" | "check" | "yesno" | "number" | "choice" | "text";
 export type FormField = {
@@ -231,8 +231,7 @@ export function formsApi(sb: Db, orgId: string) {
       return one({ data, error }).id;
     },
     async deleteTemplate(id: string): Promise<void> {
-      const { error } = await sb.from("form_templates").delete().eq("id", id);
-      if (error) throw new Error(error.message);
+      changed(await sb.from("form_templates").delete().eq("id", id).eq("org_id", orgId).select("id"));
     },
     async forJob(jobId: string): Promise<JobForm[]> {
       const { data, error } = await sb
@@ -260,10 +259,11 @@ export function formsApi(sb: Db, orgId: string) {
         completed_at: form.completed_at,
         completed_by: form.completed_by,
       };
-      const { error } = form.id
-        ? await sb.from("job_forms").update(row).eq("id", form.id)
-        : await sb.from("job_forms").upsert(row, { onConflict: "job_id,template_id" });
-      if (error) throw new Error(error.message);
+      changed(
+        form.id
+          ? await sb.from("job_forms").update(row).eq("id", form.id).eq("org_id", orgId).select("id")
+          : await sb.from("job_forms").upsert(row, { onConflict: "job_id,template_id" }).select("id"),
+      );
     },
   };
 }

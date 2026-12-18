@@ -5,7 +5,7 @@ import type { Db, Row, Write } from "./supabase";
 import type { Job, Material, MaterialLine, Unit } from "@airledger/domain";
 import type { New, UnitRow } from "./assets";
 import { appOrigin } from "./native";
-import { fail, maybe, one as only, rows } from "./db";
+import { changed, fail, maybe, one as only, rows } from "./db";
 
 export const CHECKS = {
   filters: "Filters cleaned or replaced",
@@ -299,25 +299,25 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
 
     /** A customer's portal request that this job was booked from. */
     async linkRequest(requestId: string, jobId: string): Promise<void> {
-      const { error } = await sb
-        .from("service_requests")
-        .update({ status: "booked", job_id: jobId })
-        .eq("id", requestId)
-        .eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb
+          .from("service_requests")
+          .update({ status: "booked", job_id: jobId })
+          .eq("id", requestId)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
 
     /** Reschedule: a new date, and optionally a new engineer (from dragging on the schedule). */
     async move(id: string, date: string, engineer?: { id: string | null; name: string }): Promise<void> {
       const fields = engineer ? { date, engineer_id: engineer.id, engineer: engineer.name } : { date };
-      const { error } = await sb.from("jobs").update(fields).eq("id", id).eq("org_id", orgId);
-      fail(error);
+      changed(await sb.from("jobs").update(fields).eq("id", id).eq("org_id", orgId).select("id"));
       invite(id);
     },
 
     async setStatus(id: string, status: JobRow["status"]): Promise<void> {
-      const { error } = await sb.from("jobs").update({ status }).eq("id", id).eq("org_id", orgId);
-      fail(error);
+      changed(await sb.from("jobs").update({ status }).eq("id", id).eq("org_id", orgId).select("id"));
       invite(id);
     },
 
@@ -416,12 +416,14 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     },
 
     async deleteMaterial(id: string): Promise<void> {
-      const { error } = await sb
-        .from("materials")
-        .update({ deleted_at: new Date().toISOString() })
-        .eq("id", id)
-        .eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb
+          .from("materials")
+          .update({ deleted_at: new Date().toISOString() })
+          .eq("id", id)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
 
     /** The team: everyone who can be booked on a job, active first, then by name. */
