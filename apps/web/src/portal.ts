@@ -2,7 +2,7 @@
 // functions, which check they belong to the client first; the business's own side (invites, requests) goes
 // through the normal tables with row-level security.
 import type { Db } from "./supabase";
-import { fail, one, rows } from "./db";
+import { built, fail, one, rows } from "./db";
 
 export type MyPortal = {
   client_id: string;
@@ -112,9 +112,7 @@ export function portalApi(sb: Db) {
     async inviteInfo(code: string): Promise<{ orgName: string; clientName: string; email: string } | null> {
       const { data, error } = await sb.rpc("portal_invite_info", { p_code: code });
       fail(error);
-      const row = (
-        data as { valid: boolean; org_name: string; client_name: string; email: string }[] | null
-      )?.[0];
+      const row = (data ?? [])[0];
       return row?.valid ? { orgName: row.org_name, clientName: row.client_name, email: row.email } : null;
     },
     async accept(code: string): Promise<string> {
@@ -123,7 +121,7 @@ export function portalApi(sb: Db) {
     async overview(clientId: string): Promise<PortalOverview> {
       // A JSON document the database builds (public.portal_overview, tested in supabase/tests/11_portal.sql);
       // PortalOverview is its shape.
-      return one(await sb.rpc("portal_overview", { p_client: clientId })) as unknown as PortalOverview;
+      return built<PortalOverview>(one(await sb.rpc("portal_overview", { p_client: clientId })));
     },
     async slots(clientId: string): Promise<Slot[]> {
       const all = rows(await sb.rpc("portal_slots", { p_client: clientId }));
@@ -146,8 +144,7 @@ export function portalApi(sb: Db) {
         p_slot_date: a.slot?.day ?? null,
         p_slot_part: a.slot?.part ?? null,
       });
-      fail(error);
-      const out = data as { request: string; job: string | null };
+      const out = built<{ request: string; job: string | null }>(one({ data, error }));
       notify({ request: out.request });
       return out;
     },
@@ -162,7 +159,7 @@ export function portalApi(sb: Db) {
     async reportUrl(path: string): Promise<string> {
       const { data, error } = await sb.storage.from("photos").createSignedUrl(path, 600);
       fail(error);
-      return (data as { signedUrl: string }).signedUrl;
+      return one({ data, error }).signedUrl;
     },
 
     // ---------- the business ----------

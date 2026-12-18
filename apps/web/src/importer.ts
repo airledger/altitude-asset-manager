@@ -1,6 +1,7 @@
 // Import (spec: switching from other software): read a spreadsheet saved as CSV, match its columns to Air Ledger's,
 // check every row, and send it to import_rows in batches. Each import can be undone.
 import type { Db } from "./supabase";
+import { built, one } from "./db";
 
 /** Air Ledger's fields a column can fill, in the order they're shown. */
 export const FIELDS = [
@@ -388,6 +389,8 @@ export type ImportRecord = {
 const BATCH = 250;
 
 export function importApi(sb: Db, orgId: string) {
+  /** What import_rows returns for each batch (a JSON document it builds). */
+  type ImportBatch = { import: string; clients: number; systems: number; units: number; jobs: number };
   return {
     /** Sends the rows in batches; `progress` hears how many are done. Returns the import's id and totals. */
     async run(
@@ -410,7 +413,7 @@ export function importApi(sb: Db, orgId: string) {
               ? error.message
               : `${error.message}. The first ${i} rows went in; undo the import below to start again.`,
           );
-        const r = data as { import: string; clients: number; systems: number; units: number; jobs: number };
+        const r: ImportBatch = built<ImportBatch>(one({ data, error: null }));
         id = r.import;
         total.clients += r.clients;
         total.systems += r.systems;

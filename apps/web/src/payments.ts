@@ -43,7 +43,7 @@ export function paymentsApi(sb: Db, orgId: string) {
     async status(): Promise<PaymentStatus> {
       const { data, error } = await sb.rpc("payment_status", { p_org: orgId });
       if (error) throw new Error(error.message);
-      return ((data as PaymentStatus[] | null) ?? [])[0] ?? NOT_CONNECTED;
+      return (data ?? [])[0] ?? NOT_CONNECTED;
     },
     /** Where to send the owner to set up (or finish setting up) their Stripe account. */
     async connectUrl(): Promise<string> {

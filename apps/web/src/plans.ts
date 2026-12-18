@@ -201,7 +201,7 @@ export function plansApi(sb: Db) {
         .maybeSingle();
       fail(error);
       return (
-        (data as PlatformSettings | null) ?? {
+        data ?? {
           require_invite: true,
           dd_setup_url: "",
           vat_registered: false,

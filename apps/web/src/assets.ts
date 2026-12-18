@@ -337,7 +337,7 @@ export function assets(sb: Db, orgId: string) {
       if (!row.id && !code) {
         const { data, error } = await sb.rpc("reserve_stickers", { p_org: orgId, p_count: 1 });
         fail(error);
-        code = (data as string[])[0] ?? "";
+        code = (data ?? [])[0] ?? "";
       }
       const indoor = row.role === "indoor";
       await save("units", {
@@ -429,8 +429,7 @@ export function assets(sb: Db, orgId: string) {
         })
         .select("id")
         .single();
-      fail(error);
-      return (data as { id: string }).id;
+      return one({ data, error }).id;
     },
 
     async documents(systemId: string): Promise<DocumentRow[]> {
@@ -477,7 +476,7 @@ export function assets(sb: Db, orgId: string) {
         job_id: jobId,
         kind,
         name: file.name.trim() || "Document",
-        file_id: (f.data as { id: string }).id,
+        file_id: one(f).id,
       });
       fail(error);
     },
@@ -499,8 +498,8 @@ export function assets(sb: Db, orgId: string) {
       ]);
       fail(docs.error);
       fail(signed.error);
-      const all = (signed.data ?? []) as RamsSignoff[];
-      return ((docs.data ?? []) as DocumentRow[]).map((doc) => ({
+      const all = signed.data ?? [];
+      return (docs.data ?? []).map((doc) => ({
         doc,
         signed: all.filter((x) => x.document_id === doc.id),
       }));
@@ -532,9 +531,7 @@ export function assets(sb: Db, orgId: string) {
       try {
         const f = await sb.from("files").select("path").eq("id", fileId).single();
         fail(f.error);
-        const { data, error } = await sb.storage
-          .from("photos")
-          .createSignedUrl((f.data as { path: string }).path, 600);
+        const { data, error } = await sb.storage.from("photos").createSignedUrl(one(f).path, 600);
         fail(error);
         return data?.signedUrl ?? "";
       } catch (e) {
@@ -555,7 +552,7 @@ export function assets(sb: Db, orgId: string) {
       fail(f.error);
       const { error } = await sb.from("files").delete().eq("id", d.file_id).eq("org_id", orgId);
       fail(error);
-      const path = (f.data as { path: string } | null)?.path;
+      const path = f.data?.path;
       if (path) await sb.storage.from("photos").remove([path]);
     },
 

@@ -4,7 +4,7 @@
 // (book_contract_visits, renew_contract, bill_due_contracts) so two devices can't double up.
 import type { Db, Row } from "./supabase";
 import { addDays, addMonths } from "@airledger/domain";
-import { fail, rows } from "./db";
+import { fail, one, rows } from "./db";
 
 export const VISITS_PER_YEAR = [1, 2, 3, 4, 6, 12] as const;
 export const VISIT_TYPES = ["Annual service", "Leak check"] as const;
@@ -122,7 +122,7 @@ export function contractsApi(sb: Db, orgId: string) {
       const row = { ...rest, org_id: orgId, updated_at: new Date().toISOString(), ...(id ? { id } : {}) };
       const saved = await sb.from("contracts").upsert(row).select("id").single();
       fail(saved.error);
-      const cid = (saved.data as { id: string }).id;
+      const cid = one(saved).id;
 
       const now = await sb.from("contract_systems").select("system_id").eq("contract_id", cid);
       fail(now.error);

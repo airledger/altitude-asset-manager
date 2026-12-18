@@ -46,11 +46,7 @@ export function api(sb: Db) {
         .select("role, orgs(id, name, slug, logo_url)")
         .eq("user_id", userId);
       fail(error);
-      type Row = {
-        role: Role;
-        orgs: { id: string; name: string; slug: string | null; logo_url: string | null } | null;
-      };
-      return ((data ?? []) as unknown as Row[])
+      return (data ?? [])
         .flatMap(({ role, orgs: o }) =>
           o ? [{ id: o.id, name: o.name, slug: o.slug, logoUrl: o.logo_url, role }] : [],
         )
@@ -61,7 +57,7 @@ export function api(sb: Db) {
     async brand(slug: string): Promise<{ name: string; logoUrl: string | null } | null> {
       const { data, error } = await sb.rpc("org_public", { p_slug: slug });
       fail(error);
-      const row = (data as { name: string; logo_url: string | null }[] | null)?.[0];
+      const row = (data ?? [])[0];
       return row ? { name: row.name, logoUrl: row.logo_url } : null;
     },
 

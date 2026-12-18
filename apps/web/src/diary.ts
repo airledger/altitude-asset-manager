@@ -108,16 +108,16 @@ export function diaryApi(sb: Db, orgId: string) {
     },
     /** Refreshes the business's calendars that haven't been read for 10 minutes (or just mine, now). */
     async sync(o: { mine?: boolean; force?: boolean } = {}): Promise<{ userId: string; error?: string }[]> {
-      const { data, error } = await sb.functions.invoke("calendar-sync", { body: { orgId, ...o } });
+      const { data, error } = await sb.functions.invoke<{ synced?: { userId: string; error?: string }[] }>(
+        "calendar-sync",
+        { body: { orgId, ...o } },
+      );
       if (error) {
         const ctx = (error as { context?: Response }).context;
         const body = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
         throw new Error((body as { error?: string } | null)?.error || error.message);
       }
-      return ((data as { synced?: { userId: string; error?: string }[] } | null)?.synced ?? []) as {
-        userId: string;
-        error?: string;
-      }[];
+      return data?.synced ?? [];
     },
     async busy(fromIso: string, toIso: string): Promise<BusyBlock[]> {
       const { data, error } = await sb

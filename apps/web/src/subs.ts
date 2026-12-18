@@ -2,7 +2,7 @@
 // sure of it), accept or decline them, send their charge once a job is done, and keep their insurance and
 // certificates on file. Owners approve charges and see whose papers are running out.
 import type { Db, Row } from "./supabase";
-import { fail } from "./db";
+import { fail, one } from "./db";
 
 export type ChargeStatus = "submitted" | "approved" | "rejected";
 /**
@@ -216,7 +216,7 @@ export function subsApi(sb: Db, orgId: string) {
         system_id: null,
         kind,
         name: name.trim() || file.name.trim() || PAPER_KINDS[kind],
-        file_id: (f.data as { id: string }).id,
+        file_id: one(f).id,
         expires_on: expires || null,
       });
       fail(error);

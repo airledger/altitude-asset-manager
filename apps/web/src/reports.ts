@@ -2,7 +2,7 @@
 // A report is issued once and never changed. Editing the job afterwards means issuing the next revision
 // under the same reference; the database refuses anything else.
 import type { Db, Row } from "./supabase";
-import type { FormField } from "./forms";
+import { readAnswers, readFields, type FormField } from "./forms";
 import { newReportRef, reportFingerprint, type IsoDate } from "@airledger/domain";
 import type { ClientRow, SystemRow, UnitRow } from "./assets";
 import { toJob, type JobListRow, type JobRecord } from "./jobs";
@@ -118,8 +118,7 @@ export function reportsApi(sb: Db, orgId: string) {
       .insert({ org_id: orgId, bucket: "photos", path, kind, content_type: blob.type, size_bytes: blob.size })
       .select("id")
       .single();
-    fail(error);
-    return (data as { id: string }).id;
+    return one({ data, error }).id;
   }
 
   return {
@@ -137,7 +136,11 @@ export function reportsApi(sb: Db, orgId: string) {
         .not("completed_at", "is", null)
         .order("updated_at");
       fail(error);
-      return (data as { name: string; fields: FormField[]; answers: Record<string, string> }[] | null) ?? [];
+      return (data ?? []).map((f) => ({
+        name: f.name,
+        fields: readFields(f.fields),
+        answers: readAnswers(f.answers),
+      }));
     },
     async signoff(jobId: string): Promise<SignoffRow | null> {
       const { data, error } = await sb.from("job_signoffs").select("*").eq("job_id", jobId).maybeSingle();
@@ -203,16 +206,16 @@ export function reportsApi(sb: Db, orgId: string) {
     async pdf(r: Pick<ReportRow, "pdf_file_id">): Promise<{ blob: Blob; path: string }> {
       const f = await sb.from("files").select("path").eq("id", r.pdf_file_id).single();
       fail(f.error);
-      const path = (f.data as { path: string }).path;
+      const path = one(f).path;
       const { data, error } = await sb.storage.from("photos").download(path);
       fail(error);
-      return { blob: data as Blob, path };
+      return { blob: one({ data, error }), path };
     },
 
     /** Any stored image (photos, signatures), or null if it can't be read. */
     async fileBlob(fileId: string): Promise<Blob | null> {
       const f = await sb.from("files").select("path").eq("id", fileId).maybeSingle();
-      const path = (f.data as { path: string } | null)?.path;
+      const path = f.data?.path;
       if (!path) return null;
       const { data } = await sb.storage.from("photos").download(path);
       return data ?? null;
@@ -255,7 +258,7 @@ export function reportsApi(sb: Db, orgId: string) {
         const body = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
         throw new Error((body as { error?: string } | null)?.error || error.message);
       }
-      return { reviewAsked: !!(data as { reviewAsked?: boolean } | null)?.reviewAsked };
+      return { reviewAsked: !!data?.reviewAsked };
     },
 
     async settings(): Promise<ReportSettings> {

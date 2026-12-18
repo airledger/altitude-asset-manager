@@ -1,6 +1,7 @@
 // Forms and checklists: owners set them up for job types; engineers fill them in on the job (with no signal too,
 // through the outbox); completed ones go on the service report.
 import type { Db, Json, Row } from "./supabase";
+import { one } from "./db";
 
 export type FieldKind = "heading" | "check" | "yesno" | "number" | "choice" | "text";
 export type FormField = {
@@ -227,8 +228,7 @@ export function formsApi(sb: Db, orgId: string) {
             .insert({ ...row, org_id: orgId })
             .select("id")
             .single();
-      if (error) throw new Error(error.message);
-      return (data as { id: string }).id;
+      return one({ data, error }).id;
     },
     async deleteTemplate(id: string): Promise<void> {
       const { error } = await sb.from("form_templates").delete().eq("id", id);

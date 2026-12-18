@@ -301,7 +301,7 @@ export function invoicesApi(sb: Db, orgId: string) {
     async quote(jobId: string): Promise<number | null> {
       const { data, error } = await sb.from("job_quotes").select("quote").eq("job_id", jobId).maybeSingle();
       fail(error);
-      return n((data as { quote: number } | null)?.quote);
+      return n(data?.quote);
     },
     async saveQuote(jobId: string, quote: number | null): Promise<void> {
       if (quote == null) {
@@ -453,7 +453,7 @@ export function invoicesApi(sb: Db, orgId: string) {
       fail(materials.error);
       return {
         prices: toPriceList(prices),
-        materials: (materials.data ?? []) as MaterialRow[],
+        materials: materials.data ?? [],
         materialPrices,
         accounts,
       };
@@ -492,7 +492,7 @@ export function invoicesApi(sb: Db, orgId: string) {
       ]);
       fail(sys.error);
       fail(units.error);
-      const system = sys.data as SystemRow;
+      const system = one(sys);
       const [cl, billing] = await Promise.all([
         sb.from("clients").select("*").eq("id", system.client_id).maybeSingle(),
         api.clientBilling(system.client_id),
@@ -500,10 +500,10 @@ export function invoicesApi(sb: Db, orgId: string) {
       fail(cl.error);
       return {
         system,
-        units: (units.data ?? []) as UnitRow[],
+        units: units.data ?? [],
         quote,
         record: rec,
-        client: (cl.data as ClientRow | null) ?? null,
+        client: cl.data ?? null,
         billing,
       };
     },
@@ -544,7 +544,8 @@ export function invoicesApi(sb: Db, orgId: string) {
     async connection(): Promise<AccountsConnection | null> {
       const { data, error } = await sb.rpc("accounts_connection", { p_org: orgId });
       fail(error);
-      return ((data as AccountsConnection[] | null) ?? [])[0] ?? null;
+      const c = (data ?? [])[0];
+      return c && (c.system === "xero" || c.system === "quickbooks") ? { ...c, system: c.system } : null;
     },
 
     /** Asks the server where to send the owner to approve the connection. */
@@ -584,9 +585,7 @@ export function invoicesApi(sb: Db, orgId: string) {
       ]);
       fail(cl.error);
       const billing = new Map(bl.map((b) => [b.client_id, b]));
-      const clients = new Map(
-        ((cl.data ?? []) as ClientRow[]).map((c) => [c.id, toClient(c, billing.get(c.id))]),
-      );
+      const clients = new Map((cl.data ?? []).map((c) => [c.id, toClient(c, billing.get(c.id))]));
       const st = toAccountsSettings(accounts);
       return {
         csv: exportInvoicesCsv(list.map(toInvoice), st, (id) => clients.get(id ?? "")),

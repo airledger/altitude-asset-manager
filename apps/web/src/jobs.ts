@@ -292,9 +292,7 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
             .insert({ ...fields, org_id: orgId })
             .select("id")
             .single();
-      const { data, error } = await q;
-      fail(error);
-      const saved = (data as { id: string }).id;
+      const saved = only(await q).id;
       invite(saved);
       return saved;
     },
@@ -354,9 +352,9 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
       for (const r of [checks, leak, comm, parts, report]) fail(r.error);
       const all = (parts.data ?? []) as (PartRow & { list: string })[];
       return {
-        checks: (checks.data ?? []) as UnitCheckRow[],
-        leak: (leak.data as LeakCheckRow | null) ?? null,
-        commissioning: (comm.data as CommissioningRow | null) ?? null,
+        checks: checks.data ?? [],
+        leak: leak.data ?? null,
+        commissioning: comm.data ?? null,
         ordered: all.filter((p) => p.list === "ordered"),
         used: all.filter((p) => p.list === "used"),
         report: ((report.data ?? []) as JobRecord["report"][])[0] ?? null,
@@ -495,7 +493,7 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
         .eq("org_id", orgId)
         .maybeSingle();
       fail(error);
-      return (data as { default_engineer?: string } | null)?.default_engineer ?? "";
+      return data?.default_engineer ?? "";
     },
   };
 }

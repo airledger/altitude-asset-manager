@@ -1,6 +1,8 @@
 // How every data file reads a database reply: one place that turns a failed call into an error the screens show,
 // and that says whether a reply may be empty.
 
+import type { Json } from "./supabase";
+
 type Reply<T> = { data: T | null; error: { message: string } | null };
 
 /** Throws the database's message if the call failed. */
@@ -20,6 +22,14 @@ export function one<T>(r: Reply<T>): T {
   if (r.data === null || r.data === undefined)
     throw new Error("Nothing came back from the server. Reload and try again.");
   return r.data;
+}
+
+/**
+ * A JSON document a database function builds itself (jsonb_build_object). Its shape is fixed by that function
+ * and checked by its pgTAP test, not by the generated types, which only say "JSON"; T names that shape.
+ */
+export function built<T>(json: Json): T {
+  return json as unknown as T;
 }
 
 /** The value a query or function returned, or null where there may be none. */

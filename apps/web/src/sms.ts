@@ -61,7 +61,7 @@ export function smsApi(sb: Db, orgId: string) {
         .eq("org_id", orgId)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      return (data as { sms_sender?: string } | null)?.sms_sender ?? "";
+      return data?.sms_sender ?? "";
     },
     async saveSender(name: string): Promise<void> {
       const { data, error } = await sb
