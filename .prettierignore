@@ -14,3 +14,5 @@ manifest.json
 CNAME
 apps/mobile/android
 apps/mobile/ios
+# Written by `supabase gen types`; CI checks it matches the migrations.
+supabase/database.types.ts
