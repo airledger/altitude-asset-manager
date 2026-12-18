@@ -5,7 +5,7 @@ import type { StickerDesign } from "./sticker";
 import type { Db, Insert, Json, Row, Update } from "./supabase";
 import type { Settings, System } from "@airledger/domain";
 import { isNetworkError, keepDocument, savedDocument } from "./offline";
-import { fail, one, rows } from "./db";
+import { fail, maybe, one, rows } from "./db";
 
 export const PREFERRED_CONTACT = ["Email", "Phone", "Text message", "WhatsApp"] as const;
 export const INDOOR_TYPES = [
@@ -284,7 +284,7 @@ export function assets(sb: Db, orgId: string) {
     },
 
     async client(id: string): Promise<ClientRow | null> {
-      return one(await sb.from("clients").select("*").eq("id", id).maybeSingle());
+      return maybe(await sb.from("clients").select("*").eq("id", id).maybeSingle());
     },
 
     saveClient: (row: New<ClientRow>) => save("clients", row),
@@ -296,7 +296,7 @@ export function assets(sb: Db, orgId: string) {
     },
 
     async system(id: string): Promise<SystemRow | null> {
-      return one(await sb.from("systems").select("*").eq("id", id).maybeSingle());
+      return maybe(await sb.from("systems").select("*").eq("id", id).maybeSingle());
     },
 
     saveSystem: (row: New<SystemRow>) => save("systems", row),
@@ -326,7 +326,7 @@ export function assets(sb: Db, orgId: string) {
     },
 
     async unitByCode(code: string): Promise<UnitRow | null> {
-      return one(
+      return maybe(
         await sb.from("units").select("*").eq("org_id", orgId).eq("sticker_code", code).maybeSingle(),
       );
     },
@@ -695,7 +695,7 @@ export function assets(sb: Db, orgId: string) {
     },
 
     async ruleSettings(): Promise<RuleSettings | null> {
-      return one(
+      return maybe(
         await sb
           .from("org_settings")
           .select(

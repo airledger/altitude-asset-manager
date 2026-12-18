@@ -5,7 +5,7 @@ import type { Db, Row, Write } from "./supabase";
 import type { Job, Material, MaterialLine, Unit } from "@airledger/domain";
 import type { New, UnitRow } from "./assets";
 import { appOrigin } from "./native";
-import { fail, one as only, rows } from "./db";
+import { fail, maybe, one as only, rows } from "./db";
 
 export const CHECKS = {
   filters: "Filters cleaned or replaced",
@@ -280,7 +280,7 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     },
 
     async job(id: string): Promise<JobListRow | null> {
-      return only(await sb.from("jobs").select(JOB_LIST).eq("id", id).maybeSingle());
+      return maybe(await sb.from("jobs").select(JOB_LIST).eq("id", id).maybeSingle());
     },
 
     async saveJob(row: Write<"jobs">) {
