@@ -1,6 +1,7 @@
 // Deletes a business, or the signed-in user's whole account, together with its stored files.
-// The records go first, through the same database functions the app has always used (delete_business,
-// delete_my_account), called with the user's own token so their checks still apply. Then every file under
+// The records go first, through database functions only the service key can call (delete_business_for,
+// delete_account_for), given the signed-in user's id so the owner checks still apply; nobody can delete records
+// straight from the browser and leave the files behind. Then every file under
 // each deleted business's folder is removed with the service key, because issued reports are write-once
 // and no signed-in user can delete them. App stores require in-app account deletion; this is it.
 // Body: { "business": "<org id>" } to delete one business, or { "account": true } for the whole account.
@@ -59,14 +60,13 @@ serve(async (req) => {
 
   let orgs: string[];
   if (b.account === true) {
-    const plan = await sb.rpc("account_deletion_plan");
-    if (plan.error) return json({ error: plan.error.message }, 409);
-    orgs = ((plan.data ?? []) as { org_id: string }[]).map((r) => r.org_id);
-    const del = await sb.rpc("delete_my_account");
+    const del = await admin.rpc("delete_account_for", { p_user: user.id });
+    // The only refusal is "you're the only owner of …", which is written for the person deleting.
     if (del.error) return json({ error: del.error.message }, 409);
+    orgs = (del.data ?? []) as string[];
   } else if (typeof b.business === "string" && UUID.test(b.business)) {
-    const del = await sb.rpc("delete_business", { p_org: b.business });
-    if (del.error) return json({ error: del.error.message }, 403);
+    const del = await admin.rpc("delete_business_for", { p_user: user.id, p_org: b.business });
+    if (del.error) return json({ error: "Only the business owner can delete it" }, 403);
     orgs = [b.business];
   } else return json({ error: "Bad request" }, 400);
 

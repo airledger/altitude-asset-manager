@@ -559,6 +559,13 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
       });
       return out.url;
     },
+    /**
+     * Finishes a connection this owner started: Xero or Intuit sent them back with a state, and only the owner who
+     * pressed Connect, signed in, can turn it into a connection. Returns "connected" or why it didn't.
+     */
+    async finishConnect(state: string): Promise<string> {
+      return (await accountsCall<{ result: string }>({ action: "finish", state })).result;
+    },
     disconnect: () => accountsCall<{ ok: boolean }>({ action: "disconnect" }),
     /** Sends these invoices (and their customers) across, then brings back what's been paid. */
     sync: (ids: string[]) => accountsCall<SyncResult>({ action: "sync", invoices: ids }),

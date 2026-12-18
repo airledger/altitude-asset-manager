@@ -1,6 +1,6 @@
 # Fix progress (working notes, branch `claude/review-2026-12`)
 
-Paused 18 Dec 2026 ~14:35 for the usage limit (resets 14:50). Pick up from "Next" below.
+Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); carry on from step 4.
 
 ## PR 1: security (in progress, not yet pushed)
 Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI runs pgTAP):
@@ -19,9 +19,9 @@ Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI run
 - App `reports.ts` `email()`: sends `reportId`, no longer logs the send itself.
 
 ## Next (PR 1)
-1. `screens/Reports.tsx:305` and `:455`: drop `pdfPath` from the `email()` calls; update `reports.test.tsx`.
-2. `delete-account`: call `delete_business_for` / `delete_account_for` with the admin client and `user.id`.
-3. `accounts`: callback stores code/realmId and redirects to `#/pricing?accounts=finish&s=<state>`; new
+1. DONE `screens/Reports.tsx:305` and `:455`: drop `pdfPath` from the `email()` calls; update `reports.test.tsx`.
+2. DONE `delete-account`: call `delete_business_for` / `delete_account_for` with the admin client and `user.id`.
+3. DONE (app `finishConnect` + LiveConnection, test in accounts.test.tsx) `accounts`: callback stores code/realmId and redirects to `#/pricing?accounts=finish&s=<state>`; new
    `finish` action (owner's JWT, `user.id === st.user_id`) does the token exchange; `returnTo` via `appUrl`.
    App: `LiveConnection` posts `finish` when `came === "finish"`.
 4. `portal-notify`: request branch sends once (set `notified_at` with a conditional update first).

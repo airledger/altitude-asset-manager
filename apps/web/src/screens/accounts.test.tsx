@@ -139,7 +139,7 @@ function app(connected: boolean, invoices: unknown[] = [inv("i1")]) {
             },
           ]
         : [],
-      "fn.accounts": { system: "xero", sent: 1, paid: 0, errors: [], url: "https://login.xero.com/x" },
+      "fn.accounts": { system: "xero", sent: 1, paid: 0, errors: [], url: "https://login.xero.com/x", result: "connected" },
     },
     tables: {
       members: [{ role: "owner", orgs: { id: "org-a", name: "Business A", slug: "a", logo_url: null } }],
@@ -175,6 +175,16 @@ describe("live connection", () => {
       system: "xero",
       orgId: "org-a",
     });
+  });
+
+  it("finishes a connection the owner started, back from Xero, then shows the result", async () => {
+    window.location.hash = "#/pricing?accounts=finish&s=state-123";
+    const calls = app(false);
+    expect(await screen.findByText(/Connected. Invoices can now be sent/)).toBeTruthy();
+    const finish = calls.find(
+      (c) => c.name === "fn.accounts" && (c.args as { body: { action: string } }).body.action === "finish",
+    );
+    expect((finish?.args as { body: unknown }).body).toMatchObject({ action: "finish", state: "state-123", orgId: "org-a" });
   });
 
   it("shows who it's connected to", async () => {

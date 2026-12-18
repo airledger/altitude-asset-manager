@@ -3,6 +3,8 @@
 // checks the caller's sign-in itself and that they own the business.
 //
 // POST { action: "connect", orgId, system, returnTo }  → { url } to send the owner to Xero/Intuit
+// GET  ?code&state from Xero/Intuit → keeps the code, back to the app with #/pricing?accounts=finish&s=<state>
+// POST { action: "finish", orgId, state }  → { result: "connected" | why not }, only by the owner who started it
 // GET  ?code&state[&realmId]                          → stores the connection, sends the browser back to the app
 // POST { action: "sync", orgId, invoices?: [ids] }     → sends those invoices (and their customers) across, then
 //                                                        brings back what's been paid on invoices already sent
@@ -13,7 +15,7 @@
 // optional ACCOUNTS_TOKEN_KEY (otherwise a key is derived from the service key).
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
-import { json, serve } from "../_shared/http.ts";
+import { appUrl, json, serve } from "../_shared/http.ts";
   apiError,
   contactName,
   qbCustomer,
@@ -179,21 +181,45 @@ async function startConnect(orgId: string, userId: string, system: System, retur
   return `${p.authorize}?${q}`;
 }
 
-async function finishConnect(url: URL): Promise<Response> {
+// Xero or Intuit sends the browser back here. Nothing is connected yet: the code is kept against the state,
+// and the browser goes back to the app, where the owner who started it finishes it with their own sign-in.
+// That way an approval link sent to someone else can't link their company to this business (review S5).
+async function connectCallback(url: URL): Promise<Response> {
   const state = url.searchParams.get("state") ?? "";
   const { data: st } = await admin.from("accounts_oauth_states").select("*").eq("state", state).maybeSingle();
-  if (st) await admin.from("accounts_oauth_states").delete().eq("state", state);
-  const back = (msg: string) => {
-    const base = String(st?.return_to || env("APP_URL") || "https://app.airledger.co.uk").replace(/#.*$/, "");
-    return Response.redirect(`${base}#/pricing?accounts=${encodeURIComponent(msg)}`, 302);
-  };
-  if (!st || Date.now() - new Date(st.created_at).getTime() > 3600_000) return back("expired");
-  if (url.searchParams.get("error")) return back("declined");
+  const base = String(appUrl(st?.return_to) || env("APP_URL") || "https://app.airledger.co.uk").replace(/#.*$/, "");
+  const back = (q: string) => Response.redirect(`${base}#/pricing?accounts=${q}`, 302);
+  if (!st || st.called_back_at || Date.now() - new Date(st.created_at).getTime() > 3600_000) return back("expired");
+  if (url.searchParams.get("error") || !url.searchParams.get("code")) {
+    await admin.from("accounts_oauth_states").delete().eq("state", state);
+    return back("declined");
+  }
+  const { error } = await admin
+    .from("accounts_oauth_states")
+    .update({
+      code: url.searchParams.get("code"),
+      realm_id: url.searchParams.get("realmId"),
+      called_back_at: new Date().toISOString(),
+    })
+    .eq("state", state);
+  if (error) {
+    console.error("Couldn't keep the accounts code", error);
+    return back("failed");
+  }
+  return back(`finish&s=${encodeURIComponent(state)}`);
+}
+
+/** The owner's app finishes the connection it started. Returns "connected", or why it didn't. */
+async function finishConnect(orgId: string, userId: string, state: string): Promise<string> {
+  const { data: st } = await admin.from("accounts_oauth_states").select("*").eq("state", state).maybeSingle();
+  if (!st || st.org_id !== orgId || st.user_id !== userId || !st.code) return "expired";
+  await admin.from("accounts_oauth_states").delete().eq("state", state);
+  if (Date.now() - new Date(st.created_at).getTime() > 3600_000) return "expired";
   const system = st.system as System;
   try {
     const { tokens, expiresAt } = await tokenRequest(system, {
       grant_type: "authorization_code",
-      code: url.searchParams.get("code") ?? "",
+      code: st.code,
       redirect_uri: REDIRECT,
     });
     let tenantId = "";
@@ -207,12 +233,12 @@ async function finishConnect(url: URL): Promise<Response> {
       const orgs = list
         .filter((t) => t.tenantType === "ORGANISATION")
         .sort((a, b) => String(b.updatedDateUtc ?? "").localeCompare(String(a.updatedDateUtc ?? "")));
-      if (!orgs[0]) return back("no-organisation");
+      if (!orgs[0]) return "no-organisation";
       tenantId = orgs[0].tenantId;
       tenantName = orgs[0].tenantName;
     } else {
-      tenantId = url.searchParams.get("realmId") ?? "";
-      if (!tenantId) return back("no-organisation");
+      tenantId = st.realm_id ?? "";
+      if (!tenantId) return "no-organisation";
       const res = await fetch(`${qbBase()}/v3/company/${tenantId}/companyinfo/${tenantId}?minorversion=75`, {
         headers: { Authorization: `Bearer ${tokens.access}`, Accept: "application/json" },
       });
@@ -244,10 +270,10 @@ async function finishConnect(url: URL): Promise<Response> {
     if (error) throw new Problem(error.message);
     // Remember which accounts software the business uses, so exports and the Invoices page match.
     await admin.from("org_settings").update({ accounts_app: system }).eq("org_id", st.org_id);
-    return back("connected");
+    return "connected";
   } catch (e) {
     console.error("connect failed", e);
-    return back("failed");
+    return "failed";
   }
 }
 
@@ -441,7 +467,7 @@ async function sync(orgId: string, ids: string[]) {
 
 serve(async (req) => {
   const url = new URL(req.url);
-  if (req.method === "GET") return finishConnect(url);
+  if (req.method === "GET") return connectCallback(url);
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
   const sb: SupabaseClient = createClient(SUPABASE_URL, env("SUPABASE_ANON_KEY"), {
@@ -472,9 +498,10 @@ serve(async (req) => {
       case "connect": {
         const system = b.system === "quickbooks" ? "quickbooks" : b.system === "xero" ? "xero" : null;
         if (!system) return json({ error: "Bad request" }, 400);
-        const returnTo = /^https:\/\/[^\s]+$/.test(String(b.returnTo ?? "")) ? String(b.returnTo) : "";
-        return json({ url: await startConnect(orgId, user.id, system, returnTo) });
+        return json({ url: await startConnect(orgId, user.id, system, appUrl(b.returnTo) ?? "") });
       }
+      case "finish":
+        return json({ result: await finishConnect(orgId, user.id, String(b.state ?? "")) });
       case "sync": {
         const ids = Array.isArray(b.invoices) ? b.invoices.map(String).filter((x) => UUID.test(x)) : [];
         return json(await sync(orgId, ids));

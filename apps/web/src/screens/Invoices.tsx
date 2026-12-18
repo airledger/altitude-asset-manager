@@ -867,7 +867,11 @@ export function PricingPage(p: {
           {saved === "accounts" && <span className="note">Saved.</span>}
         </div>
       </form>
-      <LiveConnection invoices={p.invoices} came={p.query?.get("accounts") ?? ""} />
+      <LiveConnection
+        invoices={p.invoices}
+        came={p.query?.get("accounts") ?? ""}
+        state={p.query?.get("s") ?? ""}
+      />
       {p.payments && <CardPaymentsCard payments={p.payments} came={stripeCame} />}
     </>
   );
@@ -882,11 +886,15 @@ const CAME_BACK: Record<string, [string, string]> = {
 };
 
 /** Connect Xero or QuickBooks once; after that invoices go across from the Invoices page. */
-function LiveConnection(p: { invoices: InvoicesApi; came: string }) {
-  const conn = useLoad(() => p.invoices.connection(), [p.invoices]);
+function LiveConnection(p: { invoices: InvoicesApi; came: string; state: string }) {
+  // Coming back from Xero or Intuit, the connection is finished first, so what's shown is the result.
+  const conn = useLoad(async () => {
+    const came = p.came === "finish" ? await p.invoices.finishConnect(p.state) : p.came;
+    return { came, connection: await p.invoices.connection() };
+  }, [p.invoices, p.came, p.state]);
   const act = useAction();
-  const c = conn.value;
-  const back = CAME_BACK[p.came];
+  const c = conn.value?.connection;
+  const back = conn.value ? CAME_BACK[conn.value.came] : undefined;
   const connect = (system: "xero" | "quickbooks") =>
     void act.run(async () => {
       window.location.assign(await p.invoices.connectUrl(system));
@@ -896,7 +904,7 @@ function LiveConnection(p: { invoices: InvoicesApi; came: string }) {
       <h2>Live connection</h2>
       {back && <p className={back[0] === "ok" ? "banner ok" : "error"}>{back[1]}</p>}
       <ErrorLine error={conn.error || act.error} />
-      {c === undefined ? (
+      {conn.value === undefined ? (
         <Loading />
       ) : c ? (
         <>
