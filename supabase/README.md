@@ -11,7 +11,7 @@
 - `20261031090000_invite_expiry.sql`: invites run out after 14 days; joining or setting up a business checks it.
 - `tests/`: pgTAP permission tests (`supabase test db`), run by CI. They prove an engineer can't read prices,
   one business can't see another's records, signed-out users get nothing, and issued reports can't be changed.
-- `functions/`: edge functions. `send-report` is still deployed by hand for the live app.
+- `functions/`: edge functions, deployed to beta on merge and to the live project by **Update the live app**.
 
 Local: `npx supabase db start` (needs Docker), then `npx supabase db reset --local` to replay migrations and
 `npx supabase test db` to run the tests.

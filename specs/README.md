@@ -18,10 +18,5 @@ These documents describe what Air Ledger does today (as of 30 October 2026, `mai
 - Money is GBP. Prices in the price list are ex VAT.
 - No secrets belong in these files. Keys live in Supabase secrets or the hosting provider's settings.
 
-## Work in flight when this was written
-- PR #4: signed-out landing page (`landing.js`, `landing.css`). Open.
-- PR #7: iPhone and Android apps through Capacitor, offline queue, native QR scanning, local reminders, privacy and support pages. Open; needs company details for the privacy policy, a support mailbox and a D-U-N-S number for Apple.
-- Deferred: automatic invoice sync to Xero, QuickBooks and Sage (today it's CSV export).
-- Being built in other threads (30 Oct 2026): calendar export to Google and Outlook, and Sage export. These specs describe the target either way.
-
-Both open PRs are specified here as features, so the rebuild covers them whether or not they merge first.
+## Since these were written
+The rebuild has built the phone apps (`apps/mobile`), calendar export, Sage export and accounting sync described here. The descriptions of "today" are the old app at the repo root, which stays live until cut-over.
