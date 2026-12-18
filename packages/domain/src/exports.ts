@@ -10,10 +10,18 @@ export type Cell = string | number | null | undefined;
 export const accountsApp = (s: Settings): AccountsApp =>
   s.accountsApp === "quickbooks" || s.accountsApp === "sage" ? s.accountsApp : "xero";
 
+/**
+ * Text that a spreadsheet would run as a formula (=, +, @, a tab or return, or - before something that isn't a
+ * number), as typed into a client name, say. A leading apostrophe makes Excel and Sheets show it as text (review
+ * S11); amounts such as -12.50 are left alone.
+ */
+const FORMULA = /^(?:[=+@\t\r]|-(?![\d.]))/;
+
 /** CSV with CRLF line ends; cells quoted only when they contain a comma, quote or line break. */
 export function toCsv(rows: readonly (readonly Cell[])[]): string {
   const cell = (v: Cell) => {
-    const s = v == null ? "" : String(v);
+    let s = v == null ? "" : String(v);
+    if (typeof v === "string" && FORMULA.test(s)) s = `'${s}`;
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";

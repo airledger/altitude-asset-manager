@@ -9,7 +9,9 @@ import { Portal } from "./screens/Portal";
 import { PayPage } from "./screens/Payments";
 import { payParams } from "./payments";
 import { portalApi, type MyPortal } from "./portal";
+import { clearReminders } from "./native";
 import { clearSavedCopies, isNetworkError } from "./offline";
+import { clearOutbox, outboxItems } from "./outbox";
 import { supabase } from "./supabase";
 import { Frame, Loading } from "./ui";
 import { ErrorLine } from "./useAction";
@@ -171,7 +173,19 @@ function SignedIn({ client, session }: { client: SupabaseClient; session: Sessio
       },
     );
   }, [portal, portalCode]);
-  const signOut = () => void clearSavedCopies().then(() => client.auth.signOut());
+  // Nothing of this person's stays on the device for the next one to see or send (review S9).
+  const signOut = () => {
+    const unsent = outboxItems().length;
+    if (
+      unsent &&
+      !window.confirm(
+        `${unsent === 1 ? "1 change hasn't" : `${unsent} changes haven't`} been sent yet, and signing out deletes ` +
+          `${unsent === 1 ? "it" : "them"}. Sign out anyway?`,
+      )
+    )
+      return;
+    void Promise.all([clearSavedCopies(), clearOutbox(), clearReminders()]).then(() => client.auth.signOut());
+  };
 
   function choose(id: string) {
     local.set(keys.business, id);

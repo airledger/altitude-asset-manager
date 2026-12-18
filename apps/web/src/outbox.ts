@@ -124,6 +124,16 @@ export async function enqueuePhotos(orgId: string, label: string, blobs: Blob[])
   return ids;
 }
 
+/**
+ * Empties the outbox, for signing out: anything left in it would otherwise be sent later as whoever signs in
+ * next on this device (review S9). The app asks first when there's unsent work.
+ */
+export async function clearOutbox(): Promise<void> {
+  for (const i of await store.all()) await store.remove(i.id);
+  items = [];
+  notify();
+}
+
 export async function discard(id: string) {
   await store.remove(id);
   await refresh();
