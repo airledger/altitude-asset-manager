@@ -1,5 +1,5 @@
 -- The app's types narrow these text columns to the values their check constraints allow (the `Checked` list in
--- supabase/database.ts). If a migration changes a constraint, this fails: change that list to match.
+-- supabase/functions/_shared/database.ts). If a migration changes a constraint, this fails: change that list to match.
 begin;
 create extension if not exists pgtap with schema extensions;
 select plan(22);

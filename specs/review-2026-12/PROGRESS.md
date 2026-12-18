@@ -36,8 +36,8 @@ Then PR 2 (typed DB) onwards, per README.md. At the very end: handover doc for C
 
 ## PR 2: typed database (draft #77, branch `claude/typed-database`)
 Done:
-- CI generates `supabase/database.types.ts` from the migrations and fails if it's stale (artifact "database-types").
-- `supabase/database.ts`: nullable function args, trigger-filled `units.asset_no`, `Checked` value lists (kept in
+- CI generates `supabase/functions/_shared/database.types.ts` from the migrations and fails if it's stale (artifact "database-types").
+- `supabase/functions/_shared/database.ts`: nullable function args, trigger-filled `units.asset_no`, `Checked` value lists (kept in
   step by `supabase/tests/26_checked_values.sql`), `Row/Insert/Update/Returns`; app `Write<table>` in supabase.ts.
 - Client is `SupabaseClient<Database>` everywhere; hand-written row types are `Pick<Row<...>>`.
 - `apps/web/src/db.ts` (`fail/rows/one/maybe`) replaces 11 copies of `fail`; 18 result casts removed.

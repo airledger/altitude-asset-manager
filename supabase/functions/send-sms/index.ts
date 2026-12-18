@@ -7,6 +7,7 @@
 // where a business hasn't set its own sender name or the destination doesn't allow names).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { json, serve } from "../_shared/http.ts";
+import type { Database } from "../_shared/database.ts";
 
 const clean = (s: unknown, max: number) => String(s ?? "").trim().slice(0, max);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,7 +30,7 @@ serve(async (req) => {
   if (!sid || !token || !fallbackFrom)
     return json({ error: "Text messages aren't set up yet. Use Open Messages for now." }, 503);
 
-  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const sb = createClient<Database>(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
   const { data: { user } } = await sb.auth.getUser();
@@ -47,7 +48,7 @@ serve(async (req) => {
 
   const { data: org } = await sb.from("orgs").select("name").eq("id", orgId).maybeSingle();
   if (!org) return json({ error: "Business not found" }, 403);
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const admin = createClient<Database>(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const reserved = await admin.rpc("reserve_sms", {
     p_org: orgId, p_user: user.id, p_limit: DAILY_LIMIT, p_client: id("clientId"), p_job: id("jobId"),
     p_system: id("systemId"), p_kind: kind, p_to: to, p_body: body,

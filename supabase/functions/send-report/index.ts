@@ -8,6 +8,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 import { body as readBody, json, serve, UUID } from "../_shared/http.ts";
+import type { Database } from "../_shared/database.ts";
 
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, max);
@@ -31,10 +32,10 @@ serve(async (req) => {
   if (!key) return json({ error: "Email isn't set up yet (RESEND_API_KEY missing)" }, 503);
 
   const url = Deno.env.get("SUPABASE_URL")!;
-  const sb = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const sb = createClient<Database>(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
-  const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const admin = createClient<Database>(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return json({ error: "Please sign in again" }, 401);
 

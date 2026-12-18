@@ -49,13 +49,13 @@ jobs:
       - run: supabase db start
       # Permission tests (pgTAP) in supabase/tests.
       - run: supabase test db
-      # The app's and the functions' query types come from the database itself (supabase/database.types.ts), so a
+      # The app's and the functions' query types come from the database itself (functions/_shared/database.types.ts), so a
       # migration that changes a table has to come with the new types. If this fails, download the "database-types"
-      # file from this run's summary and commit it as supabase/database.types.ts.
+      # file from this run's summary and commit it as supabase/functions/_shared/database.types.ts.
       - name: Database types are up to date
         run: |
           supabase gen types typescript --local --schema public > "$RUNNER_TEMP/database.types.ts"
-          diff -u supabase/database.types.ts "$RUNNER_TEMP/database.types.ts"
+          diff -u supabase/functions/_shared/database.types.ts "$RUNNER_TEMP/database.types.ts"
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

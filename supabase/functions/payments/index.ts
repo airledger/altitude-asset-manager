@@ -14,11 +14,12 @@
 // for events on connected accounts, pointed at this function).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { appUrl, json, serve } from "../_shared/http.ts";
+import type { Database } from "../_shared/database.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Where Stripe may send people back to: Air Ledger's own sites, the beta, and a developer's machine.
 const env = (k: string) => Deno.env.get(k) ?? "";
-const admin = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
+const admin = createClient<Database>(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
 
 class Problem extends Error {}
 
@@ -260,7 +261,7 @@ serve(async (req) => {
     }
 
     // ---------- the business (owners) ----------
-    const sb = createClient(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
+    const sb = createClient<Database>(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
       global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
     });
     const {

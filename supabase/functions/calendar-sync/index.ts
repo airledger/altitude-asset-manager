@@ -6,6 +6,7 @@
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { busyTimes } from "./ics.ts";
 import { json, serve } from "../_shared/http.ts";
+import type { Database } from "../_shared/database.ts";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 /** Same list as the database check: only these are ever fetched. */
@@ -30,7 +31,7 @@ async function download(url: string): Promise<string> {
 serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   const url = Deno.env.get("SUPABASE_URL")!;
-  const asUser = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const asUser = createClient<Database>(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
   const { data: { user } } = await asUser.auth.getUser();
@@ -42,7 +43,7 @@ serve(async (req) => {
   const { data: member } = await asUser.rpc("is_member", { p_org: orgId });
   if (member !== true) return json({ error: "Business not found" }, 403);
 
-  const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const admin = createClient<Database>(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   let q = admin.from("diary_links").select("id, user_id, url, show_titles, synced_at").eq("org_id", orgId);
   if (b.mine === true) q = q.eq("user_id", user.id);
   const { data: links, error } = await q;

@@ -7,11 +7,12 @@
 // Body: { "business": "<org id>" } to delete one business, or { "account": true } for the whole account.
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { json, serve } from "../_shared/http.ts";
+import type { Database } from "../_shared/database.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Every file path under a folder, walking sub-folders. */
-async function filesUnder(admin: SupabaseClient, bucket: string, folder: string): Promise<string[]> {
+async function filesUnder(admin: SupabaseClient<Database>, bucket: string, folder: string): Promise<string[]> {
   const out: string[] = [];
   for (let offset = 0; ; offset += 1000) {
     const { data, error } = await admin.storage.from(bucket).list(folder, { limit: 1000, offset });
@@ -25,7 +26,7 @@ async function filesUnder(admin: SupabaseClient, bucket: string, folder: string)
   }
 }
 
-async function purge(admin: SupabaseClient, orgs: string[]): Promise<number> {
+async function purge(admin: SupabaseClient<Database>, orgs: string[]): Promise<number> {
   let n = 0;
   for (const org of orgs)
     for (const bucket of ["photos", "logos"]) {
@@ -42,10 +43,10 @@ async function purge(admin: SupabaseClient, orgs: string[]): Promise<number> {
 serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
   const url = Deno.env.get("SUPABASE_URL")!;
-  const sb = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const sb = createClient<Database>(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
-  const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const admin = createClient<Database>(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const {
     data: { user },
   } = await sb.auth.getUser();

@@ -31,12 +31,13 @@ import {
   type System,
 } from "./map.ts";
 import { appUrl, json, serve } from "../_shared/http.ts";
+import type { Database } from "../_shared/database.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const env = (k: string) => Deno.env.get(k) ?? "";
 const SUPABASE_URL = env("SUPABASE_URL");
 const REDIRECT = `${SUPABASE_URL}/functions/v1/accounts`;
-const admin = createClient(SUPABASE_URL, env("SUPABASE_SERVICE_ROLE_KEY"));
+const admin = createClient<Database>(SUPABASE_URL, env("SUPABASE_SERVICE_ROLE_KEY"));
 
 class Problem extends Error {}
 
@@ -470,7 +471,7 @@ serve(async (req) => {
   if (req.method === "GET") return connectCallback(url);
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
-  const sb: SupabaseClient = createClient(SUPABASE_URL, env("SUPABASE_ANON_KEY"), {
+  const sb: SupabaseClient<Database> = createClient<Database>(SUPABASE_URL, env("SUPABASE_ANON_KEY"), {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
   const {

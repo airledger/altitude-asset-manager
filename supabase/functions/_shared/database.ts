@@ -1,8 +1,8 @@
 // The database's types for the app and the functions: database.types.ts is written by `supabase gen types` from
 // the migrations (CI checks it's current); this file adds the one thing the generator gets wrong.
-import type { Database as Generated } from "./database.types";
+import type { Database as Generated } from "./database.types.ts";
 
-export type { Json } from "./database.types";
+export type { Json } from "./database.types.ts";
 
 /**
  * Postgres passes null to any argument of a function that isn't declared strict (none here are), and the
