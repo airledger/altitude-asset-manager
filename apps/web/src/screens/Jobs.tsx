@@ -37,6 +37,7 @@ import {
   type Completion,
 } from "../jobs";
 import { enqueue, enqueuePhotos, sendOrSave } from "../outbox";
+import { shrinkPhoto } from "../photos";
 import { useOutbox } from "./Outbox";
 import { RamsCard } from "./Documents";
 import { TimesCard } from "./Timesheets";
@@ -1088,18 +1089,31 @@ function CompleteJob(p: {
           pressure: f.num(`pressure-${u.id}`),
           notes: f.text(`notes-${u.id}`),
         })),
+        // A check that wasn't carried out has no method, result, gas or cylinders: the screen hides those fields,
+        // and the refrigerant log, report and exports would otherwise read them as real (review B10).
         leak_check: install
           ? null
-          : {
-              performed: f.bool("lc_performed"),
-              method: f.text("lc_method"),
-              result: f.text("lc_result") === "fail" ? "fail" : "pass",
-              added_kg: f.num("lc_added"),
-              recovered_kg: f.num("lc_recovered"),
-              notes: f.text("lc_notes"),
-              added_cylinder: f.orNull("lc_added_cyl"),
-              recovered_cylinder: f.orNull("lc_recovered_cyl"),
-            },
+          : f.bool("lc_performed")
+            ? {
+                performed: true,
+                method: f.text("lc_method"),
+                result: f.text("lc_result") === "fail" ? "fail" : "pass",
+                added_kg: f.num("lc_added"),
+                recovered_kg: f.num("lc_recovered"),
+                notes: f.text("lc_notes"),
+                added_cylinder: f.orNull("lc_added_cyl"),
+                recovered_cylinder: f.orNull("lc_recovered_cyl"),
+              }
+            : {
+                performed: false,
+                method: "",
+                result: null,
+                added_kg: null,
+                recovered_kg: null,
+                notes: f.text("lc_notes"),
+                added_cylinder: null,
+                recovered_cylinder: null,
+              },
         commissioning: install
           ? {
               pressure_bar: f.num("cm_pressure"),
@@ -1117,15 +1131,18 @@ function CompleteJob(p: {
         parts_used: parts.map(toPart),
       };
       const label = [type, j.systems?.clients?.name].filter(Boolean).join(" · ");
+      // Shrunk on the phone first (spec F15): full-size photos are 3–12 MB each on site signal (review B10).
+      const shrunk: Blob[] = [];
+      for (const file of photos) shrunk.push(await shrinkPhoto(file));
       const how = await sendOrSave(
         async () => {
           const uploaded: string[] = [];
-          for (const file of photos) uploaded.push(await p.assets.uploadPhoto(file));
+          for (const file of shrunk) uploaded.push(await p.assets.uploadPhoto(file));
           await p.jobs.complete(j.id, { ...completion, photo_file_ids: [...kept, ...uploaded] });
         },
         async () => {
           // No signal: keep it on the phone and send it when the connection's back.
-          const local = await enqueuePhotos(p.jobs.orgId, label, photos);
+          const local = await enqueuePhotos(p.jobs.orgId, label, shrunk);
           await enqueue({
             kind: "complete",
             orgId: p.jobs.orgId,
@@ -1167,8 +1184,9 @@ function CompleteJob(p: {
         {ctx.units.map((u) => {
           const c = prior.get(u.id);
           const ticked = (k: string) => (c ? c.checks.includes(k) : !wasDone);
+          // Fields reset only when the check set changes, not on every type change (review B10).
           return (
-            <fieldset key={u.id + type} className="unitcheck">
+            <fieldset key={`${u.id}-${install ? "install" : "service"}`} className="unitcheck">
               <legend>
                 <span className="assetno">#{u.asset_no}</span> {unitTitle(u)}
                 {u.location && <span className="note"> · {u.location}</span>}

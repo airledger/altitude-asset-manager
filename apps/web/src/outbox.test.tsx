@@ -15,6 +15,10 @@ import { todayIso } from "./screens/Assets";
 import { fakeSupabase } from "./test/fakeSupabase";
 import type { Completion } from "./jobs";
 
+// jsdom can't decode images, so the shrinker is replaced by one that returns a small stand-in.
+const small = new Blob(["small"], { type: "image/jpeg" });
+vi.mock("./photos", () => ({ shrinkPhoto: vi.fn(() => Promise.resolve(small)) }));
+
 const setOnline = (v: boolean) =>
   Object.defineProperty(navigator, "onLine", { value: v, configurable: true });
 const completion: Completion = {
@@ -216,12 +220,16 @@ describe("completing a job with no signal", () => {
     fireEvent.change(await screen.findByLabelText("What was found and done"), {
       target: { value: "Done offline" },
     });
+    const full = new File([new Uint8Array(4_000_000)], "IMG_0001.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Photos"), { target: { files: [full] } });
     setOnline(false);
     fireEvent.click(screen.getByRole("button", { name: /Complete job/ }));
     expect(await screen.findByText(/Completed on this phone at/)).toBeTruthy();
-    expect(screen.getByText(/1 change saved on this phone/)).toBeTruthy();
     expect(fake.calls.some((c) => c.name === "complete_job")).toBe(false);
-    expect(outboxItems()[0]).toMatchObject({
+    // The photo is kept shrunk, not at full size (review B10).
+    const saved = outboxItems().find((i) => i.kind === "photo");
+    expect(saved?.kind === "photo" ? saved.blob.size : null).toBe(small.size);
+    expect(outboxItems().find((i) => i.kind === "complete")).toMatchObject({
       kind: "complete",
       jobId: "j1",
       completion: { completion_notes: "Done offline" },

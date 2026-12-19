@@ -164,6 +164,39 @@ describe("jobs", () => {
     expect(screen.getAllByText("#1").length).toBeGreaterThan(0);
   });
 
+  it("correcting the job type keeps the readings already typed in (review B10)", async () => {
+    window.location.hash = "#/job/j1?do=complete";
+    app(member);
+    const reception = await screen.findByRole("group", { name: /Cassette/ });
+    fireEvent.change(within(reception).getByLabelText("Off-coil temp (°C)"), { target: { value: "12.5" } });
+    fireEvent.change(screen.getByLabelText("Job type"), { target: { value: "Service + repair" } });
+    const after = screen.getByRole("group", { name: /Cassette/ });
+    expect((within(after).getByLabelText("Off-coil temp (°C)") as HTMLInputElement).value).toBe("12.5");
+  });
+
+  it("a leak check that wasn't carried out is saved with no result, gas or cylinders (review B10)", async () => {
+    window.location.hash = "#/job/j1?do=complete";
+    const calls = app(member);
+    const done = (await screen.findByLabelText("Leak check carried out")) as HTMLInputElement;
+    if (done.checked) fireEvent.click(done);
+    fireEvent.change(screen.getByLabelText("Refrigerant added (kg)"), { target: { value: "0.5" } });
+    fireEvent.change(screen.getByLabelText("What was found and done"), {
+      target: { value: "No access to roof" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Complete job/ }));
+    await waitFor(() => expect(calls.some((c) => c.name === "complete_job")).toBe(true));
+    const args = calls.find((c) => c.name === "complete_job")?.args as { p: Record<string, unknown> };
+    expect(args.p.leak_check).toMatchObject({
+      performed: false,
+      method: "",
+      result: null,
+      added_kg: null,
+      recovered_kg: null,
+      added_cylinder: null,
+      recovered_cylinder: null,
+    });
+  });
+
   it("completes a job with ticked checks, readings, the leak check and parts", async () => {
     window.location.hash = "#/job/j1?do=complete";
     const calls = app(member);
