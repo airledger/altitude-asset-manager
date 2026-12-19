@@ -131,6 +131,20 @@ describe("jobs", () => {
     expect(screen.getByRole("link", { name: /Jobs/ }).getAttribute("aria-current")).toBe("page");
   });
 
+  it("shows each job's own day on a device set west of the UK (review B20)", async () => {
+    const tz = process.env.TZ;
+    process.env.TZ = "America/New_York";
+    try {
+      window.location.hash = "#/jobs";
+      app(member);
+      await screen.findByText(/Annual service · Harbour Dental/);
+      const day = document.querySelector(".datebox b")?.textContent;
+      expect(day).toBe(String(Number(todayIso().slice(8, 10))));
+    } finally {
+      process.env.TZ = tz;
+    }
+  });
+
   it("books a service a week ahead from an install, sized for its units", async () => {
     window.location.hash = "#/job/new?system=s1";
     const calls = app(member);

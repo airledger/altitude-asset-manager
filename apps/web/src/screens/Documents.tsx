@@ -1,7 +1,7 @@
 // Documents uploaded against an install or one of its units (the original warranty certificate, the
 // manufacturer's registration confirmation, manuals), and risk assessments (RAMS) that engineers read and sign
 // on site before starting a job. PDFs or photos.
-import { formatDate } from "@airledger/domain";
+import { formatDate, londonDate, londonStamp } from "@airledger/domain";
 import { useEffect, useRef, useState } from "react";
 import { DOCUMENT_KINDS, type Assets, type DocumentRow, type UnitRow } from "../assets";
 import { Icon } from "../icons";
@@ -15,8 +15,8 @@ const unitName = (u: UnitRow) =>
     .filter(Boolean)
     .join(" · ");
 
-const time = (iso: string) =>
-  `${formatDate(iso.slice(0, 10))} ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+/** UK clock time, date and time from the same instant: 00:30 BST is never shown against the day before (B20). */
+const time = londonStamp;
 
 /** Opens a stored document in a new tab: the tab opens straight away (phones block one opened after waiting). */
 function useOpen(assets: Assets) {
@@ -93,7 +93,7 @@ export function DocumentsCard(p: {
                       {[
                         DOCUMENT_KINDS[d.kind],
                         !p.unitId && (u ? unitName(u) : "Whole install"),
-                        formatDate(d.created_at.slice(0, 10)),
+                        formatDate(londonDate(d.created_at)),
                       ]
                         .filter(Boolean)
                         .join(" · ")}

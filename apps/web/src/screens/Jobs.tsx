@@ -85,8 +85,9 @@ export function JobRows({ jobs, empty }: { jobs: JobListRow[]; empty: ReactNode 
             <span className="datebox" aria-hidden="true">
               {j.date ? (
                 <>
-                  <b>{new Date(j.date).getDate()}</b>
-                  {new Date(j.date).toLocaleDateString("en-GB", { month: "short" })}
+                  {/* From the date's own text, not new Date(), which reads it as UTC midnight (review B20). */}
+                  <b>{Number(j.date.slice(8, 10))}</b>
+                  {formatDate(j.date).split(" ")[1]}
                 </>
               ) : (
                 "–"

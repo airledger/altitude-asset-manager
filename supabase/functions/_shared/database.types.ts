@@ -2141,6 +2141,9 @@ isOneToOne: false
 "sync_client_plan":
 { Args: { "p_client": string }; Returns: undefined
                            },
+"uk_today":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "undo_import":
 { Args: { "p_import": string }; Returns: undefined
                            },

@@ -2,6 +2,7 @@ import {
   dueStatus,
   fgas,
   formatDate,
+  londonDate,
   parseScan,
   REFRIGERANT_GWP,
   systemInfo,
@@ -41,7 +42,8 @@ import {
 } from "../catalogue";
 
 const REFRIGERANTS = [...Object.keys(REFRIGERANT_GWP), "Other"] as const;
-export const todayIso = (): IsoDate => new Date().toLocaleDateString("en-CA") as IsoDate;
+/** Today in the UK, whatever the device's time zone: the businesses and their records are UK ones (review B20). */
+export const todayIso = (): IsoDate => londonDate(new Date());
 export const go = (hash: string) => {
   window.location.hash = hash;
 };

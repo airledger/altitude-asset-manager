@@ -175,7 +175,7 @@ export function RegisterPage(p: { assets: Assets; jobs: JobsApi; business: Busin
             onClick={() =>
               void act.run(async () => {
                 const { registerPdf } = await import("../registerPdf");
-                download(await registerPdf(rows, p.business.name, scope), `${file}.pdf`);
+                download(await registerPdf(rows, p.business.name, scope, todayIso()), `${file}.pdf`);
               })
             }
           >
