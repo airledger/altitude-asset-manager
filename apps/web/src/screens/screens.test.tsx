@@ -99,6 +99,45 @@ describe("signed in", () => {
     expect(local.get(keys.invite)).toBeNull();
   });
 
+  it("Not now on an invite goes back to your business, not a blank page (review B14)", async () => {
+    local.set(keys.invite, "FORED");
+    const { client } = fakeSupabase({
+      signedInAs: olivia,
+      tables: { members: [{ role: "owner", orgs: bizA }] },
+      rpc: { invite_info: [{ valid: true, joins: true, org_name: "Business B" }] },
+    });
+    render(<App client={client} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+    expect(await screen.findAllByText("Business A")).not.toHaveLength(0);
+    expect(local.get(keys.invite)).toBeNull();
+  });
+
+  it("an expired invite offers a way back to your business (review B14)", async () => {
+    local.set(keys.invite, "OLD");
+    const { client } = fakeSupabase({
+      signedInAs: olivia,
+      tables: { members: [{ role: "owner", orgs: bizA }] },
+      rpc: { invite_info: [{ valid: false }] },
+    });
+    render(<App client={client} />);
+    expect(await screen.findByText("That invite has run out")).toBeTruthy();
+    expect(screen.queryByText(/Set up your business/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to my business" }));
+    expect(await screen.findAllByText("Business A")).not.toHaveLength(0);
+  });
+
+  it("a failed load says so with Try again, and a failed portal lookup isn't treated as no portal (review B14)", async () => {
+    const { client } = fakeSupabase({
+      signedInAs: olivia,
+      rpcErrors: { my_portals: "Failed to reach the server" },
+    });
+    render(<App client={client} />);
+    expect(await screen.findByText("Failed to reach the server")).toBeTruthy();
+    expect(screen.queryByText(/Set up your business/)).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign out" })).toBeTruthy();
+  });
+
   it("says who you're signed in as on an invite, and keeps it when you sign out", async () => {
     local.set(keys.invite, "FORED");
     const { client } = fakeSupabase({

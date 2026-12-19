@@ -147,7 +147,9 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
 
   const load = useCallback(
     () =>
-      Promise.all([api.myBusinesses(session.user.id), portal.mine().catch(() => [] as MyPortal[])]).then(
+      // A failed portal lookup is an error, not "no portals": treating it as none sent customers to "Set up
+      // your business" (review B14).
+      Promise.all([api.myBusinesses(session.user.id), portal.mine()]).then(
         ([list, mine]) => {
           setBusinesses(list);
           setPortals(mine);
@@ -197,7 +199,22 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
     return (
       <Frame narrow>
         <section className="card">
+          <h1>Air Ledger couldn't load</h1>
           <ErrorLine error={error} />
+          <div className="row">
+            <button
+              className="btn pri"
+              onClick={() => {
+                setError("");
+                void load();
+              }}
+            >
+              Try again
+            </button>
+            <button className="btn" onClick={signOut}>
+              Sign out
+            </button>
+          </div>
         </section>
       </Frame>
     );
@@ -232,6 +249,7 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
           hasBusiness={businesses.length > 0}
           email={session.user.email ?? ""}
           signOut={signOut}
+          dismissed={() => setPendingInvite(false)}
           joined={(id) => {
             setPendingInvite(false);
             choose(id);
