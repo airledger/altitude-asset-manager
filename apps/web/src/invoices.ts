@@ -251,7 +251,7 @@ export function invoicesApi(sb: Db, orgId: string) {
     }
     return data;
   }
-  type Upserted = "price_list" | "material_prices" | "client_billing" | "job_quotes" | "invoice_counters";
+  type Upserted = "price_list" | "material_prices" | "client_billing" | "job_quotes";
   /** Adds or replaces this business's row, matched on `key` (with the business). */
   async function upsert<T extends Upserted>(table: T, row: Omit<Insert<T>, "org_id">, key: string) {
     // postgrest-js can't type a query on a table chosen by a type parameter, so it's typed as one of them here;
@@ -336,8 +336,22 @@ export function invoicesApi(sb: Db, orgId: string) {
         next_number: Number(k.next_number ?? 1001),
       };
     },
-    async saveAccounts(a: AccountsSettings): Promise<void> {
+    /**
+     * Saves accounts settings. Invoice numbering changes only if the owner changed it from what they opened
+     * (`opened`), and then through set_invoice_counter, which refuses a number already used: writing back the
+     * opened value would rewind the counter past invoices drafted meanwhile (review B5).
+     */
+    async saveAccounts(
+      a: AccountsSettings,
+      opened: Pick<AccountsSettings, "prefix" | "next_number">,
+    ): Promise<void> {
       const { prefix, next_number, ...settings } = a;
+      if (prefix !== opened.prefix || next_number !== opened.next_number) {
+        fail(
+          (await sb.rpc("set_invoice_counter", { p_org: orgId, p_prefix: prefix, p_next: next_number }))
+            .error,
+        );
+      }
       const { data, error } = await sb
         .from("org_settings")
         .update(settings)
@@ -345,7 +359,6 @@ export function invoicesApi(sb: Db, orgId: string) {
         .select("org_id");
       fail(error);
       if (Array.isArray(data) && data.length === 0) throw new Error("Only an owner can change this.");
-      await upsert("invoice_counters", { prefix, next_number }, "org_id");
     },
 
     async invoices(): Promise<InvoiceRow[]> {

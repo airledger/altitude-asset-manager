@@ -713,7 +713,7 @@ export function PricingPage(p: {
         prefix: f.text("prefix"),
         next_number: Math.max(1, Math.round(f.num("next_number") ?? a.next_number)),
       };
-      await p.invoices.saveAccounts(next);
+      await p.invoices.saveAccounts(next, a);
       setSaved("accounts");
       data.reload();
     });

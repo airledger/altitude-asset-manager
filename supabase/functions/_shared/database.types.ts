@@ -2105,6 +2105,9 @@ isOneToOne: false
 "save_invoice":
 { Args: { "p_date": string,"p_due_date": string,"p_invoice": string,"p_lines": Json,"p_reference": string,"p_vat": boolean }; Returns: undefined
                            },
+"set_invoice_counter":
+{ Args: { "p_next": number,"p_org": string,"p_prefix": string }; Returns: undefined
+                           },
 "slugify":
 { Args: { "p": string }; Returns: string
                            },
