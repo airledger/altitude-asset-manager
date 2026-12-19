@@ -9,6 +9,7 @@ import {
   addDays,
   exportInvoicesCsv,
   fgas,
+  formatDate,
   invoiceLines,
   invoiceTotals,
   linePrice,
@@ -534,19 +535,37 @@ export function invoicesApi(sb: Db, orgId: string) {
      * Drafts every job waiting to be invoiced. A plan visit with nothing extra is marked covered instead.
      * Returns how many invoices were drafted and how many jobs were covered.
      */
+    /**
+     * Drafts invoices for completed jobs. A job that can't be drafted (its install deleted, say) is reported and
+     * skipped, so one bad job never hides the rest of the Invoices page (review B17).
+     */
     async draftPending(record: (jobId: string) => Promise<JobRecord>, today: string) {
+      const failed: { job: string; reason: string }[] = [];
       const pending = await api.jobsBilled("pending");
-      if (!pending.length) return { drafted: 0, covered: 0 };
+      if (!pending.length) return { drafted: 0, covered: 0, failed };
       const pricing = await api.pricing();
       let drafted = 0;
       let covered = 0;
       for (const job of pending) {
+        try {
+          drafted += await draftOne(job);
+        } catch (e) {
+          failed.push({
+            job: [job.type, job.date ? formatDate(job.date) : ""].filter(Boolean).join(", "),
+            reason: e instanceof Error ? e.message : String(e),
+          });
+        }
+      }
+      return { drafted, covered, failed };
+
+      /** 1 if an invoice was drafted, 0 if a plan covered the job. */
+      async function draftOne(job: (typeof pending)[number]): Promise<number> {
         const inp = await api.jobInputs(job, () => record(job.id));
         const lines = linesForJob({ job, ...inp, pricing });
         if (!lines.length) {
           await api.setBilling(job.id, "plan");
           covered++;
-          continue;
+          return 0;
         }
         await api.create({
           clientId: inp.system.client_id,
@@ -557,9 +576,8 @@ export function invoicesApi(sb: Db, orgId: string) {
           accounts: pricing.accounts,
           auto: true,
         });
-        drafted++;
+        return 1;
       }
-      return { drafted, covered };
     },
 
     /** The live connection to Xero or QuickBooks, if there is one. */

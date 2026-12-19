@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roundPence } from "../src/format";
+import { parseMoney, roundPence } from "../src/format";
 
 // Postgres round(numeric, 2): the exact decimal, half away from zero. The server's invoice_gross() and the
 // amount Stripe charges use it, so the app must agree to the penny (review B2).
@@ -18,4 +18,17 @@ describe("roundPence matches the server", () => {
   ])("%s → %s", (raw, want) => expect(roundPence(raw)).toBe(want));
 
   it("never gives -0", () => expect(Object.is(roundPence(-0.001), 0)).toBe(true));
+});
+
+describe("parseMoney (review B17)", () => {
+  it.each([
+    ["5", 5],
+    ["£5", 5],
+    ["£ 5.50", 5.5],
+    ["5,50", 5.5],
+    ["£1,200.00", 1200],
+    ["", null],
+    ["five", "bad"],
+    ["-3", "bad"],
+  ] as const)("%j → %j", (raw, want) => expect(parseMoney(raw)).toBe(want));
 });

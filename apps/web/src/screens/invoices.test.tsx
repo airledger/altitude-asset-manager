@@ -334,6 +334,33 @@ describe("deleting an invoice", () => {
     ).rejects.toThrow("Invoice 1006 is already used");
   });
 
+  it("a job that can't be drafted is reported and the rest are still tried (review B17)", async () => {
+    const fake = fakeSupabase({
+      tables: {
+        jobs: [
+          { id: "j1", type: "Annual service", date: "2026-11-03" },
+          { id: "j2", type: "Repair", date: "2026-11-04" },
+        ],
+      },
+    });
+    const api = invoicesApi(fake.client, "org-a");
+    let n = 0;
+    Object.assign(api, {
+      jobsBilled: () =>
+        Promise.resolve([
+          { id: "j1", type: "Annual service", date: "2026-11-03" },
+          { id: "j2", type: "Repair", date: "2026-11-04" },
+        ]),
+      pricing: () => Promise.resolve(pricing),
+      jobInputs: () => Promise.reject(new Error(++n === 1 ? "Install not found" : "Client not found")),
+    });
+    const r = await api.draftPending(() => Promise.reject(new Error("unused")), "2026-11-05");
+    expect(r.failed).toEqual([
+      { job: "Annual service, 3 Nov 2026", reason: "Install not found" },
+      { job: "Repair, 4 Nov 2026", reason: "Client not found" },
+    ]);
+  });
+
   it("explains that an invoice paid by card can't be deleted", async () => {
     const { client } = fakeSupabase({
       tableErrors: { "invoices.delete": { message: "violates foreign key constraint", code: "23503" } },

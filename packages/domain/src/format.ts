@@ -29,6 +29,26 @@ export const roundPence = (n: Num): number => {
   return (Math.sign(x) * Math.round(pence)) / 100 || 0;
 };
 
+/**
+ * An amount typed by hand: "5", "£5", "5.50", "5,50" or "£1,200.00". Null when blank, "bad" when it isn't an
+ * amount, so a typed "£5" is never saved as nothing (review B17). A comma before one or two digits is a
+ * decimal point; otherwise commas group thousands.
+ */
+export function parseMoney(raw: string): number | null | "bad" {
+  const s = raw
+    .trim()
+    .replace(/^£\s*/, "")
+    .replace(/\s+/g, "")
+    .replace(/^(\d+),(\d{1,2})$/, "$1.$2")
+    .replace(
+      /^(\d{1,3})((?:,\d{3})+)(\.\d+)?$/,
+      (_, a: string, b: string, c = "") => a + b.replace(/,/g, "") + c,
+    );
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) && n >= 0 ? n : "bad";
+}
+
 /** Up to `dp` decimal places, en-GB grouping ("1,234.5"). */
 export const formatNumber = (n: Num, dp = 2): string =>
   toNum(n).toLocaleString("en-GB", { maximumFractionDigits: dp });

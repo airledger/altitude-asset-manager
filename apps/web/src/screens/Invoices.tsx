@@ -1,5 +1,5 @@
 // Invoices, the price list and accounts settings (spec F12). Owners only.
-import { formatDate, invoiceTotals, roundPence, type InvoiceLine } from "@airledger/domain";
+import { formatDate, invoiceTotals, parseMoney, roundPence, type InvoiceLine } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
 import type { Assets } from "../assets";
 import { Check, Pick, readForm, Text } from "../fields";
@@ -36,8 +36,20 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
     (p.query.get("show") as Filter) in FILTERS ? (p.query.get("show") as Filter) : "draft";
   // Draft any completed jobs first, then load the list.
   const data = useLoad(async () => {
-    const contractBills = await p.invoices.billContracts();
-    const made = { ...(await p.invoices.draftPending((id) => p.jobs.record(id), todayIso())), contractBills };
+    // Contract billing or drafting going wrong is reported, never in place of the invoice list (review B17).
+    const contractBills = await p.invoices.billContracts().catch((e: Error) => e.message);
+    const drafts = await p.invoices
+      .draftPending((id) => p.jobs.record(id), todayIso())
+      .catch((e: Error) => ({
+        drafted: 0,
+        covered: 0,
+        failed: [{ job: "Completed jobs", reason: e.message }],
+      }));
+    const made = {
+      ...drafts,
+      contractBills: typeof contractBills === "number" ? contractBills : 0,
+      contractError: typeof contractBills === "string" ? contractBills : "",
+    };
     // When connected, bring back what's been paid before listing.
     const connection = await p.invoices.connection().catch(() => null);
     const pulled = connection ? await p.invoices.sync([]).catch((e: Error) => e.message) : null;
@@ -104,6 +116,23 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
             .join(", ")}
           .
         </p>
+      )}
+      {d && (d.made.failed.length > 0 || d.made.contractError) && (
+        <section className="banner warn" aria-label="Couldn't draft">
+          {d.made.contractError && <p>Contract bills: {d.made.contractError}</p>}
+          {d.made.failed.length > 0 && (
+            <>
+              <p>These completed jobs couldn't be drafted; the rest are below.</p>
+              <ul>
+                {d.made.failed.map((f, n) => (
+                  <li key={n}>
+                    {f.job}: {f.reason}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
       )}
       <section className="card">
         <div className="chips" role="group" aria-label="Show">
@@ -310,11 +339,15 @@ function InvoiceEditor({
   const [vat, setVat] = useState(Number(inv.vat_rate) > 0);
   const [saved, setSaved] = useState(false);
   const act = useAction();
-  const parsed = lines.map((l) => ({
-    desc: l.desc.trim(),
-    qty: Number(l.qty) || 0,
-    unit: roundPence(Number(l.unit) || 0),
-  }));
+  const price = (l: EditLine) => parseMoney(l.unit);
+  const parsed = lines.map((l) => {
+    const unit = price(l);
+    return {
+      desc: l.desc.trim(),
+      qty: Number(l.qty) || 0,
+      unit: roundPence(typeof unit === "number" ? unit : 0),
+    };
+  });
   const t = invoiceTotals({ lines: parsed, vat });
   const exported = inv.status === "exported";
   const set = (key: number, patch: Partial<EditLine>) => {
@@ -326,6 +359,8 @@ function InvoiceEditor({
     e.preventDefault();
     const f = readForm(e.currentTarget);
     void act.run(async () => {
+      const bad = lines.findIndex((l) => l.desc.trim() && price(l) === "bad");
+      if (bad >= 0) throw new Error(`Line ${bad + 1}'s price "${lines[bad]?.unit ?? ""}" isn't an amount.`);
       const keep = parsed.filter((l) => l.desc);
       if (!keep.length) throw new Error("An invoice needs at least one line.");
       await invoices.save(
@@ -723,13 +758,21 @@ export function PricingPage(p: {
     const f = readForm(e.currentTarget);
     setSaved("");
     void act.run(async () => {
-      for (const m of materials) {
-        const row = {
-          material_id: m.id,
-          cost: f.num(`cost_${m.id}`),
-          sell: f.num(`sell_${m.id}`),
-          chargeable: f.bool(`charge_${m.id}`),
-        };
+      const amount = (name: string, what: string, part: string) => {
+        const v = parseMoney(f.text(name));
+        if (v === "bad")
+          throw new Error(`${part}: the ${what} "${f.text(name)}" isn't an amount. Nothing was saved.`);
+        return v;
+      };
+      // Check every row first, so one mistyped price saves nothing rather than half the list.
+      const rows = materials.map((m) => ({
+        material_id: m.id,
+        cost: amount(`cost_${m.id}`, "cost", m.name),
+        sell: amount(`sell_${m.id}`, "price", m.name),
+        chargeable: f.bool(`charge_${m.id}`),
+      }));
+      for (const row of rows) {
+        const m = { id: row.material_id };
         const old = priceOf.get(m.id);
         if (old && old.cost === row.cost && old.sell === row.sell && old.chargeable === row.chargeable)
           continue;

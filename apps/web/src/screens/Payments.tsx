@@ -135,6 +135,12 @@ export function InvoicePayCard(p: {
       ) : status.charges_enabled && link ? (
         <>
           <p className="note">Send this link and the customer can pay the {money(due)} still owed by card.</p>
+          {p.inv.status === "draft" && !received.length && (
+            <p className="note warn">
+              This invoice is still a draft. Check it before sending the link: once it's paid, its lines can't
+              be changed.
+            </p>
+          )}
           <div className="copy">
             <input readOnly value={link} aria-label="Pay link" onFocus={(e) => e.currentTarget.select()} />
             <button
