@@ -114,6 +114,14 @@ export function xeroPaid(x: { Status?: string; AmountPaid?: number; FullyPaidOnD
   };
 }
 
+/**
+ * What's been paid on an invoice when both card payments (added by Stripe) and the accounts software report it
+ * (review B13). The bookkeeper reconciles Stripe payouts in the accounts software, so its figure includes card
+ * payments once they're reconciled: the larger figure neither wipes a card payment not yet reconciled nor
+ * counts a reconciled one twice. A different partial payment made before reconciliation shows once reconciled.
+ */
+export const paidSoFar = (accounts: number, cards: number): number => round2(Math.max(accounts, cards));
+
 // ---------- QuickBooks ----------
 
 /** QuickBooks queries use single quotes; a quote in a name is escaped with a backslash. */

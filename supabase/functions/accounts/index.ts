@@ -19,6 +19,7 @@ import {
   contactName,
   qbCustomer,
   qbInvoice,
+  paidSoFar,
   qbPaid,
   qbQuote,
   xeroContact,
@@ -130,10 +131,13 @@ async function accessFor(c: Connection): Promise<string> {
   if (new Date(c.expires_at).getTime() - Date.now() > 60_000) return t.access;
   const { tokens, expiresAt } = await tokenRequest(c.system, { grant_type: "refresh_token", refresh_token: t.refresh });
   if (!tokens.refresh) tokens.refresh = t.refresh;
-  await admin
+  // Xero and Intuit replace the refresh token each time: if the new one isn't stored, the connection dies once
+  // the old one stops working, so a failed save stops the sync here (review B13).
+  const { error } = await admin
     .from("accounts_connections")
     .update({ tokens: await seal(tokens), expires_at: expiresAt.toISOString() })
     .eq("org_id", c.org_id);
+  if (error) throw error;
   return tokens.access;
 }
 
@@ -376,21 +380,22 @@ async function sync(orgId: string, ids: string[]) {
       id = found.QueryResponse.Customer?.[0]?.Id ?? "";
       if (!id) id = (await call<{ Customer: { Id: string } }>("POST", "customer", body)).Customer.Id;
     }
-    if (bill)
-      await admin.from("client_billing").update({ external_system: c.system, external_id: id }).eq("client_id", clientId);
-    else
-      await admin
-        .from("client_billing")
-        .insert({ client_id: clientId, org_id: orgId, external_system: c.system, external_id: id });
+    const { error } = bill
+      ? await admin.from("client_billing").update({ external_system: c.system, external_id: id }).eq("client_id", clientId)
+      : await admin
+          .from("client_billing")
+          .insert({ client_id: clientId, org_id: orgId, external_system: c.system, external_id: id });
+    if (error) throw error;
     return id;
   }
 
   if (ids.length) {
-    const { data: list } = await admin
+    const { data: list, error: listError } = await admin
       .from("invoices")
       .select("id, number, client_id, date, due_date, reference, vat_rate, external_id, external_system, invoice_lines(position, description, qty, unit_price)")
       .eq("org_id", orgId)
       .in("id", ids.slice(0, 100));
+    if (listError) throw listError;
     for (const inv of (list ?? []) as InvoiceRow[]) {
       if (inv.external_id && inv.external_system === c.system) continue;
       const invoice = { ...inv, lines: inv.invoice_lines };
@@ -405,11 +410,27 @@ async function sync(orgId: string, ids: string[]) {
         } else {
           externalId = (await call<{ Invoice: { Id: string } }>("POST", "invoice", qbInvoice(invoice, cid, await refs()))).Invoice.Id;
         }
+        // Once it's in the accounts software, the mark that stops it being sent again must be saved: an unsaved
+        // mark means a duplicate invoice next time (review B13). Try again with just the id before giving up.
         const now = new Date().toISOString();
-        await admin
+        const mark = await admin
           .from("invoices")
           .update({ external_system: c.system, external_id: externalId, sync_status: "synced", synced_at: now, sync_error: "", status: "exported", exported_at: now })
           .eq("id", inv.id);
+        if (mark.error) {
+          const again = await admin
+            .from("invoices")
+            .update({ external_system: c.system, external_id: externalId })
+            .eq("id", inv.id);
+          if (again.error) {
+            console.error("sent but not marked", { invoice: inv.id, system: c.system, externalId, error: again.error });
+            errors.push({
+              number: inv.number,
+              error: `Sent to ${label} (${externalId}), but Air Ledger couldn't record that. Don't send it again; contact support.`,
+            });
+            continue;
+          }
+        }
         sent++;
       } catch (e) {
         const error = e instanceof Problem ? e.message : `Couldn't reach ${label}.`;
@@ -422,16 +443,18 @@ async function sync(orgId: string, ids: string[]) {
 
   // What's been paid, on invoices already sent and not yet fully paid.
   let paid = 0;
-  const { data: open } = await admin
+  const { data: open, error: openError } = await admin
     .from("invoices")
-    .select("id, external_id")
+    .select("id, external_id, card_payments(amount)")
     .eq("org_id", orgId)
     .eq("external_system", c.system)
     .not("external_id", "is", null)
     .is("paid_at", null)
     .order("date", { ascending: false })
     .limit(100);
-  const outstanding = (open ?? []) as { id: string; external_id: string }[];
+  if (openError) throw openError;
+  const outstanding = (open ?? []) as { id: string; external_id: string; card_payments: { amount: number }[] }[];
+  const cards = new Map(outstanding.map((o) => [o.id, o.card_payments.reduce((t, p) => t + Number(p.amount), 0)]));
   if (outstanding.length) {
     const byExt = new Map(outstanding.map((o) => [o.external_id, o.id]));
     const found = new Map<string, Paid>();
@@ -452,7 +475,11 @@ async function sync(orgId: string, ids: string[]) {
     for (const [ext, p] of found) {
       const id = byExt.get(ext);
       if (!id || (!p.amountPaid && !p.paidOn)) continue;
-      await admin.from("invoices").update({ amount_paid: p.amountPaid, paid_at: p.paidOn }).eq("id", id);
+      const { error } = await admin
+        .from("invoices")
+        .update({ amount_paid: paidSoFar(p.amountPaid, cards.get(id) ?? 0), paid_at: p.paidOn })
+        .eq("id", id);
+      if (error) throw error;
       if (p.paidOn) paid++;
     }
   }
