@@ -68,5 +68,8 @@ leak check sent empty; B11 KEEP_NAME option keeps name-only engineers; B12 repor
 (src/fingerprint.test.ts; beta reports issued earlier may show "edited" once); B13 accounts sync checks sent mark
 (retry), token save, client links; paidSoFar = max(accounts, card payments); B14 Onboard dismissed(), expired
 invite way back, portal errors surface, load error screen has Try again/Sign out.
-Next: B15 import retry/re-import/two-digit years, B16 declined requests, B17 Invoices page (incl. S15 draft pay
-links), B18 contracts, B19 report PDF, B20 dates; then mark #83 ready.
+B15 (CI green, pgTAP 28): ImportStopped + run(resume) + "Carry on from row N"; release_legacy_id trigger
+(migration 20261219100000); fullYear pivot; parseNumber thousands/£. B16: portal shows 30 days' request outcomes
+with reply; decline/linkRequest guard status='requested' (DEALT_WITH); fake gains noRows.
+Next: B17 Invoices page (one bad job blocks it; "£5" prices wiped; paid invoices editable; S15 draft pay links),
+B18 contracts, B19 report PDF, B20 dates; then update #83 body, tick README, mark #83 ready, ask Lewis to merge.

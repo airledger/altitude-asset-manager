@@ -74,8 +74,8 @@ of what was found and what was done.
 | B12 | "Edited since report" check uses its own snapshot, misses edits and gives false alarms; rules duplicated outside `packages/domain` | reports.md, domain.md | Fixed in #83 |
 | B13 | Accounts sync: "sent" mark and refreshed tokens saved without checking errors (duplicate QuickBooks invoices); two writers of `amount_paid` | functions.md | Fixed in #83 |
 | B14 | Onboarding dead ends ("Not now", expired invite with an existing business, failed portal load) | shell.md | Fixed in #83 |
-| B15 | Import retry duplicates units; re-import after soft delete fails the batch; two-digit years | ops.md, database.md | |
-| B16 | Customer never sees a declined request; decline can overwrite a withdrawn or booked one | ops.md | |
+| B15 | Import retry duplicates units; re-import after soft delete fails the batch; two-digit years | ops.md, database.md | Fixed in #83 |
+| B16 | Customer never sees a declined request; decline can overwrite a withdrawn or booked one | ops.md | Fixed in #83 |
 | B17 | Invoices page: one bad job blocks it; prices like "£5" wiped; paid invoices editable | money.md | |
 | B18 | Contracts: four non-atomic writes, stale visits, inactive installs dropped, bill dates drift, instalments lose pennies | money.md, database.md | |
 | B19 | Report PDF: customer "Signed" when absent; RAMS date/time from different days; long text off page | reports.md | |
