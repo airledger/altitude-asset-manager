@@ -2,7 +2,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { cachingFetch, isNetworkError } from "./offline";
-import { enqueue, enqueuePhotos, flush, outboxItems, resetOutboxForTests, sendOrSave } from "./outbox";
+import {
+  discard,
+  enqueue,
+  enqueuePhotos,
+  flush,
+  outboxItems,
+  resetOutboxForTests,
+  sendOrSave,
+} from "./outbox";
 import { todayIso } from "./screens/Assets";
 import { fakeSupabase } from "./test/fakeSupabase";
 import type { Completion } from "./jobs";
@@ -61,6 +69,40 @@ describe("outbox", () => {
       p_job: "j1",
       p: { completion_notes: "All good", photo_file_ids: ["old", "new-files"] },
     });
+  });
+
+  it("discarding a photo that won't upload lets the job completion send without it (review B10)", async () => {
+    const [stuck] = await enqueuePhotos("org-a", "Annual service", [new Blob(["x"], { type: "image/jpeg" })]);
+    await enqueue({
+      kind: "complete",
+      orgId: "org-a",
+      label: "Annual service",
+      jobId: "j1",
+      completion: { ...completion, photo_file_ids: ["kept", stuck ?? ""] },
+    });
+    const photo = outboxItems().find((i) => i.kind === "photo");
+    await discard(photo?.id ?? "");
+    const fake = fakeSupabase({});
+    await flush(fake.client);
+    expect(outboxItems()).toHaveLength(0);
+    expect(fake.calls.find((c) => c.name === "complete_job")?.args).toMatchObject({
+      p: { photo_file_ids: ["kept"] },
+    });
+  });
+
+  it("discarding a job completion discards the photos only it was waiting for (review B10)", async () => {
+    await enqueuePhotos("org-a", "Annual service", [new Blob(["x"], { type: "image/jpeg" })]).then((ids) =>
+      enqueue({
+        kind: "complete",
+        orgId: "org-a",
+        label: "Annual service",
+        jobId: "j1",
+        completion: { ...completion, photo_file_ids: ids },
+      }),
+    );
+    const job = outboxItems().find((i) => i.kind === "complete");
+    await discard(job?.id ?? "");
+    expect(outboxItems()).toHaveLength(0);
   });
 
   it("falls back to saving when the connection drops mid-send", async () => {
