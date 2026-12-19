@@ -197,6 +197,33 @@ describe("setting up forms", () => {
     expect(names).toEqual(["Service checklist", "Commissioning checklist", "Breakdown report"]);
   });
 
+  it("an owner types the choices of a Pick one question, then Back closes the editor (review B6)", async () => {
+    window.location.hash = "#/forms";
+    const fake = app({ form_templates: [] }, "owner");
+    fireEvent.click(await screen.findByRole("button", { name: "New form" }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Callout" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add a question" }));
+    fireEvent.change(screen.getByLabelText("Question 1"), { target: { value: "Outcome" } });
+    fireEvent.change(screen.getByLabelText("Answer"), { target: { value: "choice" } });
+    const choices = screen.getByLabelText("Choices, separated by commas") as HTMLInputElement;
+    for (const typed of ["Fixed", "Fixed,", "Fixed, Made ", "Fixed, Made safe"]) {
+      fireEvent.change(choices, { target: { value: typed } });
+      expect(choices.value).toBe(typed);
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Save form" }));
+    await waitFor(() => expect(fake.calls.some((c) => c.name === "form_templates.insert")).toBe(true));
+    const saved = (
+      fake.calls.find((c) => c.name === "form_templates.insert")?.args as [{ fields: unknown }]
+    )[0];
+    expect(saved.fields).toMatchObject([
+      { label: "Outcome", kind: "choice", options: ["Fixed", "Made safe"] },
+    ]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "New form" }));
+    fireEvent.click(screen.getByRole("link", { name: "Forms" }));
+    expect(await screen.findByRole("button", { name: "New form" })).toBeTruthy();
+  });
+
   it("engineers can't set them up", async () => {
     window.location.hash = "#/forms";
     app();

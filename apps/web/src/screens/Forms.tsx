@@ -292,6 +292,33 @@ export function FormsPage({ forms }: { forms: FormsApi }) {
   );
 }
 
+/** The choices of a "Pick one" question as typed, commas and spaces included (review B6). */
+export const parseChoices = (text: string): string[] =>
+  text
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+/**
+ * Keeps the text exactly as typed and works out the choices from it, so a comma or a space at the end of a word
+ * isn't removed while someone is still typing the next choice.
+ */
+function ChoicesInput(p: { options: string[]; onChange: (options: string[]) => void }) {
+  const [text, setText] = useState(p.options.join(", "));
+  return (
+    <label>
+      Choices, separated by commas
+      <input
+        value={text}
+        onChange={(e) => {
+          setText(e.currentTarget.value);
+          p.onChange(parseChoices(e.currentTarget.value));
+        }}
+      />
+    </label>
+  );
+}
+
 function EditForm(p: {
   forms: FormsApi;
   start: Omit<FormTemplate, "id"> & { id?: string };
@@ -324,7 +351,11 @@ function EditForm(p: {
     });
   return (
     <>
-      <PageHead back={{ href: "#/forms", label: "Forms" }} title={t.id ? t.name || "Form" : "New form"} />
+      {/* The editor shows in place of the list at #/forms, so Back closes it like Cancel (review B6). */}
+      <PageHead
+        back={{ href: "#/forms", label: "Forms", onClick: p.done }}
+        title={t.id ? t.name || "Form" : "New form"}
+      />
       <section className="card form">
         <label>
           Name
@@ -401,20 +432,7 @@ function EditForm(p: {
                 </label>
               )}
               {f.kind === "choice" && (
-                <label>
-                  Choices, separated by commas
-                  <input
-                    value={(f.options ?? []).join(", ")}
-                    onChange={(e) =>
-                      setField(i, {
-                        options: e.currentTarget.value
-                          .split(",")
-                          .map((o) => o.trim())
-                          .filter(Boolean),
-                      })
-                    }
-                  />
-                </label>
+                <ChoicesInput options={f.options ?? []} onChange={(options) => setField(i, { options })} />
               )}
               <div className="row">
                 {f.kind !== "heading" && (

@@ -29,13 +29,23 @@ export function Frame(p: { nav?: ReactNode; action?: ReactNode; narrow?: boolean
 export function PageHead(p: {
   title: ReactNode;
   sub?: ReactNode;
-  back?: { href: string; label: string } | null | undefined;
+  /** Where Back goes; `onClick` is for a page shown in place of another at the same address. */
+  back?: { href: string; label: string; onClick?: () => void } | null | undefined;
   children?: ReactNode;
 }) {
   return (
     <div className="pghead">
       {p.back && (
-        <a className="back" href={p.back.href}>
+        <a
+          className="back"
+          href={p.back.href}
+          onClick={(e) => {
+            const go = p.back?.onClick;
+            if (!go) return;
+            e.preventDefault();
+            go();
+          }}
+        >
           <Icon name="back" size={16} />
           {p.back.label}
         </a>
