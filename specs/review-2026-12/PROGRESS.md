@@ -79,6 +79,11 @@ B18 (CI green at b965066, pgTAP 29 and 30): bill_contract periods from start_dat
 drifted bills (<=3 days early) count (migration 20261219120000); contract form keeps covered inactive installs.
 Still open in B18: atomic save_contract RPC (contract + contract_systems + price) that cancels future unassigned
 visits no longer on the schedule (contracts.ts:119-161, book_contract_visits).
-Next: B18 save_contract, B19 report PDF (reports.md: customer "Signed" when absent; RAMS date/time from different
-days; long text off page), B20 dates (assets/jobs/database.md midnight/BST); then update #83 body (B15-B20),
-tick README, mark #83 ready, ask Lewis to merge.
+B18 rest: save_contract RPC (migration 20261219130000, pgTAP 31) saves contract + installs + price in one
+transaction and cancels unassigned future visits off the new schedule. B19: PDF customer box "Not signed" when
+absent; londonStamp (domain) for all PDF/Reports times; pieces() splits rows taller than a page. B20: londonDate,
+todayIso = UK day, Documents/registerPdf/Jobs datebox, uk_today() in complete_job/record_card_payment/cylinders
+(migration 20261219140000, pgTAP 32). CI green at f599266.
+PR 3 (#83) complete: B1-B20. Marked ready; waiting for Lewis's OK to merge.
+Deferred from PR 3 to later PRs: drafting N+1 / server-side drafting (PR 6), duplicated domain rules (PR 4).
+Next after merge: PR 4 file splits and one copy of each rule.

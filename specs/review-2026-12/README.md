@@ -77,9 +77,9 @@ of what was found and what was done.
 | B15 | Import retry duplicates units; re-import after soft delete fails the batch; two-digit years | ops.md, database.md | Fixed in #83 |
 | B16 | Customer never sees a declined request; decline can overwrite a withdrawn or booked one | ops.md | Fixed in #83 |
 | B17 | Invoices page: one bad job blocks it; prices like "£5" wiped; paid invoices editable | money.md | Fixed in #83 |
-| B18 | Contracts: four non-atomic writes, stale visits, inactive installs dropped, bill dates drift, instalments lose pennies | money.md, database.md | Mostly fixed in #83 (atomic save_contract still to do) |
-| B19 | Report PDF: customer "Signed" when absent; RAMS date/time from different days; long text off page | reports.md | |
-| B20 | Midnight/BST date errors in documents, register, job rows, SQL dates | assets.md, jobs.md, database.md | |
+| B18 | Contracts: four non-atomic writes, stale visits, inactive installs dropped, bill dates drift, instalments lose pennies | money.md, database.md | Fixed in #83 |
+| B19 | Report PDF: customer "Signed" when absent; RAMS date/time from different days; long text off page | reports.md | Fixed in #83 |
+| B20 | Midnight/BST date errors in documents, register, job rows, SQL dates | assets.md, jobs.md, database.md | Fixed in #83 |
 
 The remaining bug findings (medium and low) are fixed in the same PRs as the area they're in.
 
