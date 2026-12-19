@@ -1,7 +1,7 @@
 // Service reports (spec F10): sign-off, the report card on a job, sending, and the Reports list.
 import { formatDate, systemInfo } from "@airledger/domain";
 import { formRows } from "../forms";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import type { Business } from "../api";
 import { toDomain, type Assets, type ClientRow, type SystemRow, type UnitRow } from "../assets";
 import { Area, Check, readForm, Text } from "../fields";
@@ -61,6 +61,10 @@ export interface Pad {
 /** A box to sign with a finger, stylus or mouse. */
 export function SignaturePad({ label, pad }: { label: string; pad: (p: Pad) => void }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  /** The pad's controls, made once with the canvas: Clear uses the same ones the form holds. */
+  const controls = useRef<Pad | null>(null);
+  // Hands the controls to the form; always the form's latest callback, without re-making the canvas.
+  const report = useEffectEvent((p: Pad) => pad(p));
   const [inked, setInked] = useState(false);
   useEffect(() => {
     const cv = ref.current;
@@ -108,7 +112,7 @@ export function SignaturePad({ label, pad }: { label: string; pad: (p: Pad) => v
     cv.addEventListener("pointerdown", down);
     cv.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
-    pad({
+    controls.current = {
       isEmpty: () => !ink,
       clear: () => {
         cv.getContext("2d")?.clearRect(0, 0, cv.width, cv.height);
@@ -125,29 +129,20 @@ export function SignaturePad({ label, pad }: { label: string; pad: (p: Pad) => v
               }
             })
           : Promise.resolve(null),
-    });
+    };
+    report(controls.current);
     return () => {
       cv.removeEventListener("pointerdown", down);
       cv.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <div className="sigpad">
       <div className="row spread">
         <span className="lbl">{label}</span>
         {inked && (
-          <button
-            type="button"
-            className="link"
-            onClick={() => {
-              const g = ref.current?.getContext("2d");
-              g?.clearRect(0, 0, ref.current?.width ?? 0, ref.current?.height ?? 0);
-              setInked(false);
-              pad({ isEmpty: () => true, clear: () => undefined, png: () => Promise.resolve(null) });
-            }}
-          >
+          <button type="button" className="link" onClick={() => controls.current?.clear()}>
             Clear
           </button>
         )}
