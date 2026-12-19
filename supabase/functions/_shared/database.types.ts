@@ -2102,6 +2102,9 @@ isOneToOne: false
 "reserve_stickers":
 { Args: { "p_count": number,"p_org": string }; Returns: string[]
                            },
+"save_contract":
+{ Args: { "p_billing": string,"p_contract": Json,"p_org": string,"p_price": number,"p_systems": (string)[] }; Returns: Json
+                           },
 "save_invoice":
 { Args: { "p_date": string,"p_due_date": string,"p_invoice": string,"p_lines": Json,"p_reference": string,"p_vat": boolean }; Returns: undefined
                            },

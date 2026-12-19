@@ -59,7 +59,7 @@ const contract = {
 function app(role: string, tables: Record<string, unknown[]> = {}) {
   const fake = fakeSupabase({
     signedInAs: olivia,
-    rpc: { book_contract_visits: 2, bill_due_contracts: 1 },
+    rpc: { save_contract: { id: "k-new", booked: 2 }, bill_due_contracts: 1 },
     tables: {
       members: [membership(role)],
       clients: [client],
@@ -118,22 +118,16 @@ describe("contracts on a client", () => {
     fireEvent.change(within(form).getByLabelText("Billed"), { target: { value: "monthly" } });
     fireEvent.click(within(form).getByRole("button", { name: "Save contract" }));
     expect(await screen.findByText(/2 visits booked in the diary/)).toBeTruthy();
-    expect((calls.find((c) => c.name === "contracts.upsert")?.args as unknown[])[0]).toMatchObject({
-      client_id: "c1",
-      start_date: "2026-12-01",
-      end_date: "2027-12-01",
-      visits_per_year: 2,
-      org_id: "org-a",
+    // One all-or-nothing save (review B18).
+    expect(calls.find((c) => c.name === "save_contract")?.args).toMatchObject({
+      p_org: "org-a",
+      p_contract: { client_id: "c1", start_date: "2026-12-01", end_date: "2027-12-01", visits_per_year: 2 },
+      p_systems: ["s1"],
+      p_price: 1200,
+      p_billing: "monthly",
     });
-    const covered = (calls.find((c) => c.name === "contract_systems.insert")?.args as unknown[])[0];
-    expect(covered).toEqual([{ contract_id: "new-contracts", system_id: "s1", org_id: "org-a" }]);
-    expect((calls.find((c) => c.name === "contract_prices.upsert")?.args as unknown[])[0]).toMatchObject({
-      price: 1200,
-      billing: "monthly",
-    });
-    expect(calls.find((c) => c.name === "book_contract_visits")?.args).toEqual({
-      p_contract: "new-contracts",
-    });
+    const writes = /^contract.*\.(insert|upsert|update|delete)$/;
+    expect(calls.some((c) => writes.test(c.name))).toBe(false);
   });
 
   it("editing a contract keeps an install it covers that has since been made inactive (review B18)", async () => {
@@ -149,8 +143,8 @@ describe("contracts on a client", () => {
     const form = await screen.findByRole("form", { name: "Contract" });
     expect((within(form).getByLabelText("Surgery") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(within(form).getByRole("button", { name: "Save contract" }));
-    await waitFor(() => expect(calls.some((c) => c.name === "contracts.upsert")).toBe(true));
-    expect(calls.some((c) => c.name === "contract_systems.delete")).toBe(false);
+    await waitFor(() => expect(calls.some((c) => c.name === "save_contract")).toBe(true));
+    expect(calls.find((c) => c.name === "save_contract")?.args).toMatchObject({ p_systems: ["s1"] });
   });
 
   it("shows engineers what's covered and the next visit, but not the price", async () => {
