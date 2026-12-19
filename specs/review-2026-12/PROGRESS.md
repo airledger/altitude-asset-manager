@@ -1,6 +1,6 @@
 # Fix progress (working notes, branch `claude/review-2026-12`)
 
-Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 MERGED 18 Dec (beta updated OK). PR 2 #77 MERGED 19 Dec (beta updated OK). Deno 2.9.9 installed locally (19 Dec). PR 3 in progress on branch claude/bug-fixes-1.
+Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 MERGED 18 Dec (beta updated OK). PR 2 #77 MERGED 19 Dec (beta updated OK). Deno 2.9.9 installed locally (19 Dec). PR 3 is draft #83 (branch claude/bug-fixes-1), CI green after B9.
 
 ## PR 1: security (in progress, not yet pushed)
 Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI runs pgTAP):
@@ -55,11 +55,11 @@ Next (PR 2):
    tick Q1 in README.
 Bug found for PR 3 list: documents kinds insurance/certificate unlabelled (fixed in PR 2).
 
-## PR 3: high-impact bugs (branch `claude/bug-fixes-1`, no PR yet)
+## PR 3: high-impact bugs (draft #83, branch `claude/bug-fixes-1`)
 Rule: failing test first (prove it fails on the old code), then the fix, then `npm run check` before each commit.
-Done:
-- B1 signature Clear (src/screens/signaturePad.test.tsx); removed an eslint-disable via useEffectEvent.
-- B6 Choices box keeps typed text (ChoicesInput/parseChoices); Back closes editor (PageHead back.onClick).
-Next, in order: B2 rounding (domain, golden files change deliberately), B4 history ignored, B5 counter
-rewind, B7 refrigerant, B8 sw.js, B9 build:live, B3 1,000-row cap, then B10–B20. Open the PR after a few,
-tick each B in README.md.
+Done (all CI green): B1 signature Clear; B2 rounding (roundPence + _shared/money.ts, tsconfig allows .ts imports);
+B4 client page/unit label use history (jobs.jobsForSystems); B5 set_invoice_counter (migration 20261219090000,
+pgTAP 27; types entry added by hand, CI confirmed); B6 form choices/Back; B7 refrigerant (refrigerantName, Not
+known option); B8 sw.js only saves / as the app, VERSION v2 (src/serviceWorker.test.ts runs sw.js in node:vm);
+B9 mobile build:live uses live mode; isTestVersion() hides beta labels; vite plugin fixes live title.
+Next: B3 1,000-row cap, then B10–B20 in order; update #83 body as each lands; mark ready when B1–B20 done.
