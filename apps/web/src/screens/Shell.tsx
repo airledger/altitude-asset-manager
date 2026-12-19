@@ -184,7 +184,7 @@ export function Shell(props: {
         return <ClientList assets={assets} owner={owner} />;
       case "client":
         return (
-          <ClientPage assets={assets} id={r.arg}>
+          <ClientPage assets={assets} jobs={jobs} id={r.arg}>
             {r.arg !== "new" && (
               <ContractsCard contracts={contracts} assets={assets} clientId={r.arg} owner={owner} />
             )}
@@ -211,6 +211,7 @@ export function Shell(props: {
         return (
           <UnitPage
             assets={assets}
+            jobs={jobs}
             code={r.arg}
             businessName={current.name}
             author={session.user.email ?? ""}

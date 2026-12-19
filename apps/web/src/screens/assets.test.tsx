@@ -106,6 +106,22 @@ describe("clients", () => {
 });
 
 describe("installs", () => {
+  it("the client page counts the install's service history, like the install page (review B4)", async () => {
+    window.location.hash = "#/client/c1";
+    const serviced = {
+      id: "j1",
+      system_id: "s1",
+      type: "Annual service",
+      status: "completed",
+      date: "2026-11-02",
+    };
+    app({ clients: [client], systems: [system], jobs: [serviced] });
+    expect(await screen.findByText("Surgery heat pumps")).toBeTruthy();
+    // Fitted 1 Mar 2025, serviced 2 Nov 2026: next due a year after the service, not overdue from install.
+    expect(await screen.findByText("Due 2 Nov 2027")).toBeTruthy();
+    expect(screen.queryByText(/Overdue/)).toBeNull();
+  });
+
   it("shows the service and F-gas dates worked out by the rules", async () => {
     window.location.hash = "#/system/s1";
     app({ systems: [system], units: [unit], clients: [client] });

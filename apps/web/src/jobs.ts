@@ -279,6 +279,19 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
       );
     },
 
+    /** Every live job on these installs, newest first: what a client's due dates need (review B4). */
+    async jobsForSystems(systemIds: string[]): Promise<JobListRow[]> {
+      if (!systemIds.length) return [];
+      return rows(
+        await sb
+          .from("jobs")
+          .select(JOB_LIST)
+          .in("system_id", systemIds)
+          .is("deleted_at", null)
+          .order("date", { ascending: false }),
+      );
+    },
+
     async job(id: string): Promise<JobListRow | null> {
       return maybe(await sb.from("jobs").select(JOB_LIST).eq("id", id).maybeSingle());
     },

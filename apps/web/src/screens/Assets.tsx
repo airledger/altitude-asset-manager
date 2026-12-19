@@ -143,11 +143,27 @@ export function ClientList({ assets, owner = false }: { assets: Assets; owner?: 
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function ClientPage({ assets, id, children }: { assets: Assets; id: string; children?: ReactNode }) {
+export function ClientPage({
+  assets,
+  jobs,
+  id,
+  children,
+}: {
+  assets: Assets;
+  jobs: JobsApi;
+  id: string;
+  children?: ReactNode;
+}) {
   const isNew = id === "new";
   const client = useLoad(() => (isNew ? Promise.resolve(null) : assets.client(id)), [assets, id]);
   const systems = useLoad(() => (isNew ? Promise.resolve([]) : assets.systems(id)), [assets, id]);
   const settings = useLoad(() => assets.ruleSettings(), [assets]);
+  // Due dates count service history, as on the install page (review B4).
+  const systemIds = (systems.value ?? []).map((s) => s.id).join(",");
+  const history = useLoad(
+    () => jobs.jobsForSystems(systemIds ? systemIds.split(",") : []),
+    [jobs, systemIds],
+  );
   const [editing, setEditing] = useState(false);
 
   if (!isNew && client.value === undefined) return <Loading />;
@@ -217,7 +233,10 @@ export function ClientPage({ assets, id, children }: { assets: Assets; id: strin
             {(systems.value ?? []).map((s) => {
               const sys = toDomain(s);
               const st = toSettings(settings.value ?? null);
-              const status = dueStatus(sys, systemInfo(sys, [], st, todayIso()), st, todayIso());
+              const done = (history.value ?? []).filter((j) => j.system_id === s.id).map(toJob);
+              const status = history.value
+                ? dueStatus(sys, systemInfo(sys, done, st, todayIso()), st, todayIso())
+                : null;
               return (
                 <li key={s.id}>
                   <a href={`#/system/${s.id}`} className="item">
@@ -230,7 +249,7 @@ export function ClientPage({ assets, id, children }: { assets: Assets; id: strin
                         {[s.site_postcode, s.refrigerant].filter(Boolean).join(" · ")}
                       </span>
                     </span>
-                    <span className={`pill ${status.tone}`}>{status.label}</span>
+                    {status && <span className={`pill ${status.tone}`}>{status.label}</span>}
                     <Icon name="chevron" size={18} />
                   </a>
                 </li>
@@ -644,12 +663,14 @@ export const unitTitle = (u: Pick<UnitRow, "role" | "indoor_type" | "manufacture
 /** The page a QR sticker opens: #/u/AC-XXXXX. */
 export function UnitPage({
   assets,
+  jobs,
   code,
   businessName,
   author,
   owner = false,
 }: {
   assets: Assets;
+  jobs: JobsApi;
   code: string;
   businessName: string;
   author: string;
@@ -662,6 +683,11 @@ export function UnitPage({
   const system = useLoad(
     () => (systemId ? assets.system(systemId) : Promise.resolve(null)),
     [assets, systemId],
+  );
+  // The label's next-service month counts service history, like the install page's labels (review B4).
+  const history = useLoad(
+    () => (systemId ? jobs.systemJobs(systemId) : Promise.resolve([])),
+    [jobs, systemId],
   );
   const [editing, setEditing] = useState(false);
   const printing = useAction();
@@ -690,14 +716,15 @@ export function UnitPage({
             {system.value && (
               <button
                 className="btn"
-                disabled={printing.busy}
+                disabled={printing.busy || !history.value || rules.value === undefined}
                 onClick={() => {
                   const sys = system.value;
-                  if (!sys) return;
+                  if (!sys || !history.value) return;
+                  const done = history.value.map(toJob);
                   const win = openPrintWindow();
                   void printing.run(async () => {
-                    const st = toSettings(await assets.ruleSettings());
-                    const next = systemInfo(toDomain(sys), [], st, todayIso()).nextDue;
+                    const st = toSettings(rules.value ?? null);
+                    const next = systemInfo(toDomain(sys), done, st, todayIso()).nextDue;
                     win.show(labelSheetHtml([u], sys, next, await brandFor(assets, businessName)));
                   });
                 }}
