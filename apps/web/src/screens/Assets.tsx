@@ -564,8 +564,12 @@ function SystemForm(p: {
 }) {
   const s = p.system;
   const { busy, error, run } = useAction();
-  const [refrigerant, setRefrigerant] = useState(s?.refrigerant || "R32");
+  // A new install starts on R32; an existing one keeps what's recorded, even blank or a name not in the list,
+  // so saving another field never changes its refrigerant (review B7).
+  const [refrigerant, setRefrigerant] = useState(s ? s.refrigerant : "R32");
   const known = refrigerant in REFRIGERANT_GWP;
+  const extra =
+    s?.refrigerant && !(REFRIGERANTS as readonly string[]).includes(s.refrigerant) ? s.refrigerant : null;
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = readForm(e.currentTarget);
@@ -629,12 +633,14 @@ function SystemForm(p: {
           value={refrigerant}
           onChange={(e) => setRefrigerant(e.currentTarget.value)}
         >
+          <option value="">Not known</option>
           {REFRIGERANTS.map((r) => (
             <option key={r}>{r}</option>
           ))}
+          {extra && <option>{extra}</option>}
         </select>
       </label>
-      {!known && <Text name="gwp" label="GWP" type="number" value={s?.gwp} />}
+      {!known && refrigerant && <Text name="gwp" label="GWP" type="number" value={s?.gwp} />}
       <Text name="factory_charge_kg" label="Factory charge (kg)" type="number" value={s?.factory_charge_kg} />
       <Text name="added_charge_kg" label="Added on site (kg)" type="number" value={s?.added_charge_kg} />
       <Check name="hermetic" label="Hermetically sealed" value={s?.hermetic} />

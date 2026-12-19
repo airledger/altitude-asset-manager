@@ -106,6 +106,28 @@ describe("clients", () => {
 });
 
 describe("installs", () => {
+  it("editing an install with no refrigerant recorded keeps it unknown, not R32 (review B7)", async () => {
+    window.location.hash = "#/system/s1";
+    const calls = app({ systems: [{ ...system, refrigerant: "" }], units: [], clients: [client] });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const select = screen.getByLabelText("Refrigerant") as HTMLSelectElement;
+    expect(select.value).toBe("");
+    fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "Gate code 1234" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.name === "systems.update")).toBe(true));
+    const saved = calls.find((c) => c.name === "systems.update")?.args as [
+      { refrigerant: string; notes: string },
+    ];
+    expect(saved[0]).toMatchObject({ refrigerant: "", notes: "Gate code 1234" });
+  });
+
+  it("an install with a refrigerant not in the list keeps it when edited (review B7)", async () => {
+    window.location.hash = "#/system/s1";
+    app({ systems: [{ ...system, refrigerant: "R1233zd", gwp: 1 }], units: [], clients: [client] });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    expect((screen.getByLabelText("Refrigerant") as HTMLSelectElement).value).toBe("R1233zd");
+  });
+
   it("the client page counts the install's service history, like the install page (review B4)", async () => {
     window.location.hash = "#/client/c1";
     const serviced = {

@@ -1,5 +1,6 @@
 // Import (spec: switching from other software): read a spreadsheet saved as CSV, match its columns to Air Ledger's,
 // check every row, and send it to import_rows in batches. Each import can be undone.
+import { refrigerantName } from "@airledger/domain";
 import type { Db } from "./supabase";
 import { built, one } from "./db";
 
@@ -324,7 +325,7 @@ export function checkRows(data: string[][], map: Mapping): Checked {
         site_address: get("site_address"),
         site_postcode: get("site_postcode") || get("postcode"),
         install_date: installDate,
-        refrigerant: get("refrigerant").toUpperCase().replace(/\s+/g, ""),
+        refrigerant: refrigerantName(get("refrigerant")),
         factory_charge_kg: num("charge_kg", "Refrigerant charge", 1000),
         service_interval_months: interval === null ? null : Math.max(1, Math.round(interval)),
       },
