@@ -55,7 +55,7 @@ of what was found and what was done.
 | S12 | Subcontractor can move their job onto another install and read it | database.md | Fixed in #71 |
 | S13 | `create_business` ignores the invited email; `delete_business` callable directly, skipping file cleanup | database.md | Fixed in #71 |
 | S14 | Engineer limit not enforced on join; `org_limits` answers for any business | database.md | Fixed in #71 |
-| S15 | Pay links work on unchecked drafts; payments return-URL allowlist too wide | money.md, functions.md | Return URL fixed in #71; draft pay links in bugs PR (B17) |
+| S15 | Pay links work on unchecked drafts; payments return-URL allowlist too wide | money.md, functions.md | Return URL fixed in #71; paid invoices locked + draft warning in #83 |
 
 ### 2. Wrong figures or broken work in normal use
 | # | Finding | Where | Status |
@@ -76,7 +76,7 @@ of what was found and what was done.
 | B14 | Onboarding dead ends ("Not now", expired invite with an existing business, failed portal load) | shell.md | Fixed in #83 |
 | B15 | Import retry duplicates units; re-import after soft delete fails the batch; two-digit years | ops.md, database.md | Fixed in #83 |
 | B16 | Customer never sees a declined request; decline can overwrite a withdrawn or booked one | ops.md | Fixed in #83 |
-| B17 | Invoices page: one bad job blocks it; prices like "£5" wiped; paid invoices editable | money.md | |
+| B17 | Invoices page: one bad job blocks it; prices like "£5" wiped; paid invoices editable | money.md | Fixed in #83 |
 | B18 | Contracts: four non-atomic writes, stale visits, inactive installs dropped, bill dates drift, instalments lose pennies | money.md, database.md | |
 | B19 | Report PDF: customer "Signed" when absent; RAMS date/time from different days; long text off page | reports.md | |
 | B20 | Midnight/BST date errors in documents, register, job rows, SQL dates | assets.md, jobs.md, database.md | |
