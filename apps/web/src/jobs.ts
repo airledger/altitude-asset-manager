@@ -5,7 +5,7 @@ import type { Db, Row, Write } from "./supabase";
 import type { Job, Material, MaterialLine, Unit } from "@airledger/domain";
 import type { New, UnitRow } from "./assets";
 import { appOrigin } from "./native";
-import { changed, fail, maybe, one as only, rows } from "./db";
+import { all, changed, fail, maybe, one as only, rows } from "./db";
 
 export const CHECKS = {
   filters: "Filters cleaned or replaced",
@@ -257,38 +257,44 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     orgId,
     /** Every job in the business, soonest first, with its install and client. */
     async jobs(): Promise<JobListRow[]> {
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("jobs")
           .select(JOB_LIST)
           .eq("org_id", orgId)
           .is("deleted_at", null)
           .order("date", { ascending: true })
-          .order("time", { ascending: true }),
+          .order("time", { ascending: true })
+          .order("id")
+          .range(from, to),
       );
     },
 
     async systemJobs(systemId: string): Promise<JobListRow[]> {
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("jobs")
           .select(JOB_LIST)
           .eq("system_id", systemId)
           .is("deleted_at", null)
-          .order("date", { ascending: false }),
+          .order("date", { ascending: false })
+          .order("id")
+          .range(from, to),
       );
     },
 
     /** Every live job on these installs, newest first: what a client's due dates need (review B4). */
     async jobsForSystems(systemIds: string[]): Promise<JobListRow[]> {
       if (!systemIds.length) return [];
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("jobs")
           .select(JOB_LIST)
           .in("system_id", systemIds)
           .is("deleted_at", null)
-          .order("date", { ascending: false }),
+          .order("date", { ascending: false })
+          .order("id")
+          .range(from, to),
       );
     },
 
@@ -386,12 +392,14 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
 
     /** Common AC parts, to pick from when adding to the materials list or a job. */
     async partCatalogue(): Promise<CataloguePart[]> {
-      const { data, error } = await sb
-        .from("part_catalogue")
-        .select("name, applies_to, qty_per, needed_when")
-        .order("name");
-      fail(error);
-      return ((data ?? []) as CataloguePart[]).map((x) => ({ ...x, qty_per: Number(x.qty_per) }));
+      const parts = await all((from, to) =>
+        sb
+          .from("part_catalogue")
+          .select("name, applies_to, qty_per, needed_when")
+          .order("name")
+          .range(from, to),
+      );
+      return parts.map((x) => ({ ...x, qty_per: Number(x.qty_per) }));
     },
     /** The business's cylinders, to pick which one gas came from or went into. */
     async cylinders(): Promise<CylinderOption[]> {
@@ -404,13 +412,15 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
       );
     },
     async materials(): Promise<MaterialRow[]> {
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("materials")
           .select("id, name, supplier, sku, applies_to, qty_per, needed_when, active")
           .eq("org_id", orgId)
           .is("deleted_at", null)
-          .order("name"),
+          .order("name")
+          .order("id")
+          .range(from, to),
       );
     },
 

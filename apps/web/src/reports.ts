@@ -6,7 +6,7 @@ import { readAnswers, readFields, type FormField } from "./forms";
 import { newReportRef, reportFingerprint, type IsoDate } from "@airledger/domain";
 import type { ClientRow, SystemRow, UnitRow } from "./assets";
 import { toJob, type JobListRow, type JobRecord } from "./jobs";
-import { changed, fail, one, rows } from "./db";
+import { all, changed, fail, one, rows } from "./db";
 
 export type SignoffRow = Pick<
   Row<"job_signoffs">,
@@ -191,15 +191,16 @@ export function reportsApi(sb: Db, orgId: string) {
 
     /** Every report the business has issued, newest first. */
     async allReports(): Promise<ReportListRow[]> {
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("service_reports")
           .select(
             "*, report_sends(*), jobs(id, type, date, engineer, systems(id, name, site_postcode, clients(name)))",
           )
           .eq("org_id", orgId)
           .order("issued_at", { ascending: false })
-          .limit(1000),
+          .order("id")
+          .range(from, to),
       );
     },
 

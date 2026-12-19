@@ -2,7 +2,7 @@
 // sure of it), accept or decline them, send their charge once a job is done, and keep their insurance and
 // certificates on file. Owners approve charges and see whose papers are running out.
 import type { Db, Row } from "./supabase";
-import { changed, fail, one } from "./db";
+import { all, changed, fail, one } from "./db";
 
 export type ChargeStatus = "submitted" | "approved" | "rejected";
 /**
@@ -172,13 +172,15 @@ export function subsApi(sb: Db, orgId: string) {
     },
     /** Owners: every charge, newest first. */
     async charges(): Promise<SubChargeRow[]> {
-      const { data, error } = await sb
-        .from("sub_charges")
-        .select(`${CHARGE}, people(name, company), jobs(type, date, systems(name, clients(name)))`)
-        .eq("org_id", orgId)
-        .order("submitted_at", { ascending: false });
-      fail(error);
-      return data ?? [];
+      return all((from, to) =>
+        sb
+          .from("sub_charges")
+          .select(`${CHARGE}, people(name, company), jobs(type, date, systems(name, clients(name)))`)
+          .eq("org_id", orgId)
+          .order("submitted_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      );
     },
     /** Insurance and certificates: a subcontractor sees their own, owners see everyone's. */
     async papers(personId?: string): Promise<SubPaperRow[]> {

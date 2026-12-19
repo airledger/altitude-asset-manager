@@ -5,7 +5,7 @@ import type { StickerDesign } from "./sticker";
 import type { Db, Insert, Json, Row, Update } from "./supabase";
 import type { Settings, System } from "@airledger/domain";
 import { isNetworkError, keepDocument, savedDocument } from "./offline";
-import { changed, fail, maybe, one, rows } from "./db";
+import { all, changed, fail, maybe, one, rows } from "./db";
 
 export const PREFERRED_CONTACT = ["Email", "Phone", "Text message", "WhatsApp"] as const;
 export const INDOOR_TYPES = [
@@ -273,14 +273,16 @@ export function assets(sb: Db, orgId: string) {
   return {
     orgId,
     async clients(): Promise<(ClientRow & { systems: { count: number }[] })[]> {
-      const { data, error } = await sb
-        .from("clients")
-        .select("*, systems(count)")
-        .eq("org_id", orgId)
-        .is("deleted_at", null)
-        .order("name");
-      fail(error);
-      return (data ?? []) as (ClientRow & { systems: { count: number }[] })[];
+      return all((from, to) =>
+        sb
+          .from("clients")
+          .select("*, systems(count)")
+          .eq("org_id", orgId)
+          .is("deleted_at", null)
+          .order("name")
+          .order("id")
+          .range(from, to),
+      );
     },
 
     async client(id: string): Promise<ClientRow | null> {
@@ -306,15 +308,18 @@ export function assets(sb: Db, orgId: string) {
 
     /** Air Ledger's equipment list plus the business's own models. */
     async equipment(): Promise<EquipmentModel[]> {
-      const { data, error } = await sb
-        .from("equipment_models")
-        .select(
-          "id, org_id, manufacturer, range, model, role, indoor_type, capacity_kw, refrigerant, charge_kg",
-        )
-        .order("manufacturer")
-        .range(0, 9999);
-      fail(error);
-      return ((data ?? []) as EquipmentModel[]).map((e) => ({
+      const models = await all((from, to) =>
+        sb
+          .from("equipment_models")
+          .select(
+            "id, org_id, manufacturer, range, model, role, indoor_type, capacity_kw, refrigerant, charge_kg",
+          )
+          .order("manufacturer")
+          .order("model")
+          .order("id")
+          .range(from, to),
+      );
+      return models.map((e) => ({
         ...e,
         capacity_kw: e.capacity_kw == null ? null : Number(e.capacity_kw),
         charge_kg: e.charge_kg == null ? null : Number(e.charge_kg),
@@ -353,15 +358,17 @@ export function assets(sb: Db, orgId: string) {
 
     /** Every sticker on a unit in this business, newest first, with where it is. */
     async stickers(): Promise<StickerRow[]> {
-      const { data, error } = await sb
-        .from("units")
-        .select(
-          "id, asset_no, sticker_code, role, indoor_type, manufacturer, model, location, created_at, systems(id, name, site_postcode, clients(name))",
-        )
-        .eq("org_id", orgId)
-        .order("created_at", { ascending: false });
-      fail(error);
-      return data ?? [];
+      return all((from, to) =>
+        sb
+          .from("units")
+          .select(
+            "id, asset_no, sticker_code, role, indoor_type, manufacturer, model, location, created_at, systems(id, name, site_postcode, clients(name))",
+          )
+          .eq("org_id", orgId)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      );
     },
 
     /** How many codes this business has reserved in all (printed, ordered or put on units). */
@@ -381,15 +388,17 @@ export function assets(sb: Db, orgId: string) {
 
     /** Installs to pick from when registering a sticker: newest first, with the client's name. */
     async allSystems(): Promise<(SystemRow & { clients: { name: string } | null })[]> {
-      const { data, error } = await sb
-        .from("systems")
-        .select("*, clients(name)")
-        .eq("org_id", orgId)
-        .is("deleted_at", null)
-        .eq("inactive", false)
-        .order("created_at", { ascending: false });
-      fail(error);
-      return (data ?? []) as (SystemRow & { clients: { name: string } | null })[];
+      return all((from, to) =>
+        sb
+          .from("systems")
+          .select("*, clients(name)")
+          .eq("org_id", orgId)
+          .is("deleted_at", null)
+          .eq("inactive", false)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to),
+      );
     },
 
     async siteRecords(systemId: string): Promise<SiteRecordRow[]> {
@@ -633,37 +642,32 @@ export function assets(sb: Db, orgId: string) {
       );
     },
 
-    /** A batch's codes, in order (fetched 1,000 at a time). */
+    /** A batch's codes, in order. */
     async batchCodes(batchId: string): Promise<string[]> {
-      const codes: string[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await sb
-          .from("sticker_reservations")
-          .select("code")
-          .eq("batch_id", batchId)
-          .order("code")
-          .range(from, from + 999);
-        fail(error);
-        const rows = (data ?? []) as { code: string }[];
-        codes.push(...rows.map((r) => r.code));
-        if (rows.length < 1000) return codes;
-      }
+      const got = await all((from, to) =>
+        sb.from("sticker_reservations").select("code").eq("batch_id", batchId).order("code").range(from, to),
+      );
+      return got.map((r) => r.code);
     },
 
     /** Every unit in the business (for orders and the asset register). */
     async allUnits(): Promise<UnitRow[]> {
-      return rows(await sb.from("units").select("*").eq("org_id", orgId).order("asset_no"));
+      return all((from, to) =>
+        sb.from("units").select("*").eq("org_id", orgId).order("asset_no").order("id").range(from, to),
+      );
     },
 
     /** Every contact logged against an install, oldest first. */
     async contactLogs(): Promise<ContactLogRow[]> {
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("contact_logs")
           .select("id, system_id, date, method, note")
           .eq("org_id", orgId)
           .order("date")
-          .order("created_at"),
+          .order("created_at")
+          .order("id")
+          .range(from, to),
       );
     },
 

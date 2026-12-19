@@ -22,7 +22,7 @@ import {
 import { toDomain, type ClientRow, type SystemRow, type UnitRow } from "./assets";
 import { toJob, toLine, toUnit, type JobRecord, type JobRow, type MaterialRow } from "./jobs";
 import { appOrigin } from "./native";
-import { changed, fail, one, rows } from "./db";
+import { all, changed, fail, one } from "./db";
 
 /** The live link to Xero or QuickBooks, as owners see it (never the tokens). */
 export type AccountsConnection = {
@@ -273,8 +273,13 @@ export function invoicesApi(sb: Db, orgId: string) {
     savePriceList: (row: PriceListRow) => upsert("price_list", { ...row }, "org_id"),
 
     async materialPrices(): Promise<MaterialPriceRow[]> {
-      return rows(
-        await sb.from("material_prices").select("material_id, cost, sell, chargeable").eq("org_id", orgId),
+      return all((from, to) =>
+        sb
+          .from("material_prices")
+          .select("material_id, cost, sell, chargeable")
+          .eq("org_id", orgId)
+          .order("material_id")
+          .range(from, to),
       );
     },
     saveMaterialPrice: (row: MaterialPriceRow) => upsert("material_prices", { ...row }, "material_id"),
@@ -289,11 +294,13 @@ export function invoicesApi(sb: Db, orgId: string) {
       return data ?? null;
     },
     async allClientBilling(): Promise<ClientBillingRow[]> {
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("client_billing")
           .select("client_id, plan_price, plan_billing, accounts_name, sage_ref")
-          .eq("org_id", orgId),
+          .eq("org_id", orgId)
+          .order("client_id")
+          .range(from, to),
       );
     },
     saveClientBilling: (row: ClientBillingRow) => upsert("client_billing", { ...row }, "client_id"),
@@ -362,13 +369,14 @@ export function invoicesApi(sb: Db, orgId: string) {
     },
 
     async invoices(): Promise<InvoiceRow[]> {
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("invoices")
           .select("*, invoice_lines(*), clients(name, email), jobs(id, type, date)")
           .eq("org_id", orgId)
           .order("date", { ascending: false })
-          .limit(2000),
+          .order("id")
+          .range(from, to),
       );
     },
     async invoice(id: string): Promise<InvoiceRow | null> {
