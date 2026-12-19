@@ -136,6 +136,23 @@ describe("contracts on a client", () => {
     });
   });
 
+  it("editing a contract keeps an install it covers that has since been made inactive (review B18)", async () => {
+    window.location.hash = "#/client/c1";
+    const calls = app("owner", {
+      systems: [{ ...system("s1", "Surgery"), inactive: true }, system("s2", "Office")],
+      contracts: [contract],
+      contract_prices: [{ contract_id: contract.id, price: 600, billing: "yearly" }],
+    });
+    await screen.findByText("Maintenance", { exact: false });
+    const edits = screen.getAllByRole("button", { name: "Edit" });
+    fireEvent.click(edits[edits.length - 1] as HTMLElement);
+    const form = await screen.findByRole("form", { name: "Contract" });
+    expect((within(form).getByLabelText("Surgery") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(form).getByRole("button", { name: "Save contract" }));
+    await waitFor(() => expect(calls.some((c) => c.name === "contracts.upsert")).toBe(true));
+    expect(calls.some((c) => c.name === "contract_systems.delete")).toBe(false);
+  });
+
   it("shows engineers what's covered and the next visit, but not the price", async () => {
     window.location.hash = "#/client/c1";
     const calls = app("member", {
