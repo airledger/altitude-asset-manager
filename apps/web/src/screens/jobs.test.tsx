@@ -164,6 +164,18 @@ describe("jobs", () => {
     expect(screen.getAllByText("#1").length).toBeGreaterThan(0);
   });
 
+  it("moving a booking keeps an engineer who is only named, not linked (review B11)", async () => {
+    window.location.hash = "#/job/j1?do=edit";
+    const calls = app(member, { jobs: [{ ...job, engineer: "Dave (old system)", engineer_id: null }] });
+    const pick = (await screen.findByLabelText("Engineer")) as HTMLSelectElement;
+    expect(pick.selectedOptions[0]?.textContent).toMatch(/Dave \(old system\)/);
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-30" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save/ }));
+    await waitFor(() => expect(calls.some((c) => c.name === "jobs.update")).toBe(true));
+    const saved = calls.find((c) => c.name === "jobs.update")?.args as [Record<string, unknown>];
+    expect(saved[0]).toMatchObject({ engineer: "Dave (old system)", engineer_id: null, date: "2026-12-30" });
+  });
+
   it("correcting the job type keeps the readings already typed in (review B10)", async () => {
     window.location.hash = "#/job/j1?do=complete";
     app(member);

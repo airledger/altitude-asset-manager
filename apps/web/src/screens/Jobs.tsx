@@ -851,6 +851,9 @@ export function defaultPerson(people: PersonRow[], defaultName: string, userId: 
   );
 }
 
+/** The engineer choice that keeps a job's name-only engineer as it is. */
+const KEEP_NAME = "keep-name";
+
 function BookJob(p: {
   assets: Assets;
   jobs: JobsApi;
@@ -874,10 +877,13 @@ function BookJob(p: {
   const type = j?.type ?? p.query.get("type") ?? (isNewSystem ? "Installation" : "Annual service");
   const date = j?.date ?? p.query.get("date") ?? (isNewSystem ? todayIso() : addDays(todayIso(), 7));
   const team = people.value ?? [];
+  // Older and imported jobs may name their engineer without linking a team member; that name is kept as its
+  // own choice, so editing only the date doesn't erase who the job was booked to (review B11).
+  const namedOnly = j && !j.engineer_id && j.engineer ? j.engineer : null;
   const engineerId =
     picked ??
     (j
-      ? (j.engineer_id ?? "")
+      ? (j.engineer_id ?? (namedOnly ? KEEP_NAME : ""))
       : (p.query.get("engineer") ?? defaultPerson(team, engineer.value ?? "", p.userId)?.id ?? ""));
   // A job booked to someone who has since left still shows them.
   const choices = team.filter((x) => x.active || x.id === engineerId);
@@ -896,8 +902,11 @@ function BookJob(p: {
         date: f.orNull("date"),
         time: f.orNull("time"),
         duration_hrs: f.num("duration_hrs"),
-        engineer_id: f.orNull("engineer_id"),
-        engineer: team.find((x) => x.id === f.text("engineer_id"))?.name ?? "",
+        engineer_id: f.text("engineer_id") === KEEP_NAME ? null : f.orNull("engineer_id"),
+        engineer:
+          f.text("engineer_id") === KEEP_NAME
+            ? (namedOnly ?? "")
+            : (team.find((x) => x.id === f.text("engineer_id"))?.name ?? ""),
         notes: f.text("notes"),
       });
       const request = p.query.get("request");
@@ -941,6 +950,7 @@ function BookJob(p: {
           Engineer
           <select name="engineer_id" value={engineerId} onChange={(e) => setPicked(e.currentTarget.value)}>
             <option value="">Not assigned yet</option>
+            {namedOnly && <option value={KEEP_NAME}>{namedOnly} (not linked to the team list)</option>}
             {choices.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name || x.email}
