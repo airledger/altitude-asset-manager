@@ -75,6 +75,10 @@ B17 (pushed; CI to confirm pgTAP 29): draftPending per-job try/catch with failed
 errors reported; parseMoney in domain used by invoice editor and part prices (all-or-nothing); save_invoice refuses
 when amount_paid > 0 (migration 20261219110000); draft pay-link warning (drafts still payable: no-export businesses).
 Not done from B17's finding: drafting N+1 / server RPC (PR 6 performance).
-Next: B18 contracts (money.md lines 83-99, database.md: non-atomic save, stale visits, inactive installs dropped,
-bill dates drift, instalments lose pennies), B19 report PDF (reports.md), B20 dates (assets/jobs/database.md);
-then update #83 body (list B15-B20), tick README, check CI, mark #83 ready, ask Lewis to merge.
+B18 (CI green at b965066, pgTAP 29 and 30): bill_contract periods from start_date, last instalment makes up pennies,
+drifted bills (<=3 days early) count (migration 20261219120000); contract form keeps covered inactive installs.
+Still open in B18: atomic save_contract RPC (contract + contract_systems + price) that cancels future unassigned
+visits no longer on the schedule (contracts.ts:119-161, book_contract_visits).
+Next: B18 save_contract, B19 report PDF (reports.md: customer "Signed" when absent; RAMS date/time from different
+days; long text off page), B20 dates (assets/jobs/database.md midnight/BST); then update #83 body (B15-B20),
+tick README, mark #83 ready, ask Lewis to merge.
