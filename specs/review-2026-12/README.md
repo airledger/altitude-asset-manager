@@ -60,12 +60,12 @@ of what was found and what was done.
 ### 2. Wrong figures or broken work in normal use
 | # | Finding | Where | Status |
 |---|---|---|---|
-| B1 | Clearing a signature makes signing impossible (confirmed) | reports.md | |
+| B1 | Clearing a signature makes signing impossible (confirmed) | reports.md | Fixed in PR 3 |
 | B2 | App rounding differs from the server's (and Stripe's) by 1p (confirmed) | money.md | |
 | B3 | Lists silently stop at 1,000 rows: Home, register, catalogue, refrigerant log, reports, schedule (confirmed) | shell.md, assets.md, reports.md | |
 | B4 | Client page and unit label ignore service history: serviced installs show Overdue (confirmed) | assets.md | |
 | B5 | Saving accounts settings rewinds the invoice counter, breaking the Invoices page | money.md | |
-| B6 | Form editor "Choices" box can't take a comma (confirmed); Back link does nothing | ops.md | |
+| B6 | Form editor "Choices" box can't take a comma (confirmed); Back link does nothing | ops.md | Fixed in PR 3 |
 | B7 | Editing an install silently changes refrigerant to R32; importer mangles refrigerant names | assets.md | |
 | B8 | Opening the privacy/support page replaces the offline app copy (confirmed) | shell.md | |
 | B9 | Phone `build:live` builds against beta (confirmed); live web build still says "beta" | domain.md, shell.md | |
