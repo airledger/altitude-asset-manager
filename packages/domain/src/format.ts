@@ -52,3 +52,26 @@ export function parseMoney(raw: string): number | null | "bad" {
 /** Up to `dp` decimal places, en-GB grouping ("1,234.5"). */
 export const formatNumber = (n: Num, dp = 2): string =>
   toNum(n).toLocaleString("en-GB", { maximumFractionDigits: dp });
+
+/**
+ * A moment as UK clock time, "19 Dec 2026, 00:30", whatever time zone the device is set to. Date and time come
+ * from the same instant, so 00:30 BST is never printed against the day before (review B19).
+ */
+export const londonStamp = (iso: string): string =>
+  new Date(iso).toLocaleString("en-GB", {
+    timeZone: "Europe/London",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+/** The UK calendar day of a moment, as YYYY-MM-DD: 23:30Z on 18 June is 19 June (BST). */
+export const londonDate = (iso: string | Date): IsoDate =>
+  new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/London",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(typeof iso === "string" ? new Date(iso) : iso) as IsoDate;

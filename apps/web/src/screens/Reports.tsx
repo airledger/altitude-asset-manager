@@ -42,8 +42,10 @@ const savedCert = () => {
   }
 };
 
+/** UK clock time, matching the PDF, whatever the device's time zone (review B19). */
 const stamp = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", {
+    timeZone: "Europe/London",
     day: "numeric",
     month: "short",
     hour: "2-digit",

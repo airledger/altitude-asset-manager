@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { inflateSync } from "node:zlib";
 import { reportPdf } from "../reportPdf";
 import { fingerprint, nextRef, reportFileName, snapshot, type ReportRow } from "../reports";
 import { fakeSupabase } from "../test/fakeSupabase";
@@ -161,69 +162,120 @@ describe("report rules", () => {
   });
 
   it("builds the PDF", async () => {
-    const pdf = await reportPdf({
-      business: "Business A",
-      profile: {
-        trading_as: "",
-        phone: "01202 000000",
-        email: "hello@a.test",
-        website: "",
-        address: "1 Road\nTown",
-        company_no: "123",
-        vat_no: "",
-        fgas_cert: "REF1",
-        app_url: "",
-        sticker_design: {},
-      },
-      client: client as never,
-      system: system as never,
-      units: units as never,
-      job: job as never,
-      record: {
-        ...record,
-        checks: [
-          {
-            unit_id: "u1",
-            checks: ["filters"],
-            off_coil: 12,
-            on_coil: null,
-            amps: null,
-            pressure: null,
-            notes: "",
-          },
-        ],
-        used: [
-          {
-            material_id: "m1",
-            name: "Coil cleaner",
-            sku: "",
-            supplier: "",
-            qty: 1,
-            raw_qty: null,
-            extra: false,
-          },
-        ],
-      },
-      info: {
-        intervalMonths: 12,
-        fgas: { gwp: 2088, kg: 3, tonnesCo2e: 6.26, months: 12, required: true, threshold: 5 },
-      } as never,
-      signoff: {
-        engineer_name: "Ed Jones",
-        engineer_cert: "F123",
-        customer_name: "",
-        client_email: "",
-        customer_absent: true,
-        absent_note: "Site closed",
-        signed_at: new Date().toISOString(),
-      },
-      images: { logo: null, engineerSig: null, customerSig: null, photos: [] },
-      meta: { ref: "SR-261103-ABCD", rev: 1, issuedAt: new Date().toISOString(), hash: "abc" },
-    });
+    const pdf = await reportPdf(pdfInput());
     expect(pdf.type).toBe("application/pdf");
     expect(pdf.size).toBeGreaterThan(2000);
   });
+
+  it("doesn't say an absent customer signed, and prints UK time (review B19)", async () => {
+    const text = await pdfText(await reportPdf(pdfInput({ signed_at: "2026-06-18T23:30:00Z" })));
+    expect(text).toContain("(Not signed)");
+    expect(text.match(/\(Signed 19 Jun 2026, 00:30\)/g)).toHaveLength(1); // the engineer's box only
+  });
+
+  it("carries a note longer than a page onto the next page, above the footer (review B19)", async () => {
+    const notes = Array.from({ length: 160 }, (_, i) => `Defect line ${i + 1} needs attention.`).join(" ");
+    const text = await pdfText(await reportPdf(pdfInput({}, notes)));
+    // jsPDF writes "x y Td" then a line per "(text) Tj", each later one after "T*" (down one leading, "n TL").
+    // y is in points from the bottom of the page; the footer sits below 62pt.
+    const ys: number[] = [];
+    let lead = 0;
+    let cur = 0;
+    for (const line of text.split("\n")) {
+      const tl = /^([\d.]+) TL$/.exec(line);
+      const td = /^[\d.-]+ ([\d.-]+) Td$/.exec(line);
+      if (tl) lead = Number(tl[1]);
+      else if (td) cur = Number(td[1]);
+      else if (line.startsWith("T* ")) cur -= lead;
+      if (/\(.*Defect line.*\) Tj$/.test(line)) ys.push(cur);
+    }
+    expect(ys.length).toBeGreaterThan(20);
+    expect(Math.min(...ys)).toBeGreaterThan(62);
+    expect(text).toContain("Defect line 160");
+  });
 });
+
+/** The PDF's page contents, decompressed, to read what it prints. */
+async function pdfText(pdf: Blob): Promise<string> {
+  const raw = Buffer.from(await pdf.arrayBuffer());
+  const out: string[] = [];
+  let at = 0;
+  for (;;) {
+    const start = raw.indexOf("stream", at);
+    if (start < 0) break;
+    const from = start + (raw[start + 6] === 0x0d ? 8 : 7);
+    const end = raw.indexOf("endstream", from);
+    try {
+      out.push(inflateSync(raw.subarray(from, end)).toString("latin1"));
+    } catch {
+      // not a compressed stream (an image, say)
+    }
+    at = end + 9;
+  }
+  return out.join("\n");
+}
+
+function pdfInput(signoff: { signed_at?: string } = {}, notes = "") {
+  return {
+    business: "Business A",
+    profile: {
+      trading_as: "",
+      phone: "01202 000000",
+      email: "hello@a.test",
+      website: "",
+      address: "1 Road\nTown",
+      company_no: "123",
+      vat_no: "",
+      fgas_cert: "REF1",
+      app_url: "",
+      sticker_design: {},
+    },
+    client: client as never,
+    system: system as never,
+    units: units as never,
+    job: job as never,
+    record: {
+      ...record,
+      checks: [
+        {
+          unit_id: "u1",
+          checks: ["filters"],
+          off_coil: 12,
+          on_coil: null,
+          amps: null,
+          pressure: null,
+          notes,
+        },
+      ],
+      used: [
+        {
+          material_id: "m1",
+          name: "Coil cleaner",
+          sku: "",
+          supplier: "",
+          qty: 1,
+          raw_qty: null,
+          extra: false,
+        },
+      ],
+    },
+    info: {
+      intervalMonths: 12,
+      fgas: { gwp: 2088, kg: 3, tonnesCo2e: 6.26, months: 12, required: true, threshold: 5 },
+    } as never,
+    signoff: {
+      engineer_name: "Ed Jones",
+      engineer_cert: "F123",
+      customer_name: "",
+      client_email: "",
+      customer_absent: true,
+      absent_note: "Site closed",
+      signed_at: signoff.signed_at ?? new Date().toISOString(),
+    },
+    images: { logo: null, engineerSig: null, customerSig: null, photos: [] },
+    meta: { ref: "SR-261103-ABCD", rev: 1, issuedAt: new Date().toISOString(), hash: "abc" },
+  } as Parameters<typeof reportPdf>[0];
+}
 
 describe("service reports", () => {
   it("asks for sign-off on a completed job with no report", async () => {
