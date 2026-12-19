@@ -6,7 +6,7 @@ import { unitWarrantyEnd, type ClientRow, type Profile, type SystemRow, type Uni
 import { ALL_CHECKS, CHECKS, INDOOR_ONLY, INSTALL_CHECKS, type JobListRow, type JobRecord } from "./jobs";
 import type { SignoffRow } from "./reports";
 
-export interface ReportPdfInput {
+export type ReportPdfInput = {
   business: string;
   profile: Profile;
   client: ClientRow | null;
@@ -22,7 +22,7 @@ export interface ReportPdfInput {
   rams?: { name: string; signed: { name: string; signed_at: string }[] }[];
   /** Completed forms: each question, its answer, and whether it's a fail to flag. */
   forms?: { name: string; rows: [string, string, boolean][] }[];
-}
+};
 
 type Rgb = [number, number, number];
 const NAVY: Rgb = [15, 34, 56];

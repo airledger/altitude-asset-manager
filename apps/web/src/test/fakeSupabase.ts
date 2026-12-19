@@ -20,7 +20,6 @@ export function fakeSupabase(opts: {
     const chain: Record<string, unknown> = {};
     let one = false;
     let write = "";
-    let wrote = false;
     for (const m of [
       "select",
       "eq",
@@ -46,7 +45,6 @@ export function fakeSupabase(opts: {
       chain[m] = (...args: unknown[]) => {
         calls.push({ kind: "from", name: `${table}.${m}`, args });
         if (m === "single" || m === "maybeSingle") one = true;
-        if (m === "insert" || m === "update" || m === "upsert") wrote = true;
         if (m === "insert" || m === "update" || m === "upsert" || m === "delete") write = m;
         return chain;
       };
@@ -55,7 +53,9 @@ export function fakeSupabase(opts: {
     chain.then = (ok: (v: unknown) => unknown) => {
       const error = opts.tableErrors?.[`${table}.${write}`];
       if (error) return Promise.resolve({ data: null, error }).then(ok);
-      return result(wrote ? { id: `new-${table}` } : one ? (rows()[0] ?? null) : rows()).then(ok);
+      // Writes answer as Supabase does with .select(): the changed row, or a list of them.
+      if (write) return result(one ? { id: `new-${table}` } : [{ id: `new-${table}` }]).then(ok);
+      return result(one ? (rows()[0] ?? null) : rows()).then(ok);
     };
     return chain;
   }

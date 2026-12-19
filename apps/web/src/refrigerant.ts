@@ -1,34 +1,37 @@
 // Refrigerant log (part 2): the business's cylinders, and every kilo charged into or recovered from a system on
 // a completed job. The log is a database view over the job records (refrigerant_log), so it always matches them.
 import { REFRIGERANT_GWP, formatUk, type Cell } from "@airledger/domain";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Row } from "./supabase";
+import { changed, fail } from "./db";
 
 export type CylinderKind = "new" | "recovery";
 export type CylinderStatus = "in_use" | "empty" | "returned";
 
-export interface Cylinder {
-  id: string;
-  code: string;
-  refrigerant: string;
-  kind: CylinderKind;
-  size_kg: number;
-  supplier: string;
-  holder: string;
-  received_on: string;
-  status: CylinderStatus;
-  returned_on: string | null;
-  notes: string;
+export type Cylinder = Pick<
+  Row<"cylinders">,
+  | "id"
+  | "code"
+  | "refrigerant"
+  | "kind"
+  | "size_kg"
+  | "supplier"
+  | "holder"
+  | "received_on"
+  | "status"
+  | "returned_on"
+  | "notes"
+> & {
   /** Charged from it (new gas) and recovered into it, from the job records. */
   used_kg: number;
   recovered_kg: number;
-}
+};
 
 export type CylinderInput = Pick<
   Cylinder,
   "code" | "refrigerant" | "kind" | "size_kg" | "supplier" | "holder" | "received_on" | "notes"
 >;
 
-export interface LogRow {
+export type LogRow = {
   job_id: string;
   date: string | null;
   engineer: string;
@@ -41,7 +44,7 @@ export interface LogRow {
   kind: "added" | "recovered";
   kg: number;
   cylinder_id: string | null;
-}
+};
 
 export const KIND_LABEL: Record<CylinderKind, string> = { new: "New gas", recovery: "Recovery" };
 export const STATUS_LABEL: Record<CylinderStatus, string> = {
@@ -50,13 +53,10 @@ export const STATUS_LABEL: Record<CylinderStatus, string> = {
   returned: "Returned",
 };
 
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
 const num = (v: unknown) => Number(v ?? 0);
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-export function refrigerantApi(sb: SupabaseClient, orgId: string) {
+export function refrigerantApi(sb: Db, orgId: string) {
   return {
     async cylinders(): Promise<Cylinder[]> {
       const { data, error } = await sb
@@ -73,17 +73,24 @@ export function refrigerantApi(sb: SupabaseClient, orgId: string) {
       }));
     },
     async save(c: CylinderInput, id?: string): Promise<void> {
-      const { error } = id
-        ? await sb.from("cylinders").update(c).eq("id", id)
-        : await sb.from("cylinders").insert({ ...c, org_id: orgId });
-      fail(error);
+      changed(
+        id
+          ? await sb.from("cylinders").update(c).eq("id", id).eq("org_id", orgId).select("id")
+          : await sb
+              .from("cylinders")
+              .insert({ ...c, org_id: orgId })
+              .select("id"),
+      );
     },
     async setStatus(id: string, status: CylinderStatus, on: string | null = null): Promise<void> {
-      const { error } = await sb
-        .from("cylinders")
-        .update({ status, returned_on: status === "returned" ? on : null })
-        .eq("id", id);
-      fail(error);
+      changed(
+        await sb
+          .from("cylinders")
+          .update({ status, returned_on: status === "returned" ? on : null })
+          .eq("id", id)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
     async remove(id: string): Promise<void> {
       const { data, error } = await sb.from("cylinders").delete().eq("id", id).select("id");
@@ -126,13 +133,13 @@ export const cylinderName = (c: Pick<Cylinder, "code" | "refrigerant" | "kind">)
 const gwpOf = (refrigerant: string): number | null =>
   (REFRIGERANT_GWP as Record<string, number>)[refrigerant] ?? null;
 
-export interface GasTotal {
+export type GasTotal = {
   refrigerant: string;
   added: number;
   recovered: number;
   /** Tonnes CO₂e charged, when the refrigerant's GWP is known. */
   tonnes: number | null;
-}
+};
 
 /** Totals by refrigerant, most charged first. */
 export function totals(rows: LogRow[]): GasTotal[] {

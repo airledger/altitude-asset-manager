@@ -1,22 +1,19 @@
 // Card payments (part 2): the business connects its own Stripe account, every invoice has a private pay link,
 // and the customer pays by card, Apple Pay or Google Pay on Stripe's checkout. Everything that talks to Stripe
 // happens in the payments server function.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Row } from "./supabase";
 import { appOrigin } from "./native";
 
-export interface PaymentStatus {
+export type PaymentStatus = {
   connected: boolean;
   charges_enabled: boolean;
   details_submitted: boolean;
-}
+};
 
-export interface CardPayment {
-  amount: number;
-  paid_at: string;
-}
+export type CardPayment = Pick<Row<"card_payments">, "amount" | "paid_at">;
 
 /** What the pay page shows a customer. */
-export interface PayInfo {
+export type PayInfo = {
   number: string;
   business: string;
   client: string;
@@ -24,29 +21,29 @@ export interface PayInfo {
   paid: number;
   due: number;
   canPay: boolean;
-}
+};
 
 const NOT_CONNECTED: PaymentStatus = { connected: false, charges_enabled: false, details_submitted: false };
 
-async function call<T>(sb: SupabaseClient, body: Record<string, unknown>): Promise<T> {
+async function call<T>(sb: Db, body: Record<string, unknown>): Promise<T> {
   const { data, error } = await sb.functions.invoke("payments", { body });
   if (error) {
     const ctx = (error as { context?: Response }).context;
     const out = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
     throw new Error((out as { error?: string } | null)?.error || error.message);
   }
-  return data as T;
+  return data;
 }
 
 /** The link to send a customer: the app's own address, so it looks like the business's app, not a server. */
 export const payLink = (token: string, origin = appOrigin()) => `${origin}/?pay=${token}`;
 
-export function paymentsApi(sb: SupabaseClient, orgId: string) {
+export function paymentsApi(sb: Db, orgId: string) {
   return {
     async status(): Promise<PaymentStatus> {
       const { data, error } = await sb.rpc("payment_status", { p_org: orgId });
       if (error) throw new Error(error.message);
-      return ((data as PaymentStatus[] | null) ?? [])[0] ?? NOT_CONNECTED;
+      return (data ?? [])[0] ?? NOT_CONNECTED;
     },
     /** Where to send the owner to set up (or finish setting up) their Stripe account. */
     async connectUrl(): Promise<string> {
@@ -71,9 +68,9 @@ export type PaymentsApi = ReturnType<typeof paymentsApi>;
 
 // ---------- the customer's side (not signed in) ----------
 
-export const payInfo = (sb: SupabaseClient, token: string) => call<PayInfo>(sb, { action: "invoice", token });
+export const payInfo = (sb: Db, token: string) => call<PayInfo>(sb, { action: "invoice", token });
 
-export async function checkoutUrl(sb: SupabaseClient, token: string): Promise<string> {
+export async function checkoutUrl(sb: Db, token: string): Promise<string> {
   return (await call<{ url: string }>(sb, { action: "checkout", token, returnTo: appOrigin() })).url;
 }
 

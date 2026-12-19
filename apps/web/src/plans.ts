@@ -1,43 +1,47 @@
 // Paid plans: the plans, a business's own plan (trial, limits, Direct Debit), and Air Ledger Ltd's view of
 // every business with who to bill each month (as a Xero import, collected by Adfin Direct Debit).
 import { toCsv, type Cell } from "@airledger/domain";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Row } from "./supabase";
+import { changed, fail, rows } from "./db";
 
-export interface Plan {
-  code: string;
-  name: string;
-  monthly: number;
-  yearly: number;
-  engineers: number;
-  /** null: unlimited. */
-  assets: number | null;
-  extra_engineer: number;
-  blurb: string;
-  sort: number;
-  active: boolean;
-}
+/**
+ * `assets`: null: unlimited.
+ */
+export type Plan = Pick<
+  Row<"plans">,
+  | "code"
+  | "name"
+  | "monthly"
+  | "yearly"
+  | "engineers"
+  | "assets"
+  | "extra_engineer"
+  | "blurb"
+  | "sort"
+  | "active"
+>;
 export type PlanStatus = "trial" | "active" | "past_due" | "cancelled" | "free";
 export type DdStatus = "none" | "requested" | "active" | "failed" | "cancelled";
-export interface OrgPlan {
-  org_id: string;
-  plan: string;
-  billing: "monthly" | "yearly";
-  status: PlanStatus;
-  trial_ends: string;
-  extra_engineers: number;
-  billing_name: string;
-  billing_email: string;
-  chosen_at: string | null;
-  dd_status: DdStatus;
-  dd_ref: string;
-  paid_until: string | null;
-}
-export interface PlatformSettings {
-  require_invite: boolean;
-  dd_setup_url: string;
-  vat_registered: boolean;
-  trial_days: number;
-}
+export type OrgPlan = Pick<
+  Row<"org_plans">,
+  | "org_id"
+  | "plan"
+  | "billing"
+  | "status"
+  | "trial_ends"
+  | "extra_engineers"
+  | "billing_name"
+  | "billing_email"
+  | "chosen_at"
+  | "dd_status"
+  | "dd_ref"
+  | "paid_until"
+>;
+export type PlatformSettings = Pick<
+  Row<"platform">,
+  "require_invite" | "dd_setup_url" | "vat_registered" | "trial_days"
+>;
+/** One business in the platform list: its org_plans row plus counts, as platform_businesses() returns it. */
 export type PlatformBusiness = OrgPlan & {
   name: string;
   created_at: string;
@@ -154,24 +158,19 @@ export function billingCsv(rows: PlatformBusiness[], month: string, vat: boolean
   return toCsv(out);
 }
 
-const fail = (error: { message: string } | null) => {
-  if (error) throw new Error(error.message);
-};
 const ORG_PLAN =
   "org_id, plan, billing, status, trial_ends, extra_engineers, billing_name, billing_email, chosen_at, dd_status, dd_ref, paid_until";
 
-export function plansApi(sb: SupabaseClient) {
+export function plansApi(sb: Db) {
   return {
     async plans(): Promise<Plan[]> {
-      const { data, error } = await sb.from("plans").select("*").order("sort");
-      fail(error);
-      return (data ?? []) as Plan[];
+      return rows(await sb.from("plans").select("*").order("sort"));
     },
     /** The business's plan; null if it can't be read (an engineer's view of an older database). */
     async mine(orgId: string): Promise<OrgPlan | null> {
       const { data, error } = await sb.from("org_plans").select(ORG_PLAN).eq("org_id", orgId).maybeSingle();
       fail(error);
-      return (data as OrgPlan | null) ?? null;
+      return data ?? null;
     },
     async choose(
       orgId: string,
@@ -202,7 +201,7 @@ export function plansApi(sb: SupabaseClient) {
         .maybeSingle();
       fail(error);
       return (
-        (data as PlatformSettings | null) ?? {
+        data ?? {
           require_invite: true,
           dd_setup_url: "",
           vat_registered: false,
@@ -217,9 +216,9 @@ export function plansApi(sb: SupabaseClient) {
       return (data ?? []).length > 0;
     },
     async businesses(): Promise<PlatformBusiness[]> {
-      const { data, error } = await sb.rpc("platform_businesses");
-      fail(error);
-      return (data ?? []) as PlatformBusiness[];
+      // The generator types every column a function returns as never null and its text as plain text; this list
+      // is org_plans columns (nullable, check-constrained, as in OrgPlan) plus counts.
+      return rows(await sb.rpc("platform_businesses")) as unknown as PlatformBusiness[];
     },
     async setPlan(
       orgId: string,
@@ -241,13 +240,11 @@ export function plansApi(sb: SupabaseClient) {
       fail(error);
     },
     async saveSettings(s: PlatformSettings) {
-      const { error } = await sb.from("platform").update(s).eq("id", true);
-      fail(error);
+      changed(await sb.from("platform").update(s).eq("id", true).select("id"));
     },
     async savePlan(p: Plan) {
       const { code, ...rest } = p;
-      const { error } = await sb.from("plans").update(rest).eq("code", code);
-      fail(error);
+      changed(await sb.from("plans").update(rest).eq("code", code).select("code"));
     },
     /** An invite code for a new business, while sign-up is invite-only. */
     async businessInvite(email: string): Promise<string> {

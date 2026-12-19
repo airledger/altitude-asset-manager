@@ -1,5 +1,5 @@
 // The bar that says when Air Ledger is offline or has work waiting to send, with the list behind it.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "../supabase";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { onConnectionChange, showingSavedCopy } from "../offline";
 import { discard, flush, onOutboxChange, outboxItems, outboxSending, retry, startOutbox } from "../outbox";
@@ -22,7 +22,7 @@ export function useOutbox() {
   return { items, sending };
 }
 
-export function OutboxBar({ client }: { client: SupabaseClient }) {
+export function OutboxBar({ client }: { client: Db }) {
   const { items, sending } = useOutbox();
   const isOnline = useSyncExternalStore(subscribeOnline, () => online() && !showingSavedCopy());
   const [open, setOpen] = useState(false);

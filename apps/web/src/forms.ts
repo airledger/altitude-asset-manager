@@ -1,9 +1,10 @@
 // Forms and checklists: owners set them up for job types; engineers fill them in on the job (with no signal too,
 // through the outbox); completed ones go on the service report.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Json, Row } from "./supabase";
+import { changed, one } from "./db";
 
 export type FieldKind = "heading" | "check" | "yesno" | "number" | "choice" | "text";
-export interface FormField {
+export type FormField = {
   id: string;
   kind: FieldKind;
   label: string;
@@ -13,7 +14,7 @@ export interface FormField {
   options?: string[];
   /** Must be answered before the form is done. */
   required?: boolean;
-}
+};
 export const KIND_LABEL: Record<FieldKind, string> = {
   heading: "Heading",
   check: "Pass / fail / N/A",
@@ -24,24 +25,57 @@ export const KIND_LABEL: Record<FieldKind, string> = {
 };
 export const CHECK_ANSWERS = { pass: "Pass", fail: "Fail", na: "N/A" } as const;
 
-export interface FormTemplate {
-  id: string;
-  name: string;
-  job_types: string[];
-  required: boolean;
-  fields: FormField[];
-  active: boolean;
+const isKind = (k: unknown): k is FieldKind => typeof k === "string" && k in KIND_LABEL;
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+
+/**
+ * A form's fields as stored (JSON the app wrote). Anything that isn't a field is left out rather than breaking
+ * the form, so a bad row can't stop an engineer finishing a job.
+ */
+export function readFields(raw: Json): FormField[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((f): FormField[] => {
+    if (!isObject(f) || typeof f.id !== "string" || typeof f.label !== "string") return [];
+    if (!isKind(f.kind)) return [];
+    return [
+      {
+        id: f.id,
+        kind: f.kind,
+        label: f.label,
+        ...(typeof f.unit === "string" ? { unit: f.unit } : {}),
+        ...(Array.isArray(f.options)
+          ? { options: f.options.filter((o): o is string => typeof o === "string") }
+          : {}),
+        ...(typeof f.required === "boolean" ? { required: f.required } : {}),
+      },
+    ];
+  });
 }
-export interface JobForm {
+
+/** A form's answers as stored: field id → answer. */
+export function readAnswers(raw: Json): Record<string, string> {
+  if (!isObject(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter((e): e is [string, string] => typeof e[1] === "string"),
+  );
+}
+
+export type FormTemplate = Pick<
+  Row<"form_templates">,
+  "id" | "name" | "job_types" | "required" | "active"
+> & {
+  fields: FormField[];
+};
+/** A job's form; `id` is missing until it's first saved. */
+export type JobForm = Pick<
+  Row<"job_forms">,
+  "job_id" | "template_id" | "name" | "completed_at" | "completed_by"
+> & {
   id?: string;
-  job_id: string;
-  template_id: string | null;
-  name: string;
   fields: FormField[];
   answers: Record<string, string>;
-  completed_at: string | null;
-  completed_by: string;
-}
+};
 
 /** The forms for a job: ones already started, then active templates for its type that haven't been. */
 export function formsForJob(
@@ -168,7 +202,7 @@ export function readyMade(): Omit<FormTemplate, "id">[] {
   ];
 }
 
-export function formsApi(sb: SupabaseClient, orgId: string) {
+export function formsApi(sb: Db, orgId: string) {
   return {
     async templates(): Promise<FormTemplate[]> {
       const { data, error } = await sb
@@ -177,7 +211,7 @@ export function formsApi(sb: SupabaseClient, orgId: string) {
         .eq("org_id", orgId)
         .order("created_at");
       if (error) throw new Error(error.message);
-      return (data as FormTemplate[] | null) ?? [];
+      return (data ?? []).map((t) => ({ ...t, fields: readFields(t.fields) }));
     },
     async saveTemplate(t: Omit<FormTemplate, "id"> & { id?: string | undefined }): Promise<string> {
       const row = {
@@ -194,12 +228,10 @@ export function formsApi(sb: SupabaseClient, orgId: string) {
             .insert({ ...row, org_id: orgId })
             .select("id")
             .single();
-      if (error) throw new Error(error.message);
-      return (data as { id: string }).id;
+      return one({ data, error }).id;
     },
     async deleteTemplate(id: string): Promise<void> {
-      const { error } = await sb.from("form_templates").delete().eq("id", id);
-      if (error) throw new Error(error.message);
+      changed(await sb.from("form_templates").delete().eq("id", id).eq("org_id", orgId).select("id"));
     },
     async forJob(jobId: string): Promise<JobForm[]> {
       const { data, error } = await sb
@@ -209,7 +241,11 @@ export function formsApi(sb: SupabaseClient, orgId: string) {
         .eq("job_id", jobId)
         .order("updated_at");
       if (error) throw new Error(error.message);
-      return (data as JobForm[] | null) ?? [];
+      return (data ?? []).map((f) => ({
+        ...f,
+        fields: readFields(f.fields),
+        answers: readAnswers(f.answers),
+      }));
     },
     /** Saves a job's form; a second save of the same form replaces the first. */
     async saveForJob(form: JobForm): Promise<void> {
@@ -223,10 +259,11 @@ export function formsApi(sb: SupabaseClient, orgId: string) {
         completed_at: form.completed_at,
         completed_by: form.completed_by,
       };
-      const { error } = form.id
-        ? await sb.from("job_forms").update(row).eq("id", form.id)
-        : await sb.from("job_forms").upsert(row, { onConflict: "job_id,template_id" });
-      if (error) throw new Error(error.message);
+      changed(
+        form.id
+          ? await sb.from("job_forms").update(row).eq("id", form.id).eq("org_id", orgId).select("id")
+          : await sb.from("job_forms").upsert(row, { onConflict: "job_id,template_id" }).select("id"),
+      );
     },
   };
 }

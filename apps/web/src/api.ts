@@ -1,45 +1,43 @@
 // Everything the app asks Supabase for. Screens call these, so tests can pass a fake client.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
+import { changed, fail, one } from "./db";
 
 /** A subcontractor ("sub") sees only the jobs booked to them. */
 export type Role = "owner" | "member" | "sub";
 
-export interface Business {
+export type Business = {
   id: string;
   name: string;
   slug: string | null;
   logoUrl: string | null;
   role: Role;
-}
+};
 
-export interface Member {
+export type Member = {
   userId: string;
   email: string;
   role: Role;
   joined: string;
-}
+};
 
-export interface Invite {
+export type Invite = {
   code: string;
   email: string | null;
   createdAt: string;
   expiresAt: string;
-}
+};
 
 /** What an invite is for. email and name are filled in when the owner added the person first. */
-export interface InviteInfo {
+export type InviteInfo = {
   joins: boolean;
   businessName: string | null;
   email: string;
   name: string;
-}
-
-/** Supabase errors come back as objects; turn them into a sentence for the screen. */
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
 };
 
-export function api(sb: SupabaseClient) {
+/** Supabase errors come back as objects; turn them into a sentence for the screen. */
+
+export function api(sb: Db) {
   return {
     client: sb,
     async myBusinesses(userId: string): Promise<Business[]> {
@@ -48,11 +46,7 @@ export function api(sb: SupabaseClient) {
         .select("role, orgs(id, name, slug, logo_url)")
         .eq("user_id", userId);
       fail(error);
-      type Row = {
-        role: Role;
-        orgs: { id: string; name: string; slug: string | null; logo_url: string | null } | null;
-      };
-      return ((data ?? []) as unknown as Row[])
+      return (data ?? [])
         .flatMap(({ role, orgs: o }) =>
           o ? [{ id: o.id, name: o.name, slug: o.slug, logoUrl: o.logo_url, role }] : [],
         )
@@ -63,7 +57,7 @@ export function api(sb: SupabaseClient) {
     async brand(slug: string): Promise<{ name: string; logoUrl: string | null } | null> {
       const { data, error } = await sb.rpc("org_public", { p_slug: slug });
       fail(error);
-      const row = (data as { name: string; logo_url: string | null }[] | null)?.[0];
+      const row = (data ?? [])[0];
       return row ? { name: row.name, logoUrl: row.logo_url } : null;
     },
 
@@ -81,26 +75,22 @@ export function api(sb: SupabaseClient) {
     },
 
     async createBusiness(name: string, code: string | null): Promise<string> {
-      const { data, error } = await sb.rpc("create_business", { p_name: name, p_code: code });
-      fail(error);
-      return data as string;
+      return one(await sb.rpc("create_business", { p_name: name, p_code: code }));
     },
 
     async joinBusiness(code: string): Promise<string> {
-      const { data, error } = await sb.rpc("join_business", { p_code: code });
-      fail(error);
-      return data as string;
+      return one(await sb.rpc("join_business", { p_code: code }));
     },
 
     async updateBusiness(id: string, name: string, slug: string, logoUrl: string | null): Promise<string> {
-      const { data, error } = await sb.rpc("update_business", {
-        p_org: id,
-        p_name: name,
-        p_slug: slug,
-        p_logo_url: logoUrl,
-      });
-      fail(error);
-      return data as string;
+      return one(
+        await sb.rpc("update_business", {
+          p_org: id,
+          p_name: name,
+          p_slug: slug,
+          p_logo_url: logoUrl,
+        }),
+      );
     },
 
     async uploadLogo(orgId: string, file: File): Promise<string> {
@@ -150,19 +140,15 @@ export function api(sb: SupabaseClient) {
     },
 
     async createInvite(orgId: string, email: string): Promise<string> {
-      const { data, error } = await sb.rpc("create_invite", { p_org: orgId, p_email: email || null });
-      fail(error);
-      return data as string;
+      return one(await sb.rpc("create_invite", { p_org: orgId, p_email: email || null }));
     },
 
     async revokeInvite(code: string): Promise<void> {
-      const { error } = await sb.from("invites").delete().eq("code", code);
-      fail(error);
+      changed(await sb.from("invites").delete().eq("code", code).select("code"));
     },
 
     async removeMember(orgId: string, userId: string): Promise<void> {
-      const { error } = await sb.from("members").delete().eq("org_id", orgId).eq("user_id", userId);
-      fail(error);
+      changed(await sb.from("members").delete().eq("org_id", orgId).eq("user_id", userId).select("user_id"));
     },
 
     async makeOwner(orgId: string, userId: string): Promise<void> {

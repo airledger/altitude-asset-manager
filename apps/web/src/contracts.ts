@@ -2,8 +2,9 @@
 // know a site is covered; only owners can change them, and only owners can read the price (contract_prices).
 // Saving a contract books the year's visits as unassigned jobs; the database does the booking and the billing
 // (book_contract_visits, renew_contract, bill_due_contracts) so two devices can't double up.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Row } from "./supabase";
 import { addDays, addMonths } from "@airledger/domain";
+import { changed, fail, one, rows } from "./db";
 
 export const VISITS_PER_YEAR = [1, 2, 3, 4, 6, 12] as const;
 export const VISIT_TYPES = ["Annual service", "Leak check"] as const;
@@ -15,32 +16,28 @@ export const BILLING = {
 } as const;
 export type Billing = keyof typeof BILLING;
 
-export interface ContractRow {
-  id: string;
-  client_id: string;
-  name: string;
-  start_date: string;
-  end_date: string;
-  visits_per_year: number;
-  visit_type: string;
-  auto_renew: boolean;
-  status: "active" | "cancelled";
-  notes: string;
+export type ContractRow = Pick<
+  Row<"contracts">,
+  | "id"
+  | "client_id"
+  | "name"
+  | "start_date"
+  | "end_date"
+  | "visits_per_year"
+  | "visit_type"
+  | "auto_renew"
+  | "status"
+  | "notes"
+> & {
   contract_systems: { system_id: string }[];
-}
+};
 
-export interface ContractPriceRow {
-  contract_id: string;
-  price: number;
-  billing: Billing;
-  next_bill_date: string | null;
-}
+export type ContractPriceRow = Pick<
+  Row<"contract_prices">,
+  "contract_id" | "price" | "billing" | "next_bill_date"
+>;
 
 export type ContractInput = Omit<ContractRow, "id" | "contract_systems" | "status"> & { id?: string };
-
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
 
 /** A contract runs a year from its start unless told otherwise. */
 export const defaultEnd = (start: string) => addMonths(start, 12);
@@ -73,27 +70,27 @@ export function priceText(p: Pick<ContractPriceRow, "price" | "billing">): strin
     : `${money(Number(p.price))} a year, billed ${months === 1 ? "monthly" : "every 3 months"} (${money(each)})`;
 }
 
-export function contractsApi(sb: SupabaseClient, orgId: string) {
+export function contractsApi(sb: Db, orgId: string) {
   const api = {
     async forClient(clientId: string): Promise<ContractRow[]> {
-      const { data, error } = await sb
-        .from("contracts")
-        .select("*, contract_systems(system_id)")
-        .eq("client_id", clientId)
-        .order("end_date", { ascending: false });
-      fail(error);
-      return (data ?? []) as ContractRow[];
+      return rows(
+        await sb
+          .from("contracts")
+          .select("*, contract_systems(system_id)")
+          .eq("client_id", clientId)
+          .order("end_date", { ascending: false }),
+      );
     },
 
     /** Owners only: engineers get an empty list from the database. */
     async prices(ids: string[]): Promise<ContractPriceRow[]> {
       if (!ids.length) return [];
-      const { data, error } = await sb
-        .from("contract_prices")
-        .select("contract_id, price, billing, next_bill_date")
-        .in("contract_id", ids);
-      fail(error);
-      return (data ?? []) as ContractPriceRow[];
+      return rows(
+        await sb
+          .from("contract_prices")
+          .select("contract_id, price, billing, next_bill_date")
+          .in("contract_id", ids),
+      );
     },
 
     /** The next booked visit for each contract. */
@@ -125,7 +122,7 @@ export function contractsApi(sb: SupabaseClient, orgId: string) {
       const row = { ...rest, org_id: orgId, updated_at: new Date().toISOString(), ...(id ? { id } : {}) };
       const saved = await sb.from("contracts").upsert(row).select("id").single();
       fail(saved.error);
-      const cid = (saved.data as { id: string }).id;
+      const cid = one(saved).id;
 
       const now = await sb.from("contract_systems").select("system_id").eq("contract_id", cid);
       fail(now.error);
@@ -174,12 +171,14 @@ export function contractsApi(sb: SupabaseClient, orgId: string) {
 
     /** Cancels the contract and takes its visits that haven't happened yet out of the diary. */
     async cancel(id: string, today: string): Promise<void> {
-      const { error } = await sb
-        .from("contracts")
-        .update({ status: "cancelled" })
-        .eq("id", id)
-        .eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb
+          .from("contracts")
+          .update({ status: "cancelled" })
+          .eq("id", id)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
       const j = await sb
         .from("jobs")
         .update({ status: "cancelled" })
@@ -209,7 +208,7 @@ export function contractsApi(sb: SupabaseClient, orgId: string) {
         .lte("end_date", addDays(today, days))
         .order("end_date");
       fail(error);
-      return (data ?? []) as never;
+      return data ?? [];
     },
   };
   return api;

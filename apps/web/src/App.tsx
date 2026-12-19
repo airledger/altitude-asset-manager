@@ -1,4 +1,5 @@
-import type { Session, SupabaseClient } from "@supabase/supabase-js";
+import type { Session } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api as makeApi, type Business } from "./api";
 import { keys, local } from "./local";
@@ -16,7 +17,7 @@ import { supabase } from "./supabase";
 import { Frame, Loading } from "./ui";
 import { ErrorLine } from "./useAction";
 
-export function App({ client = supabase }: { client?: SupabaseClient | null }) {
+export function App({ client = supabase }: { client?: Db | null }) {
   // A customer following an invoice's pay link: no sign-in, just the invoice and Pay.
   const [pay] = useState(() => payParams());
   if (client && pay) return <PayPage client={client} token={pay.token} paid={pay.paid} />;
@@ -92,7 +93,7 @@ function NotConnected() {
   );
 }
 
-function Account({ client }: { client: SupabaseClient }) {
+function Account({ client }: { client: Db }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [resetting, setResetting] = useState(false);
 
@@ -132,7 +133,7 @@ function Account({ client }: { client: SupabaseClient }) {
   return <SignedIn client={client} session={session} />;
 }
 
-function SignedIn({ client, session }: { client: SupabaseClient; session: Session }) {
+function SignedIn({ client, session }: { client: Db; session: Session }) {
   const api = useMemo(() => makeApi(client), [client]);
   const portal = useMemo(() => portalApi(client), [client]);
   const [businesses, setBusinesses] = useState<Business[] | undefined>(undefined);

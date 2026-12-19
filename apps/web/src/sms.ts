@@ -1,7 +1,7 @@
 // Text messages to customers (part 2), sent by the send-sms server function: "on my way" from a job and
 // service-due reminders. Until the business's text account is set up the function says so, and people can still
 // use Open Messages on their phone.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
 
 /** A phone number as +<country><number>; UK numbers can be typed 07…; UK landlines can't take texts. */
 export function toMobile(raw: string): string | null {
@@ -35,16 +35,16 @@ export function onMyWayText(a: { contact: string; engineer: string; business: st
   return `Hi ${first}, it's ${a.engineer} from ${a.business}. I'm on my way and should be with you in about ${a.minutes} minutes.`;
 }
 
-export interface SmsMessage {
+export type SmsMessage = {
   to: string;
   message: string;
   kind: "on_the_way" | "service_due" | "other";
   clientId?: string | null;
   jobId?: string | null;
   systemId?: string | null;
-}
+};
 
-export function smsApi(sb: SupabaseClient, orgId: string) {
+export function smsApi(sb: Db, orgId: string) {
   return {
     async send(m: SmsMessage): Promise<void> {
       const { error } = await sb.functions.invoke("send-sms", { body: { orgId, ...m } });
@@ -61,7 +61,7 @@ export function smsApi(sb: SupabaseClient, orgId: string) {
         .eq("org_id", orgId)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      return (data as { sms_sender?: string } | null)?.sms_sender ?? "";
+      return data?.sms_sender ?? "";
     },
     async saveSender(name: string): Promise<void> {
       const { data, error } = await sb

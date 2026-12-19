@@ -1,6 +1,6 @@
 # Fix progress (working notes, branch `claude/review-2026-12`)
 
-Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 open, CI green (database, functions, app). Waiting for Lewis to merge; then PR 2 (typed DB).
+Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 MERGED 18 Dec (beta updated OK). PR 2 #77 ready, CI green; waiting for Lewis to merge. Then PRs 3 (bugs by area).
 
 ## PR 1: security (in progress, not yet pushed)
 Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI runs pgTAP):
@@ -33,3 +33,24 @@ Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI run
 8. `npm run check`, push, open PR, fix CI, tick S items in README.md.
 
 Then PR 2 (typed DB) onwards, per README.md. At the very end: handover doc for Codex to cross-check everything.
+
+## PR 2: typed database (draft #77, branch `claude/typed-database`)
+Done:
+- CI generates `supabase/functions/_shared/database.types.ts` from the migrations and fails if it's stale (artifact "database-types").
+- `supabase/functions/_shared/database.ts`: nullable function args, trigger-filled `units.asset_no`, `Checked` value lists (kept in
+  step by `supabase/tests/26_checked_values.sql`), `Row/Insert/Update/Returns`; app `Write<table>` in supabase.ts.
+- Client is `SupabaseClient<Database>` everywhere; hand-written row types are `Pick<Row<...>>`.
+- `apps/web/src/db.ts` (`fail/rows/one/maybe`) replaces 11 copies of `fail`; 18 result casts removed.
+- Bug found by compiler: documents kinds insurance/certificate had no label (fixed).
+Also done:
+- All result casts gone except 3 documented ones (db.ts `built<T>` for JSON a DB function builds; plans.ts
+  platform_businesses; screens/Invoices.tsx:689 form→PriceListRow, for the screens PR).
+- `changed()` on 29 writes that must reach a row; org scoping added to 6 writes; 3 hidden `as never` removed.
+- Form JSON read via `readFields/readAnswers` (src/forms.test.ts); db helpers tested (src/db.test.ts).
+- Test fake answers writes like Supabase (list of rows, or one with .single()).
+Next (PR 2):
+1. Functions: `createClient<Database>` in supabase/functions (import from ../../database.ts), fix what Deno
+   check finds; CI job "Check and test the server functions" runs it (no Deno locally).
+2. Wait for CI green on #77 (includes new 26_checked_values.sql), mark ready, ask Lewis to merge,
+   tick Q1 in README.
+Bug found for PR 3 list: documents kinds insurance/certificate unlabelled (fixed in PR 2).

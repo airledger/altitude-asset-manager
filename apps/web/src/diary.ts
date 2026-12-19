@@ -1,27 +1,18 @@
 // Two-way calendar: each person can connect their own Google, Outlook or iCloud calendar by its private address.
 // The calendar-sync server function reads it; the times they're busy show on the Schedule next to their jobs.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Row } from "./supabase";
+import { changed } from "./db";
 
-export interface DiaryLink {
-  id: string;
-  url: string;
-  show_titles: boolean;
-  synced_at: string | null;
-  error: string;
-}
-export interface DiaryStatus {
+export type DiaryLink = Pick<Row<"diary_links">, "id" | "url" | "show_titles" | "synced_at" | "error">;
+export type DiaryStatus = {
   user_id: string;
   synced_at: string | null;
   error: string;
-}
-export interface BusyBlock {
-  id: string;
-  user_id: string;
-  starts_at: string;
-  ends_at: string;
-  all_day: boolean;
-  title: string;
-}
+};
+export type BusyBlock = Pick<
+  Row<"busy_blocks">,
+  "id" | "user_id" | "starts_at" | "ends_at" | "all_day" | "title"
+>;
 
 /** The calendar services we read (the database allows only these). */
 const HOSTS =
@@ -86,7 +77,7 @@ export function jobFromBusy(b: BusyBlock, iso: string, personId: string | null):
   return `#/job/new?${q.toString()}`;
 }
 
-export function diaryApi(sb: SupabaseClient, orgId: string) {
+export function diaryApi(sb: Db, orgId: string) {
   return {
     async mine(): Promise<DiaryLink | null> {
       const { data, error } = await sb
@@ -95,39 +86,44 @@ export function diaryApi(sb: SupabaseClient, orgId: string) {
         .eq("org_id", orgId)
         .maybeSingle();
       if (error) throw new Error(error.message);
-      return (data as DiaryLink | null) ?? null;
+      return data ?? null;
     },
     /** Saves the address (replacing any earlier one), then reads it straight away. */
     async connect(url: string, showTitles: boolean, existing: string | null): Promise<void> {
-      const { error } = existing
-        ? await sb.from("diary_links").update({ url, show_titles: showTitles }).eq("id", existing)
-        : await sb.from("diary_links").insert({ org_id: orgId, url, show_titles: showTitles });
-      if (error) throw new Error(error.message);
+      changed(
+        existing
+          ? await sb
+              .from("diary_links")
+              .update({ url, show_titles: showTitles })
+              .eq("id", existing)
+              .eq("org_id", orgId)
+              .select("id")
+          : await sb.from("diary_links").insert({ org_id: orgId, url, show_titles: showTitles }).select("id"),
+      );
       await this.sync({ mine: true });
     },
     async disconnect(id: string): Promise<void> {
-      const { error } = await sb.from("diary_links").delete().eq("id", id);
-      if (error) throw new Error(error.message);
+      changed(await sb.from("diary_links").delete().eq("id", id).eq("org_id", orgId).select("id"));
       // Clears the busy times the sync saved for this person.
       await this.sync({ mine: true }).catch(() => undefined);
     },
     async status(): Promise<DiaryStatus[]> {
       const { data, error } = await sb.rpc("diary_status", { p_org: orgId });
       if (error) throw new Error(error.message);
-      return (data as DiaryStatus[] | null) ?? [];
+      return data ?? [];
     },
     /** Refreshes the business's calendars that haven't been read for 10 minutes (or just mine, now). */
     async sync(o: { mine?: boolean; force?: boolean } = {}): Promise<{ userId: string; error?: string }[]> {
-      const { data, error } = await sb.functions.invoke("calendar-sync", { body: { orgId, ...o } });
+      const { data, error } = await sb.functions.invoke<{ synced?: { userId: string; error?: string }[] }>(
+        "calendar-sync",
+        { body: { orgId, ...o } },
+      );
       if (error) {
         const ctx = (error as { context?: Response }).context;
         const body = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
         throw new Error((body as { error?: string } | null)?.error || error.message);
       }
-      return ((data as { synced?: { userId: string; error?: string }[] } | null)?.synced ?? []) as {
-        userId: string;
-        error?: string;
-      }[];
+      return data?.synced ?? [];
     },
     async busy(fromIso: string, toIso: string): Promise<BusyBlock[]> {
       const { data, error } = await sb
@@ -138,7 +134,7 @@ export function diaryApi(sb: SupabaseClient, orgId: string) {
         .gte("ends_at", `${fromIso}T00:00:00Z`)
         .order("starts_at");
       if (error) throw new Error(error.message);
-      return (data as BusyBlock[] | null) ?? [];
+      return data ?? [];
     },
   };
 }

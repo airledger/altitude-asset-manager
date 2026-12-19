@@ -4,7 +4,7 @@
 // Completing a job marks it "waiting to be invoiced". The next time an owner opens Invoices, each such job is
 // priced by the rules in packages/domain and drafted through create_invoice, which numbers it under a lock
 // and only ever gives a job one invoice, however many devices try at once.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Insert, Row } from "./supabase";
 import {
   addDays,
   exportInvoicesCsv,
@@ -22,31 +22,33 @@ import {
 import { toDomain, type ClientRow, type SystemRow, type UnitRow } from "./assets";
 import { toJob, toLine, toUnit, type JobRecord, type JobRow, type MaterialRow } from "./jobs";
 import { appOrigin } from "./native";
+import { changed, fail, one, rows } from "./db";
 
 /** The live link to Xero or QuickBooks, as owners see it (never the tokens). */
-export interface AccountsConnection {
+export type AccountsConnection = {
   system: "xero" | "quickbooks";
   tenant_name: string;
   connected_at: string;
   last_sync_at: string | null;
   last_error: string;
-}
-export interface SyncResult {
+};
+export type SyncResult = {
   system: "xero" | "quickbooks";
   sent: number;
   paid: number;
   errors: { number: string; error: string }[];
-}
+};
 export const SYSTEM_LABEL = { xero: "Xero", quickbooks: "QuickBooks" } as const;
 
-export interface PriceListRow {
-  labour_first: number | null;
-  labour_additional: number | null;
-  labour_hourly: number | null;
-  leak_check_charge: number | null;
-  refrigerant_per_kg: number | null;
-  callout_charge: number | null;
-}
+export type PriceListRow = Pick<
+  Row<"price_list">,
+  | "labour_first"
+  | "labour_additional"
+  | "labour_hourly"
+  | "leak_check_charge"
+  | "refrigerant_per_kg"
+  | "callout_charge"
+>;
 export const PRICE_FIELDS: [keyof PriceListRow, string][] = [
   ["labour_first", "Service: first indoor unit and the outdoor"],
   ["labour_additional", "Service: each extra indoor unit"],
@@ -56,77 +58,66 @@ export const PRICE_FIELDS: [keyof PriceListRow, string][] = [
   ["callout_charge", "Call-out (first hour)"],
 ];
 
-export interface MaterialPriceRow {
-  material_id: string;
-  cost: number | null;
-  sell: number | null;
-  chargeable: boolean;
-}
+export type MaterialPriceRow = Pick<Row<"material_prices">, "material_id" | "cost" | "sell" | "chargeable">;
 
-export interface ClientBillingRow {
-  client_id: string;
-  plan_price: number | null;
-  plan_billing: "separate" | "visit" | null;
-  accounts_name: string;
-  sage_ref: string;
-}
+export type ClientBillingRow = Pick<
+  Row<"client_billing">,
+  "client_id" | "plan_price" | "plan_billing" | "accounts_name" | "sage_ref"
+>;
 
-export interface AccountsSettings {
-  accounts_app: AccountsApp;
-  vat_registered: boolean;
-  payment_days: number;
-  xero_account_code: string;
-  xero_tax_type: string;
-  xero_tracking_name: string;
-  xero_tracking_option: string;
-  qb_item: string;
-  qb_tax_code: string;
-  sage_nominal: string;
-  sage_tax_code: string;
-  sage_no_vat_code: string;
+export type AccountsSettings = Pick<
+  Row<"org_settings">,
+  | "accounts_app"
+  | "vat_registered"
+  | "payment_days"
+  | "xero_account_code"
+  | "xero_tax_type"
+  | "xero_tracking_name"
+  | "xero_tracking_option"
+  | "qb_item"
+  | "qb_tax_code"
+  | "sage_nominal"
+  | "sage_tax_code"
+  | "sage_no_vat_code"
+> & {
   /** From the invoice counter. */
   prefix: string;
   next_number: number;
-}
+};
 const ACCOUNT_COLUMNS =
   "accounts_app, vat_registered, payment_days, xero_account_code, xero_tax_type, xero_tracking_name, xero_tracking_option, qb_item, qb_tax_code, sage_nominal, sage_tax_code, sage_no_vat_code";
 
-export interface LineRow {
-  id?: string;
-  position: number;
-  description: string;
-  qty: number;
-  unit_price: number;
-}
+export type LineRow = Pick<Row<"invoice_lines">, "id" | "position" | "description" | "qty" | "unit_price">;
 
-export interface InvoiceRow {
-  id: string;
-  number: string;
-  client_id: string;
-  job_id: string | null;
-  date: string;
-  due_date: string | null;
-  reference: string;
-  vat_rate: number;
-  status: "draft" | "exported";
-  exported_at: string | null;
-  auto: boolean;
-  external_system?: "xero" | "quickbooks" | "sage" | null;
-  external_id?: string | null;
-  sync_status?: "pending" | "synced" | "failed" | null;
-  sync_error?: string;
-  amount_paid?: number;
-  paid_at?: string | null;
-  /** The secret part of the invoice's card pay link. */
-  pay_token?: string;
+/**
+ * `pay_token`: The secret part of the invoice's card pay link.
+ */
+export type InvoiceRow = Pick<
+  Row<"invoices">,
+  | "id"
+  | "number"
+  | "client_id"
+  | "job_id"
+  | "date"
+  | "due_date"
+  | "reference"
+  | "vat_rate"
+  | "status"
+  | "exported_at"
+  | "auto"
+  | "external_system"
+  | "external_id"
+  | "sync_status"
+  | "sync_error"
+  | "amount_paid"
+  | "paid_at"
+  | "pay_token"
+> & {
   invoice_lines: LineRow[];
   clients: { name: string; email?: string } | null;
   jobs: { id: string; type: string; date: string | null } | null;
-}
-
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
 };
+
 const n = (v: unknown) => (v == null || v === "" ? null : Number(v));
 
 export const toLines = (rows: LineRow[]): InvoiceLine[] =>
@@ -190,12 +181,12 @@ export const toAccountsSettings = (a: AccountsSettings): Settings => ({
 });
 
 /** Everything pricing a job needs, loaded once for a batch of jobs. */
-export interface PricingData {
+export type PricingData = {
   prices: PriceList;
   materials: MaterialRow[];
   materialPrices: MaterialPriceRow[];
   accounts: AccountsSettings;
-}
+};
 
 /** A completed job's invoice lines, by the domain rules. `ignorePlan` is "Invoice anyway" on a plan visit. */
 export function linesForJob(a: {
@@ -250,7 +241,7 @@ export function linesForJob(a: {
   });
 }
 
-export function invoicesApi(sb: SupabaseClient, orgId: string) {
+export function invoicesApi(sb: Db, orgId: string) {
   async function accountsCall<T>(body: Record<string, unknown>): Promise<T> {
     const { data, error } = await sb.functions.invoke("accounts", { body: { ...body, orgId } });
     if (error) {
@@ -258,10 +249,16 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
       const out = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
       throw new Error((out as { error?: string } | null)?.error || error.message);
     }
-    return data as T;
+    return data;
   }
-  async function upsert(table: string, row: Record<string, unknown>, key: string) {
-    const { error } = await sb.from(table).upsert({ ...row, org_id: orgId }, { onConflict: key });
+  type Upserted = "price_list" | "material_prices" | "client_billing" | "job_quotes" | "invoice_counters";
+  /** Adds or replaces this business's row, matched on `key` (with the business). */
+  async function upsert<T extends Upserted>(table: T, row: Omit<Insert<T>, "org_id">, key: string) {
+    // postgrest-js can't type a query on a table chosen by a type parameter, so it's typed as one of them here;
+    // the signature above is what checks each caller's row against its own table.
+    const { error } = await sb
+      .from(table as "price_list")
+      .upsert({ ...(row as Omit<Insert<"price_list">, "org_id">), org_id: orgId }, { onConflict: key });
     fail(error);
   }
 
@@ -271,17 +268,14 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
     async priceList(): Promise<PriceListRow | null> {
       const { data, error } = await sb.from("price_list").select("*").eq("org_id", orgId).maybeSingle();
       fail(error);
-      return (data as PriceListRow | null) ?? null;
+      return data ?? null;
     },
     savePriceList: (row: PriceListRow) => upsert("price_list", { ...row }, "org_id"),
 
     async materialPrices(): Promise<MaterialPriceRow[]> {
-      const { data, error } = await sb
-        .from("material_prices")
-        .select("material_id, cost, sell, chargeable")
-        .eq("org_id", orgId);
-      fail(error);
-      return (data ?? []) as MaterialPriceRow[];
+      return rows(
+        await sb.from("material_prices").select("material_id, cost, sell, chargeable").eq("org_id", orgId),
+      );
     },
     saveMaterialPrice: (row: MaterialPriceRow) => upsert("material_prices", { ...row }, "material_id"),
 
@@ -292,22 +286,22 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
         .eq("client_id", clientId)
         .maybeSingle();
       fail(error);
-      return (data as ClientBillingRow | null) ?? null;
+      return data ?? null;
     },
     async allClientBilling(): Promise<ClientBillingRow[]> {
-      const { data, error } = await sb
-        .from("client_billing")
-        .select("client_id, plan_price, plan_billing, accounts_name, sage_ref")
-        .eq("org_id", orgId);
-      fail(error);
-      return (data ?? []) as ClientBillingRow[];
+      return rows(
+        await sb
+          .from("client_billing")
+          .select("client_id, plan_price, plan_billing, accounts_name, sage_ref")
+          .eq("org_id", orgId),
+      );
     },
     saveClientBilling: (row: ClientBillingRow) => upsert("client_billing", { ...row }, "client_id"),
 
     async quote(jobId: string): Promise<number | null> {
       const { data, error } = await sb.from("job_quotes").select("quote").eq("job_id", jobId).maybeSingle();
       fail(error);
-      return n((data as { quote: number } | null)?.quote);
+      return n(data?.quote);
     },
     async saveQuote(jobId: string, quote: number | null): Promise<void> {
       if (quote == null) {
@@ -355,14 +349,14 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
     },
 
     async invoices(): Promise<InvoiceRow[]> {
-      const { data, error } = await sb
-        .from("invoices")
-        .select("*, invoice_lines(*), clients(name, email), jobs(id, type, date)")
-        .eq("org_id", orgId)
-        .order("date", { ascending: false })
-        .limit(2000);
-      fail(error);
-      return (data ?? []) as InvoiceRow[];
+      return rows(
+        await sb
+          .from("invoices")
+          .select("*, invoice_lines(*), clients(name, email), jobs(id, type, date)")
+          .eq("org_id", orgId)
+          .order("date", { ascending: false })
+          .limit(2000),
+      );
     },
     async invoice(id: string): Promise<InvoiceRow | null> {
       const { data, error } = await sb
@@ -371,7 +365,7 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
         .eq("id", id)
         .maybeSingle();
       fail(error);
-      return (data as InvoiceRow | null) ?? null;
+      return data ?? null;
     },
     async jobInvoice(jobId: string): Promise<InvoiceRow | null> {
       const { data, error } = await sb
@@ -380,7 +374,7 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
         .eq("job_id", jobId)
         .maybeSingle();
       fail(error);
-      return (data as InvoiceRow | null) ?? null;
+      return data ?? null;
     },
 
     async save(
@@ -400,24 +394,26 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
     },
 
     async remove(id: string): Promise<void> {
-      const { error } = await sb.from("invoices").delete().eq("id", id).eq("org_id", orgId);
+      const res = await sb.from("invoices").delete().eq("id", id).eq("org_id", orgId).select("id");
       // The database keeps card payments, so an invoice someone has paid by card can't be deleted (review S7).
-      if (error?.code === "23503")
+      if (res.error?.code === "23503")
         throw new Error("This invoice has a card payment against it, so it can't be deleted.");
-      fail(error);
+      changed(res);
     },
 
     async setExported(ids: string[], exported: boolean): Promise<void> {
       if (!ids.length) return;
-      const { error } = await sb
-        .from("invoices")
-        .update({
-          status: exported ? "exported" : "draft",
-          exported_at: exported ? new Date().toISOString() : null,
-        })
-        .in("id", ids)
-        .eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb
+          .from("invoices")
+          .update({
+            status: exported ? "exported" : "draft",
+            exported_at: exported ? new Date().toISOString() : null,
+          })
+          .in("id", ids)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
 
     async create(a: {
@@ -429,24 +425,23 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
       accounts: AccountsSettings;
       auto: boolean;
     }): Promise<string> {
-      const { data, error } = await sb.rpc("create_invoice", {
-        p_org: orgId,
-        p_client: a.clientId,
-        p_job: a.jobId,
-        p_date: a.date,
-        p_due_date: addDays(a.date, Number(a.accounts.payment_days) || 0),
-        p_reference: a.reference,
-        p_vat: a.accounts.vat_registered,
-        p_lines: a.lines,
-        p_auto: a.auto,
-      });
-      fail(error);
-      return data as string;
+      return one(
+        await sb.rpc("create_invoice", {
+          p_org: orgId,
+          p_client: a.clientId,
+          p_job: a.jobId,
+          p_date: a.date,
+          p_due_date: addDays(a.date, Number(a.accounts.payment_days) || 0),
+          p_reference: a.reference,
+          p_vat: a.accounts.vat_registered,
+          p_lines: a.lines,
+          p_auto: a.auto,
+        }),
+      );
     },
 
     async setBilling(jobId: string, billing: "plan" | "pending"): Promise<void> {
-      const { error } = await sb.from("jobs").update({ billing }).eq("id", jobId).eq("org_id", orgId);
-      fail(error);
+      changed(await sb.from("jobs").update({ billing }).eq("id", jobId).eq("org_id", orgId).select("id"));
     },
 
     async pricing(): Promise<PricingData> {
@@ -459,7 +454,7 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
       fail(materials.error);
       return {
         prices: toPriceList(prices),
-        materials: (materials.data ?? []) as MaterialRow[],
+        materials: materials.data ?? [],
         materialPrices,
         accounts,
       };
@@ -485,7 +480,7 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
         .order("date", { ascending: false })
         .limit(200);
       fail(error);
-      return (data ?? []) as never;
+      return data ?? [];
     },
 
     /** What drafting one job needs. */
@@ -498,7 +493,7 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
       ]);
       fail(sys.error);
       fail(units.error);
-      const system = sys.data as SystemRow;
+      const system = one(sys);
       const [cl, billing] = await Promise.all([
         sb.from("clients").select("*").eq("id", system.client_id).maybeSingle(),
         api.clientBilling(system.client_id),
@@ -506,10 +501,10 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
       fail(cl.error);
       return {
         system,
-        units: (units.data ?? []) as UnitRow[],
+        units: units.data ?? [],
         quote,
         record: rec,
-        client: (cl.data as ClientRow | null) ?? null,
+        client: cl.data ?? null,
         billing,
       };
     },
@@ -550,7 +545,8 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
     async connection(): Promise<AccountsConnection | null> {
       const { data, error } = await sb.rpc("accounts_connection", { p_org: orgId });
       fail(error);
-      return ((data as AccountsConnection[] | null) ?? [])[0] ?? null;
+      const c = (data ?? [])[0];
+      return c && (c.system === "xero" || c.system === "quickbooks") ? { ...c, system: c.system } : null;
     },
 
     /** Asks the server where to send the owner to approve the connection. */
@@ -590,9 +586,7 @@ export function invoicesApi(sb: SupabaseClient, orgId: string) {
       ]);
       fail(cl.error);
       const billing = new Map(bl.map((b) => [b.client_id, b]));
-      const clients = new Map(
-        ((cl.data ?? []) as ClientRow[]).map((c) => [c.id, toClient(c, billing.get(c.id))]),
-      );
+      const clients = new Map((cl.data ?? []).map((c) => [c.id, toClient(c, billing.get(c.id))]));
       const st = toAccountsSettings(accounts);
       return {
         csv: exportInvoicesCsv(list.map(toInvoice), st, (id) => clients.get(id ?? "")),

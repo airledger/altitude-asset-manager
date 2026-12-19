@@ -1,6 +1,7 @@
 // Import (spec: switching from other software): read a spreadsheet saved as CSV, match its columns to Air Ledger's,
 // check every row, and send it to import_rows in batches. Each import can be undone.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
+import { built, one } from "./db";
 
 /** Air Ledger's fields a column can fill, in the order they're shown. */
 export const FIELDS = [
@@ -225,13 +226,13 @@ const INDOOR_TYPES: [RegExp, string][] = [
   [/suspend|under.?ceiling/i, "Ceiling suspended"],
 ];
 
-export interface ImportRow {
+export type ImportRow = {
   client: Record<string, string>;
   system: Record<string, string | number | null>;
   unit: Record<string, string | number | null> | null;
   last_service: string | null;
-}
-export interface Checked {
+};
+export type Checked = {
   rows: ImportRow[];
   /** Row numbers as people see them in their spreadsheet (heading is row 1). */
   problems: { row: number; message: string }[];
@@ -239,7 +240,7 @@ export interface Checked {
   systems: number;
   units: number;
   services: number;
-}
+};
 
 /** Turns the file's rows into what import_rows takes, and lists anything that needs fixing first. */
 export function checkRows(data: string[][], map: Mapping): Checked {
@@ -374,7 +375,7 @@ export function templateRows(): string[][] {
   ];
 }
 
-export interface ImportRecord {
+export type ImportRecord = {
   id: string;
   file_name: string;
   clients: number;
@@ -383,11 +384,13 @@ export interface ImportRecord {
   jobs: number;
   created_at: string;
   undone_at: string | null;
-}
+};
 
 const BATCH = 250;
 
-export function importApi(sb: SupabaseClient, orgId: string) {
+export function importApi(sb: Db, orgId: string) {
+  /** What import_rows returns for each batch (a JSON document it builds). */
+  type ImportBatch = { import: string; clients: number; systems: number; units: number; jobs: number };
   return {
     /** Sends the rows in batches; `progress` hears how many are done. Returns the import's id and totals. */
     async run(
@@ -410,7 +413,7 @@ export function importApi(sb: SupabaseClient, orgId: string) {
               ? error.message
               : `${error.message}. The first ${i} rows went in; undo the import below to start again.`,
           );
-        const r = data as { import: string; clients: number; systems: number; units: number; jobs: number };
+        const r: ImportBatch = built<ImportBatch>(one({ data, error: null }));
         id = r.import;
         total.clients += r.clients;
         total.systems += r.systems;
@@ -428,7 +431,7 @@ export function importApi(sb: SupabaseClient, orgId: string) {
         .order("created_at", { ascending: false })
         .limit(20);
       if (error) throw new Error(error.message);
-      return (data as ImportRecord[] | null) ?? [];
+      return data ?? [];
     },
     async undo(id: string): Promise<void> {
       const { error } = await sb.rpc("undo_import", { p_import: id });

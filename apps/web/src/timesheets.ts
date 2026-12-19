@@ -1,17 +1,14 @@
 // Timesheets (part 2): each person on a job taps Set off, Arrived and Finished. Travel is set off to arrived,
 // time on site is arrived to finished. Owners see the hours per person per week and can correct them.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Row } from "./supabase";
+import { changed, fail, rows } from "./db";
 
 export type Stage = "travel" | "arrived" | "left";
 
-export interface JobTime {
-  job_id: string;
-  user_id: string;
-  name: string;
-  travel_at: string | null;
-  arrived_at: string | null;
-  left_at: string | null;
-}
+export type JobTime = Pick<
+  Row<"job_times">,
+  "job_id" | "user_id" | "name" | "travel_at" | "arrived_at" | "left_at"
+>;
 
 /** A timesheet row with the job it's for. */
 export interface TimesheetRow extends JobTime {
@@ -21,10 +18,6 @@ export interface TimesheetRow extends JobTime {
     systems: { name: string; clients: { name: string } | null } | null;
   } | null;
 }
-
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
 
 /** Hours between two times, to the nearest minute; 0 when either is missing. */
 export function hoursBetween(from: string | null, to: string | null): number {
@@ -106,13 +99,11 @@ export function timesheetCsvRows(rows: TimesheetRow[]): string[][] {
   ];
 }
 
-export function timesApi(sb: SupabaseClient, orgId: string) {
+export function timesApi(sb: Db, orgId: string) {
   const cols = "job_id, user_id, name, travel_at, arrived_at, left_at";
   return {
     async forJob(jobId: string): Promise<JobTime[]> {
-      const { data, error } = await sb.from("job_times").select(cols).eq("job_id", jobId).order("name");
-      fail(error);
-      return (data ?? []) as JobTime[];
+      return rows(await sb.from("job_times").select(cols).eq("job_id", jobId).order("name"));
     },
     /** The signed-in person's tap, at the time it was made. */
     async clock(jobId: string, stage: Stage, at: string, name: string): Promise<void> {
@@ -121,13 +112,15 @@ export function timesApi(sb: SupabaseClient, orgId: string) {
     },
     /** Owners correct someone's times. */
     async correct(t: JobTime): Promise<void> {
-      const { error } = await sb
-        .from("job_times")
-        .update({ travel_at: t.travel_at, arrived_at: t.arrived_at, left_at: t.left_at })
-        .eq("org_id", orgId)
-        .eq("job_id", t.job_id)
-        .eq("user_id", t.user_id);
-      fail(error);
+      changed(
+        await sb
+          .from("job_times")
+          .update({ travel_at: t.travel_at, arrived_at: t.arrived_at, left_at: t.left_at })
+          .eq("org_id", orgId)
+          .eq("job_id", t.job_id)
+          .eq("user_id", t.user_id)
+          .select("job_id"),
+      );
     },
     /** Everyone's times that started in [from, to) (ISO dates). */
     async week(from: string, to: string): Promise<TimesheetRow[]> {
@@ -139,7 +132,7 @@ export function timesApi(sb: SupabaseClient, orgId: string) {
         .lt("arrived_at", new Date(`${to}T00:00:00`).toISOString())
         .order("arrived_at");
       fail(error);
-      return (data ?? []) as unknown as TimesheetRow[];
+      return data ?? [];
     },
   };
 }

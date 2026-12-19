@@ -1,17 +1,18 @@
 // Customer portal (part 2). Customers only ever reach the business's records through the portal_* database
 // functions, which check they belong to the client first; the business's own side (invites, requests) goes
 // through the normal tables with row-level security.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db } from "./supabase";
+import { built, changed, fail, one, rows } from "./db";
 
-export interface MyPortal {
+export type MyPortal = {
   client_id: string;
   client_name: string;
   org_id: string;
   org_name: string;
   logo_url: string | null;
-}
+};
 
-export interface PortalVisit {
+export type PortalVisit = {
   id: string;
   date: string | null;
   time: string | null;
@@ -21,9 +22,9 @@ export interface PortalVisit {
   engineer: string;
   customer_response: "accepted" | "change" | null;
   customer_note: string;
-}
+};
 
-export interface PortalRequest {
+export type PortalRequest = {
   id: string;
   kind: string;
   message: string;
@@ -32,9 +33,9 @@ export interface PortalRequest {
   reply: string;
   created_at: string;
   site: string | null;
-}
+};
 
-export interface PortalOverview {
+export type PortalOverview = {
   business: { name: string; logo_url: string | null; phone: string; email: string; self_booking: boolean };
   client: { id: string; name: string };
   sites: {
@@ -72,20 +73,20 @@ export interface PortalOverview {
     visit_type: string;
   }[];
   requests: PortalRequest[];
-}
+};
 
-export interface Slot {
+export type Slot = {
   day: string;
   part: "am" | "pm";
-}
+};
 
 /** The business's side: who has access to a client's portal, and links not yet used. */
-export interface PortalAccess {
+export type PortalAccess = {
   users: { user_id: string; email: string; created_at: string }[];
   invites: { code: string; email: string; created_at: string; expires_at: string }[];
-}
+};
 
-export interface OpenRequest {
+export type OpenRequest = {
   id: string;
   client_id: string;
   system_id: string | null;
@@ -95,13 +96,9 @@ export interface OpenRequest {
   created_at: string;
   clients: { name: string } | null;
   systems: { name: string; site_postcode: string } | null;
-}
-
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
 };
 
-export function portalApi(sb: SupabaseClient) {
+export function portalApi(sb: Db) {
   const notify = (body: Record<string, string>) =>
     void Promise.resolve()
       .then(() => sb.functions.invoke("portal-notify", { body }))
@@ -110,32 +107,25 @@ export function portalApi(sb: SupabaseClient) {
   return {
     // ---------- customers ----------
     async mine(): Promise<MyPortal[]> {
-      const { data, error } = await sb.rpc("my_portals");
-      fail(error);
-      return (data ?? []) as MyPortal[];
+      return rows(await sb.rpc("my_portals"));
     },
     async inviteInfo(code: string): Promise<{ orgName: string; clientName: string; email: string } | null> {
       const { data, error } = await sb.rpc("portal_invite_info", { p_code: code });
       fail(error);
-      const row = (
-        data as { valid: boolean; org_name: string; client_name: string; email: string }[] | null
-      )?.[0];
+      const row = (data ?? [])[0];
       return row?.valid ? { orgName: row.org_name, clientName: row.client_name, email: row.email } : null;
     },
     async accept(code: string): Promise<string> {
-      const { data, error } = await sb.rpc("accept_portal_invite", { p_code: code });
-      fail(error);
-      return data as string;
+      return one(await sb.rpc("accept_portal_invite", { p_code: code }));
     },
     async overview(clientId: string): Promise<PortalOverview> {
-      const { data, error } = await sb.rpc("portal_overview", { p_client: clientId });
-      fail(error);
-      return data as PortalOverview;
+      // A JSON document the database builds (public.portal_overview, tested in supabase/tests/11_portal.sql);
+      // PortalOverview is its shape.
+      return built<PortalOverview>(one(await sb.rpc("portal_overview", { p_client: clientId })));
     },
     async slots(clientId: string): Promise<Slot[]> {
-      const { data, error } = await sb.rpc("portal_slots", { p_client: clientId });
-      fail(error);
-      return (data ?? []) as Slot[];
+      const all = rows(await sb.rpc("portal_slots", { p_client: clientId }));
+      return all.flatMap((s) => (s.part === "am" || s.part === "pm" ? [{ day: s.day, part: s.part }] : []));
     },
     async request(a: {
       clientId: string;
@@ -154,8 +144,7 @@ export function portalApi(sb: SupabaseClient) {
         p_slot_date: a.slot?.day ?? null,
         p_slot_part: a.slot?.part ?? null,
       });
-      fail(error);
-      const out = data as { request: string; job: string | null };
+      const out = built<{ request: string; job: string | null }>(one({ data, error }));
       notify({ request: out.request });
       return out;
     },
@@ -170,7 +159,7 @@ export function portalApi(sb: SupabaseClient) {
     async reportUrl(path: string): Promise<string> {
       const { data, error } = await sb.storage.from("photos").createSignedUrl(path, 600);
       fail(error);
-      return (data as { signedUrl: string }).signedUrl;
+      return one({ data, error }).signedUrl;
     },
 
     // ---------- the business ----------
@@ -197,21 +186,20 @@ export function portalApi(sb: SupabaseClient) {
       };
     },
     async createInvite(clientId: string, email: string): Promise<string> {
-      const { data, error } = await sb.rpc("create_portal_invite", { p_client: clientId, p_email: email });
-      fail(error);
-      return data as string;
+      return one(await sb.rpc("create_portal_invite", { p_client: clientId, p_email: email }));
     },
     async removeAccess(clientId: string, userId: string): Promise<void> {
-      const { error } = await sb
-        .from("portal_users")
-        .delete()
-        .eq("client_id", clientId)
-        .eq("user_id", userId);
-      fail(error);
+      changed(
+        await sb
+          .from("portal_users")
+          .delete()
+          .eq("client_id", clientId)
+          .eq("user_id", userId)
+          .select("user_id"),
+      );
     },
     async cancelInvite(code: string): Promise<void> {
-      const { error } = await sb.from("portal_invites").delete().eq("code", code);
-      fail(error);
+      changed(await sb.from("portal_invites").delete().eq("code", code).select("code"));
     },
     async bookingSettings(orgId: string): Promise<{ self_booking: boolean; slots: number }> {
       const { data, error } = await sb
@@ -243,14 +231,16 @@ export function portalApi(sb: SupabaseClient) {
         .order("created_at")
         .limit(50);
       fail(error);
-      return (data ?? []) as never;
+      return data ?? [];
     },
     async decline(requestId: string, reply: string): Promise<void> {
-      const { error } = await sb
-        .from("service_requests")
-        .update({ status: "declined", reply })
-        .eq("id", requestId);
-      fail(error);
+      changed(
+        await sb
+          .from("service_requests")
+          .update({ status: "declined", reply })
+          .eq("id", requestId)
+          .select("id"),
+      );
     },
   };
 }

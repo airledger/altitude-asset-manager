@@ -21,13 +21,13 @@ interface FilesystemPlugin {
 interface SharePlugin {
   share(o: { title?: string; files?: string[] }): Promise<unknown>;
 }
-export interface Reminder {
+export type Reminder = {
   id: number;
   title: string;
   body: string;
   schedule: { at: Date; allowWhileIdle: boolean };
   extra: { hash: string };
-}
+};
 interface NotificationsPlugin {
   checkPermissions(): Promise<{ display: string }>;
   requestPermissions(): Promise<{ display: string }>;

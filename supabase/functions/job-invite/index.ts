@@ -10,6 +10,7 @@
 // Secrets: RESEND_API_KEY (required), INVITE_FROM (optional, default jobs@airledger.co.uk).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { json, serve } from "../_shared/http.ts";
+import type { Database } from "../_shared/database.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
@@ -139,10 +140,10 @@ serve(async (req) => {
   const key = Deno.env.get("RESEND_API_KEY");
   if (!key) return json({ error: "Email isn't set up yet (RESEND_API_KEY missing)" }, 503);
   const url = Deno.env.get("SUPABASE_URL")!;
-  const sb = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const sb = createClient<Database>(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
   });
-  const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const admin = createClient<Database>(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const {
     data: { user },
   } = await sb.auth.getUser();

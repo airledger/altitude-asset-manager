@@ -1,9 +1,11 @@
 // Clients, installs (systems) and units: the typed tables from stage 2. Rows keep the database's column names;
 // toDomain() turns a system into the shape packages/domain's rules read.
 import type { EquipmentModel } from "./catalogue";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { StickerDesign } from "./sticker";
+import type { Db, Insert, Json, Row, Update } from "./supabase";
 import type { Settings, System } from "@airledger/domain";
 import { isNetworkError, keepDocument, savedDocument } from "./offline";
+import { changed, fail, maybe, one, rows } from "./db";
 
 export const PREFERRED_CONTACT = ["Email", "Phone", "Text message", "WhatsApp"] as const;
 export const INDOOR_TYPES = [
@@ -17,40 +19,42 @@ export const INDOOR_TYPES = [
 export const FILTER_TYPES = ["Washable", "Replaceable", "None"] as const;
 export const CONTROLLERS = ["Wireless remote", "Wired controller", "Wi-Fi / app", "None"] as const;
 
-export interface ClientRow {
-  id: string;
-  name: string;
-  contact_name: string;
-  phone: string;
-  email: string;
-  preferred_contact: string;
-  billing_address: string;
-  postcode: string;
-  on_service_plan: boolean;
-  reminders_opt_in: boolean;
-  notes: string;
-}
+export type ClientRow = Pick<
+  Row<"clients">,
+  | "id"
+  | "name"
+  | "contact_name"
+  | "phone"
+  | "email"
+  | "preferred_contact"
+  | "billing_address"
+  | "postcode"
+  | "on_service_plan"
+  | "reminders_opt_in"
+  | "notes"
+>;
 
-export interface SystemRow {
-  id: string;
-  client_id: string;
-  name: string;
-  site_address: string;
-  site_postcode: string;
-  install_date: string | null;
-  commissioned_by: string;
-  service_interval_months: number | null;
-  warranty_years: number | null;
-  refrigerant: string;
-  gwp: number | null;
-  factory_charge_kg: number | null;
-  added_charge_kg: number | null;
-  hermetic: boolean;
-  leak_detection: boolean;
-  access_notes: string;
-  notes: string;
-  inactive: boolean;
-}
+export type SystemRow = Pick<
+  Row<"systems">,
+  | "id"
+  | "client_id"
+  | "name"
+  | "site_address"
+  | "site_postcode"
+  | "install_date"
+  | "commissioned_by"
+  | "service_interval_months"
+  | "warranty_years"
+  | "refrigerant"
+  | "gwp"
+  | "factory_charge_kg"
+  | "added_charge_kg"
+  | "hermetic"
+  | "leak_detection"
+  | "access_notes"
+  | "notes"
+  | "inactive"
+>;
 
 export const SITE_RECORD_KINDS = [
   "Site note",
@@ -61,75 +65,71 @@ export const SITE_RECORD_KINDS = [
   "Customer request",
 ] as const;
 
-export interface SiteRecordRow {
-  id: string;
-  system_id: string;
-  unit_id: string | null;
-  kind: string;
-  date: string;
-  author: string;
-  text: string;
-  photo_file_ids: string[];
-}
+export type SiteRecordRow = Pick<
+  Row<"site_records">,
+  "id" | "system_id" | "unit_id" | "kind" | "date" | "author" | "text" | "photo_file_ids"
+>;
 
-export interface UnitRow {
-  id: string;
-  /** Numbered 1, 2, 3… within the business by the database. */
-  asset_no: number;
-  sticker_code: string;
-  system_id: string;
-  role: "outdoor" | "indoor";
-  indoor_type: string | null;
-  manufacturer: string;
-  model: string;
-  serial: string;
-  capacity_kw: number | null;
-  location: string;
-  filter_type: string | null;
-  controller: string | null;
-  condensate_pump: boolean;
-  from_sticker: boolean;
-  notes: string;
-  /** Blank means the install's warranty end (install date + warranty years). */
-  warranty_end: string | null;
-  warranty_registered: boolean;
-  warranty_ref: string;
-  created_at?: string;
-}
+/**
+ * `asset_no`: Numbered 1, 2, 3… within the business by the database.
+ * `warranty_end`: Blank means the install's warranty end (install date + warranty years).
+ */
+export type UnitRow = Pick<
+  Row<"units">,
+  | "id"
+  | "asset_no"
+  | "sticker_code"
+  | "system_id"
+  | "role"
+  | "indoor_type"
+  | "manufacturer"
+  | "model"
+  | "serial"
+  | "capacity_kw"
+  | "location"
+  | "filter_type"
+  | "controller"
+  | "condensate_pump"
+  | "from_sticker"
+  | "notes"
+  | "warranty_end"
+  | "warranty_registered"
+  | "warranty_ref"
+  | "created_at"
+>;
 
 /** A document uploaded against an install, and optionally one of its units. */
-export interface DocumentRow {
-  id: string;
-  system_id: string;
-  unit_id: string | null;
-  /** A risk assessment for one job only (others are for every job at the install). */
-  job_id?: string | null;
-  kind: "warranty" | "rams" | "other";
-  name: string;
-  file_id: string;
-  created_at: string;
-}
+/**
+ * `job_id`: A risk assessment for one job only (others are for every job at the install).
+ */
+export type DocumentRow = Pick<
+  Row<"documents">,
+  "id" | "system_id" | "unit_id" | "job_id" | "kind" | "name" | "file_id" | "created_at"
+>;
 
-export const DOCUMENT_KINDS = {
+/** A label for every kind the database allows (documents.kind). */
+export const DOCUMENT_KINDS: Record<DocumentRow["kind"], string> = {
   warranty: "Warranty",
   rams: "Risk assessment (RAMS)",
+  insurance: "Insurance",
+  certificate: "Certificate",
   other: "Other",
-} as const;
+};
 
 /** Someone saying they've read a risk assessment before starting a job. */
-export interface RamsSignoff {
+export type RamsSignoff = {
   document_id: string;
   job_id: string;
   user_id: string;
   name: string;
   signed_at: string;
-}
+};
 
 /** A job's risk assessments (the install's and the job's own), each with who has signed it for this job. */
-export interface JobRams {
+export type JobRams = {
   doc: DocumentRow;
   signed: RamsSignoff[];
-}
+};
 
 /** A unit's warranty end: its own, or else the install's. */
 export const unitWarrantyEnd = (u: Pick<UnitRow, "warranty_end">, installEnd: string | null) =>
@@ -160,42 +160,31 @@ export const PROFILE_FIELDS = [
   "fgas_cert",
 ] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
-export type Profile = Record<ProfileField, string> & { app_url: string; sticker_design: unknown };
+/** `sticker_design` is as stored: read it with readDesign, which checks it. */
+export type Profile = Record<ProfileField, string> & { app_url: string; sticker_design: Json };
 
-export interface StickerBatch {
-  id: string;
-  quantity: number;
-  design: unknown;
-  note: string;
-  created_at: string;
-}
+/**
+ * `design`: As stored: read it with readDesign.
+ */
+export type StickerBatch = Pick<Row<"sticker_batches">, "id" | "quantity" | "design" | "note" | "created_at">;
 
 /** The settings the due-date rules read. */
-export interface RuleSettings {
-  default_interval_months: number;
-  reminder_lead_days: number;
-  chase_after_days: number;
-  warranty_years: number;
-  phone: string;
-  app_url: string;
-}
+export type RuleSettings = Pick<
+  Row<"org_settings">,
+  | "default_interval_months"
+  | "reminder_lead_days"
+  | "chase_after_days"
+  | "warranty_years"
+  | "phone"
+  | "app_url"
+>;
 
-export interface ContactLogRow {
-  id: string;
-  system_id: string;
-  date: string;
-  method: string;
-  note: string;
-}
+export type ContactLogRow = Pick<Row<"contact_logs">, "id" | "system_id" | "date" | "method" | "note">;
 
-export interface ReminderSettings {
-  email_subject: string;
-  email_body: string;
-  sms_body: string;
-  phone: string;
-  default_engineer: string;
-  trading_as: string;
-}
+export type ReminderSettings = Pick<
+  Row<"org_settings">,
+  "email_subject" | "email_body" | "sms_body" | "phone" | "default_engineer" | "trading_as"
+>;
 
 /** The live app's wording, used until a business writes its own (Business settings). */
 export const DEFAULT_TEMPLATES = {
@@ -211,10 +200,6 @@ export const fillTemplate = (t: string, map: Record<string, string>) =>
   t.replace(/\{(\w+)\}/g, (m, k: string) => map[k] ?? m);
 
 export type New<T> = Omit<T, "id"> & { id?: string | undefined };
-
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
 
 export function toDomain(s: SystemRow): System {
   return {
@@ -246,22 +231,43 @@ export function toSettings(r: RuleSettings | null): Settings {
   };
 }
 
-export function assets(sb: SupabaseClient, orgId: string) {
-  async function save(
-    table: string,
-    row: { id?: string | undefined } & Record<string, unknown>,
+export function assets(sb: Db, orgId: string) {
+  type Saved = "clients" | "systems" | "units" | "site_records";
+  /** Adds a whole row to this business (no id), or replaces one of its rows (with an id). Returns the row's id. */
+  async function save<T extends Saved>(
+    table: T,
+    row: Omit<Insert<T>, "org_id" | "id"> & { id?: string | undefined },
   ): Promise<string> {
     const { id, ...fields } = row;
+    // postgrest-js can't type a query on a table chosen by a type parameter, so it's typed as one of them here;
+    // the signature above is what checks each caller's row against its own table.
+    const t = sb.from(table as "clients");
     const q = id
-      ? sb.from(table).update(fields).eq("id", id).eq("org_id", orgId).select("id").single()
-      : sb
-          .from(table)
-          .insert({ ...fields, org_id: orgId })
+      ? t
+          .update(fields as Update<"clients">)
+          .eq("id", id)
+          .eq("org_id", orgId)
+          .select("id")
+          .single()
+      : t
+          .insert({ ...(fields as Omit<Insert<"clients">, "org_id">), org_id: orgId })
           .select("id")
           .single();
     const { data, error } = await q;
     fail(error);
-    return (data as { id: string }).id;
+    if (!data) throw new Error("That record wasn't saved. Reload and try again.");
+    return data.id;
+  }
+  /** Changes some fields of one of this business's rows. */
+  async function change<T extends Saved>(table: T, id: string, fields: Omit<Update<T>, "org_id" | "id">) {
+    const { data, error } = await sb
+      .from(table as "clients")
+      .update(fields as Update<"clients">)
+      .eq("id", id)
+      .eq("org_id", orgId)
+      .select("id");
+    fail(error);
+    if (!data?.length) throw new Error("That record wasn't saved. Reload and try again.");
   }
 
   return {
@@ -278,34 +284,25 @@ export function assets(sb: SupabaseClient, orgId: string) {
     },
 
     async client(id: string): Promise<ClientRow | null> {
-      const { data, error } = await sb.from("clients").select("*").eq("id", id).maybeSingle();
-      fail(error);
-      return data as ClientRow | null;
+      return maybe(await sb.from("clients").select("*").eq("id", id).maybeSingle());
     },
 
     saveClient: (row: New<ClientRow>) => save("clients", row),
 
     async systems(clientId: string): Promise<SystemRow[]> {
-      const { data, error } = await sb
-        .from("systems")
-        .select("*")
-        .eq("client_id", clientId)
-        .is("deleted_at", null)
-        .order("name");
-      fail(error);
-      return (data ?? []) as SystemRow[];
+      return rows(
+        await sb.from("systems").select("*").eq("client_id", clientId).is("deleted_at", null).order("name"),
+      );
     },
 
     async system(id: string): Promise<SystemRow | null> {
-      const { data, error } = await sb.from("systems").select("*").eq("id", id).maybeSingle();
-      fail(error);
-      return data as SystemRow | null;
+      return maybe(await sb.from("systems").select("*").eq("id", id).maybeSingle());
     },
 
     saveSystem: (row: New<SystemRow>) => save("systems", row),
     /** Sets the install's refrigerant and factory charge from a unit picked out of the catalogue. */
     setSystemGas: (id: string, refrigerant: string, charge: number | null) =>
-      save("systems", { id, refrigerant, ...(charge != null ? { factory_charge_kg: charge } : {}) }),
+      change("systems", id, { refrigerant, ...(charge != null ? { factory_charge_kg: charge } : {}) }),
 
     /** Air Ledger's equipment list plus the business's own models. */
     async equipment(): Promise<EquipmentModel[]> {
@@ -325,33 +322,22 @@ export function assets(sb: SupabaseClient, orgId: string) {
     },
 
     async units(systemId: string): Promise<UnitRow[]> {
-      const { data, error } = await sb
-        .from("units")
-        .select("*")
-        .eq("system_id", systemId)
-        .order("created_at");
-      fail(error);
-      return (data ?? []) as UnitRow[];
+      return rows(await sb.from("units").select("*").eq("system_id", systemId).order("created_at"));
     },
 
     async unitByCode(code: string): Promise<UnitRow | null> {
-      const { data, error } = await sb
-        .from("units")
-        .select("*")
-        .eq("org_id", orgId)
-        .eq("sticker_code", code)
-        .maybeSingle();
-      fail(error);
-      return data as UnitRow | null;
+      return maybe(
+        await sb.from("units").select("*").eq("org_id", orgId).eq("sticker_code", code).maybeSingle(),
+      );
     },
 
     /** A new unit without a pre-printed sticker gets a code reserved on the server, so it's unique. */
-    async saveUnit(row: New<Omit<UnitRow, "asset_no">>): Promise<string> {
+    async saveUnit(row: New<Omit<UnitRow, "asset_no" | "created_at">>): Promise<string> {
       let code = row.sticker_code;
       if (!row.id && !code) {
         const { data, error } = await sb.rpc("reserve_stickers", { p_org: orgId, p_count: 1 });
         fail(error);
-        code = (data as string[])[0] ?? "";
+        code = (data ?? [])[0] ?? "";
       }
       const indoor = row.role === "indoor";
       await save("units", {
@@ -375,7 +361,7 @@ export function assets(sb: SupabaseClient, orgId: string) {
         .eq("org_id", orgId)
         .order("created_at", { ascending: false });
       fail(error);
-      return (data ?? []) as unknown as StickerRow[];
+      return data ?? [];
     },
 
     /** How many codes this business has reserved in all (printed, ordered or put on units). */
@@ -390,9 +376,7 @@ export function assets(sb: SupabaseClient, orgId: string) {
 
     /** Reserves new sticker codes for printing (1–210 for anyone, up to 5,000 for owners). */
     async reserveStickers(count: number): Promise<string[]> {
-      const { data, error } = await sb.rpc("reserve_stickers", { p_org: orgId, p_count: count });
-      fail(error);
-      return data as string[];
+      return one(await sb.rpc("reserve_stickers", { p_org: orgId, p_count: count }));
     },
 
     /** Installs to pick from when registering a sticker: newest first, with the client's name. */
@@ -409,21 +393,20 @@ export function assets(sb: SupabaseClient, orgId: string) {
     },
 
     async siteRecords(systemId: string): Promise<SiteRecordRow[]> {
-      const { data, error } = await sb
-        .from("site_records")
-        .select("id, system_id, unit_id, kind, date, author, text, photo_file_ids")
-        .eq("system_id", systemId)
-        .order("date", { ascending: false })
-        .order("created_at", { ascending: false });
-      fail(error);
-      return (data ?? []) as SiteRecordRow[];
+      return rows(
+        await sb
+          .from("site_records")
+          .select("id, system_id, unit_id, kind, date, author, text, photo_file_ids")
+          .eq("system_id", systemId)
+          .order("date", { ascending: false })
+          .order("created_at", { ascending: false }),
+      );
     },
 
     saveSiteRecord: (row: New<SiteRecordRow>) => save("site_records", row),
 
     async deleteSiteRecord(id: string): Promise<void> {
-      const { error } = await sb.from("site_records").delete().eq("id", id).eq("org_id", orgId);
-      fail(error);
+      changed(await sb.from("site_records").delete().eq("id", id).eq("org_id", orgId).select("id"));
     },
 
     /** Uploads a photo into the business's own folder and records it. Returns the file id. */
@@ -445,18 +428,17 @@ export function assets(sb: SupabaseClient, orgId: string) {
         })
         .select("id")
         .single();
-      fail(error);
-      return (data as { id: string }).id;
+      return one({ data, error }).id;
     },
 
     async documents(systemId: string): Promise<DocumentRow[]> {
-      const { data, error } = await sb
-        .from("documents")
-        .select("id, system_id, unit_id, job_id, kind, name, file_id, created_at")
-        .eq("system_id", systemId)
-        .order("created_at", { ascending: false });
-      fail(error);
-      return (data ?? []) as DocumentRow[];
+      return rows(
+        await sb
+          .from("documents")
+          .select("id, system_id, unit_id, job_id, kind, name, file_id, created_at")
+          .eq("system_id", systemId)
+          .order("created_at", { ascending: false }),
+      );
     },
 
     /** Uploads a document (PDF or photo) into the business's folder and files it against the install. */
@@ -493,7 +475,7 @@ export function assets(sb: SupabaseClient, orgId: string) {
         job_id: jobId,
         kind,
         name: file.name.trim() || "Document",
-        file_id: (f.data as { id: string }).id,
+        file_id: one(f).id,
       });
       fail(error);
     },
@@ -515,8 +497,8 @@ export function assets(sb: SupabaseClient, orgId: string) {
       ]);
       fail(docs.error);
       fail(signed.error);
-      const all = (signed.data ?? []) as RamsSignoff[];
-      return ((docs.data ?? []) as DocumentRow[]).map((doc) => ({
+      const all = signed.data ?? [];
+      return (docs.data ?? []).map((doc) => ({
         doc,
         signed: all.filter((x) => x.document_id === doc.id),
       }));
@@ -548,9 +530,7 @@ export function assets(sb: SupabaseClient, orgId: string) {
       try {
         const f = await sb.from("files").select("path").eq("id", fileId).single();
         fail(f.error);
-        const { data, error } = await sb.storage
-          .from("photos")
-          .createSignedUrl((f.data as { path: string }).path, 600);
+        const { data, error } = await sb.storage.from("photos").createSignedUrl(one(f).path, 600);
         fail(error);
         return data?.signedUrl ?? "";
       } catch (e) {
@@ -569,9 +549,8 @@ export function assets(sb: SupabaseClient, orgId: string) {
     async deleteDocument(d: DocumentRow): Promise<void> {
       const f = await sb.from("files").select("path").eq("id", d.file_id).maybeSingle();
       fail(f.error);
-      const { error } = await sb.from("files").delete().eq("id", d.file_id).eq("org_id", orgId);
-      fail(error);
-      const path = (f.data as { path: string } | null)?.path;
+      changed(await sb.from("files").delete().eq("id", d.file_id).eq("org_id", orgId).select("id"));
+      const path = f.data?.path;
       if (path) await sb.storage.from("photos").remove([path]);
     },
 
@@ -595,12 +574,14 @@ export function assets(sb: SupabaseClient, orgId: string) {
 
     /** Moves a unit onto a new sticker (the old one was lost or damaged). The unit keeps all its history. */
     async replaceSticker(unitId: string, code: string): Promise<void> {
-      const { error } = await sb
-        .from("units")
-        .update({ sticker_code: code, from_sticker: true })
-        .eq("id", unitId)
-        .eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb
+          .from("units")
+          .update({ sticker_code: code, from_sticker: true })
+          .eq("id", unitId)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
 
     /** The business's contact details and saved sticker design. */
@@ -620,7 +601,7 @@ export function assets(sb: SupabaseClient, orgId: string) {
     },
 
     /** Owner only (the database refuses anyone else). */
-    async saveProfile(fields: Partial<Record<ProfileField, string>> & { sticker_design?: unknown }) {
+    async saveProfile(fields: Partial<Record<ProfileField, string>> & { sticker_design?: StickerDesign }) {
       const { data, error } = await sb
         .from("org_settings")
         .update(fields)
@@ -631,25 +612,25 @@ export function assets(sb: SupabaseClient, orgId: string) {
     },
 
     async stickerBatches(): Promise<StickerBatch[]> {
-      const { data, error } = await sb
-        .from("sticker_batches")
-        .select("id, quantity, design, note, created_at")
-        .eq("org_id", orgId)
-        .order("created_at", { ascending: false });
-      fail(error);
-      return (data ?? []) as StickerBatch[];
+      return rows(
+        await sb
+          .from("sticker_batches")
+          .select("id, quantity, design, note, created_at")
+          .eq("org_id", orgId)
+          .order("created_at", { ascending: false }),
+      );
     },
 
     /** Owner only: reserves `count` new codes as one batch, printed in `design`. Returns the batch id. */
-    async createStickerBatch(count: number, design: unknown, note: string): Promise<string> {
-      const { data, error } = await sb.rpc("create_sticker_batch", {
-        p_org: orgId,
-        p_count: count,
-        p_design: design,
-        p_note: note,
-      });
-      fail(error);
-      return data as string;
+    async createStickerBatch(count: number, design: StickerDesign, note: string): Promise<string> {
+      return one(
+        await sb.rpc("create_sticker_batch", {
+          p_org: orgId,
+          p_count: count,
+          p_design: design,
+          p_note: note,
+        }),
+      );
     },
 
     /** A batch's codes, in order (fetched 1,000 at a time). */
@@ -671,21 +652,19 @@ export function assets(sb: SupabaseClient, orgId: string) {
 
     /** Every unit in the business (for orders and the asset register). */
     async allUnits(): Promise<UnitRow[]> {
-      const { data, error } = await sb.from("units").select("*").eq("org_id", orgId).order("asset_no");
-      fail(error);
-      return (data ?? []) as UnitRow[];
+      return rows(await sb.from("units").select("*").eq("org_id", orgId).order("asset_no"));
     },
 
     /** Every contact logged against an install, oldest first. */
     async contactLogs(): Promise<ContactLogRow[]> {
-      const { data, error } = await sb
-        .from("contact_logs")
-        .select("id, system_id, date, method, note")
-        .eq("org_id", orgId)
-        .order("date")
-        .order("created_at");
-      fail(error);
-      return (data ?? []) as ContactLogRow[];
+      return rows(
+        await sb
+          .from("contact_logs")
+          .select("id, system_id, date, method, note")
+          .eq("org_id", orgId)
+          .order("date")
+          .order("created_at"),
+      );
     },
 
     async logContact(row: Omit<ContactLogRow, "id">): Promise<void> {
@@ -713,15 +692,15 @@ export function assets(sb: SupabaseClient, orgId: string) {
     },
 
     async ruleSettings(): Promise<RuleSettings | null> {
-      const { data, error } = await sb
-        .from("org_settings")
-        .select(
-          "default_interval_months, reminder_lead_days, chase_after_days, warranty_years, phone, app_url",
-        )
-        .eq("org_id", orgId)
-        .maybeSingle();
-      fail(error);
-      return data as RuleSettings | null;
+      return maybe(
+        await sb
+          .from("org_settings")
+          .select(
+            "default_interval_months, reminder_lead_days, chase_after_days, warranty_years, phone, app_url",
+          )
+          .eq("org_id", orgId)
+          .maybeSingle(),
+      );
     },
   };
 }

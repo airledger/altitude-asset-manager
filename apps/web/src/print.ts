@@ -7,12 +7,12 @@ import type { SystemRow, UnitRow } from "./assets";
 import { artworkSvg, layoutSticker, roughMeasure, type StickerBrand, type StickerDesign } from "./sticker";
 import { appOrigin, isNative } from "./native";
 
-export interface PrintBrand {
+export type PrintBrand = {
   businessName: string;
   phone: string;
   /** Base address QR codes open. Blank = this app's own address. */
   appUrl: string;
-}
+};
 
 const esc = (s: unknown) =>
   String(s ?? "").replace(

@@ -1,22 +1,26 @@
 // Subcontractors: outside engineers a business sends jobs to. They see only those jobs (the database makes
 // sure of it), accept or decline them, send their charge once a job is done, and keep their insurance and
 // certificates on file. Owners approve charges and see whose papers are running out.
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Row } from "./supabase";
+import { changed, fail, one } from "./db";
 
 export type ChargeStatus = "submitted" | "approved" | "rejected";
-export interface SubCharge {
-  id: string;
-  job_id: string;
-  person_id: string;
-  amount: number;
-  note: string;
-  their_ref: string;
-  status: ChargeStatus;
-  /** The owner's reason when turning one down. */
-  reply: string;
-  submitted_at: string;
-  decided_at: string | null;
-}
+/**
+ * `reply`: The owner's reason when turning one down.
+ */
+export type SubCharge = Pick<
+  Row<"sub_charges">,
+  | "id"
+  | "job_id"
+  | "person_id"
+  | "amount"
+  | "note"
+  | "their_ref"
+  | "status"
+  | "reply"
+  | "submitted_at"
+  | "decided_at"
+>;
 export type SubChargeRow = SubCharge & {
   people: { name: string; company: string } | null;
   jobs: {
@@ -31,7 +35,7 @@ export const PAPER_KINDS: Record<PaperKind, string> = {
   insurance: "Insurance",
   certificate: "Certificate (F-gas, electrical, …)",
 };
-export interface SubPaper {
+export type SubPaper = {
   id: string;
   person_id: string;
   kind: PaperKind;
@@ -39,7 +43,7 @@ export interface SubPaper {
   file_id: string;
   expires_on: string | null;
   created_at: string;
-}
+};
 export type SubPaperRow = SubPaper & { people: { name: string; company: string } | null };
 
 export const CHARGE_LABEL: Record<ChargeStatus, string> = {
@@ -116,13 +120,10 @@ export function chargeCsvRows(rows: SubChargeRow[]): string[][] {
 }
 
 const safeName = (n: string) => n.replace(/[^\w.-]+/g, "-").slice(-80) || "file";
-const fail = (error: { message: string } | null) => {
-  if (error) throw new Error(error.message);
-};
 const CHARGE = "id, job_id, person_id, amount, note, their_ref, status, reply, submitted_at, decided_at";
 const PAPER = "id, person_id, kind, name, file_id, expires_on, created_at";
 
-export function subsApi(sb: SupabaseClient, orgId: string) {
+export function subsApi(sb: Db, orgId: string) {
   return {
     /** The subcontractor says yes, or no with a reason. */
     async reply(jobId: string, accept: boolean, note = ""): Promise<void> {
@@ -132,7 +133,7 @@ export function subsApi(sb: SupabaseClient, orgId: string) {
     async charge(jobId: string): Promise<SubCharge | null> {
       const { data, error } = await sb.from("sub_charges").select(CHARGE).eq("job_id", jobId).maybeSingle();
       fail(error);
-      return (data as SubCharge | null) ?? null;
+      return data ?? null;
     },
     /** Sends (or sends again, after a change or being turned down) the charge for a completed job. */
     async sendCharge(c: {
@@ -149,20 +150,25 @@ export function subsApi(sb: SupabaseClient, orgId: string) {
         their_ref: c.their_ref.trim(),
         status: "submitted" as const,
       };
-      const { error } = c.id
-        ? await sb.from("sub_charges").update(row).eq("id", c.id)
-        : await sb
-            .from("sub_charges")
-            .insert({ ...row, org_id: orgId, job_id: c.job_id, person_id: c.person_id });
-      fail(error);
+      changed(
+        c.id
+          ? await sb.from("sub_charges").update(row).eq("id", c.id).eq("org_id", orgId).select("id")
+          : await sb
+              .from("sub_charges")
+              .insert({ ...row, org_id: orgId, job_id: c.job_id, person_id: c.person_id })
+              .select("id"),
+      );
     },
     /** Owners: approve, or turn down with a reason. */
     async decide(id: string, approve: boolean, reply = ""): Promise<void> {
-      const { error } = await sb
-        .from("sub_charges")
-        .update({ status: approve ? "approved" : "rejected", reply: reply.trim() })
-        .eq("id", id);
-      fail(error);
+      changed(
+        await sb
+          .from("sub_charges")
+          .update({ status: approve ? "approved" : "rejected", reply: reply.trim() })
+          .eq("id", id)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
     /** Owners: every charge, newest first. */
     async charges(): Promise<SubChargeRow[]> {
@@ -172,7 +178,7 @@ export function subsApi(sb: SupabaseClient, orgId: string) {
         .eq("org_id", orgId)
         .order("submitted_at", { ascending: false });
       fail(error);
-      return (data ?? []) as unknown as SubChargeRow[];
+      return data ?? [];
     },
     /** Insurance and certificates: a subcontractor sees their own, owners see everyone's. */
     async papers(personId?: string): Promise<SubPaperRow[]> {
@@ -184,7 +190,10 @@ export function subsApi(sb: SupabaseClient, orgId: string) {
       if (personId) q = q.eq("person_id", personId);
       const { data, error } = await q.order("created_at", { ascending: false });
       fail(error);
-      return (data ?? []) as unknown as SubPaperRow[];
+      // A person's documents are their paperwork; anything else filed against them isn't shown here.
+      return (data ?? []).flatMap((d) =>
+        d.kind === "insurance" || d.kind === "certificate" ? [{ ...d, kind: d.kind }] : [],
+      );
     },
     async addPaper(personId: string, kind: PaperKind, name: string, expires: string | null, file: File) {
       if (file.size > 20 * 1024 * 1024) throw new Error("That file is over 20 MB. Try a smaller scan.");
@@ -212,7 +221,7 @@ export function subsApi(sb: SupabaseClient, orgId: string) {
         system_id: null,
         kind,
         name: name.trim() || file.name.trim() || PAPER_KINDS[kind],
-        file_id: (f.data as { id: string }).id,
+        file_id: one(f).id,
         expires_on: expires || null,
       });
       fail(error);

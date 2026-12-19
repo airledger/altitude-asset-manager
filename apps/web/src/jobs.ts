@@ -1,10 +1,11 @@
 // Jobs, the materials catalogue and completion records (stage 5). Rows keep the database's column names;
 // the to*() helpers turn them into the shapes packages/domain's rules read.
 import type { CataloguePart } from "./catalogue";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Db, Row, Write } from "./supabase";
 import type { Job, Material, MaterialLine, Unit } from "@airledger/domain";
 import type { New, UnitRow } from "./assets";
 import { appOrigin } from "./native";
+import { changed, fail, maybe, one as only, rows } from "./db";
 
 export const CHECKS = {
   filters: "Filters cleaned or replaced",
@@ -34,29 +35,32 @@ export const LEAK_METHODS = [
   "Automatic leak detection system",
 ] as const;
 
-export interface JobRow {
-  id: string;
-  system_id: string;
-  type: string;
-  status: "booked" | "completed" | "cancelled";
-  date: string | null;
-  time: string | null;
-  duration_hrs: number | null;
-  engineer: string;
-  /** Whose diary the job is in. engineer stays as the name printed on reports. */
-  engineer_id: string | null;
-  notes: string;
-  materials_ordered: boolean;
-  completed_at: string | null;
-  completion_notes: string;
-  billing: string;
-  /** The customer's answer in the portal: accepted, or asked for another time (with a note). */
-  customer_response?: "accepted" | "change" | null;
-  customer_note?: string;
-  /** A subcontractor's answer to a job booked to them. */
-  sub_reply?: "" | "accepted" | "declined";
-  sub_reply_note?: string;
-}
+/**
+ * `engineer_id`: Whose diary the job is in. engineer stays as the name printed on reports.
+ * `customer_response`: The customer's answer in the portal: accepted, or asked for another time (with a note).
+ * `sub_reply`: A subcontractor's answer to a job booked to them.
+ */
+export type JobRow = Pick<
+  Row<"jobs">,
+  | "id"
+  | "system_id"
+  | "type"
+  | "status"
+  | "date"
+  | "time"
+  | "duration_hrs"
+  | "engineer"
+  | "engineer_id"
+  | "notes"
+  | "materials_ordered"
+  | "completed_at"
+  | "completion_notes"
+  | "billing"
+  | "customer_response"
+  | "customer_note"
+  | "sub_reply"
+  | "sub_reply_note"
+>;
 
 export type JobListRow = JobRow & {
   systems: {
@@ -73,40 +77,24 @@ export type JobListRow = JobRow & {
   people?: { name: string; sub?: boolean } | null;
 };
 
-export interface PartRow {
-  material_id: string | null;
-  name: string;
-  sku: string;
-  supplier: string;
-  qty: number;
-  raw_qty: number | null;
-  extra: boolean;
-}
+export type PartRow = Pick<
+  Row<"job_parts">,
+  "material_id" | "name" | "sku" | "supplier" | "qty" | "raw_qty" | "extra"
+>;
 
-export interface MaterialRow {
-  id: string;
-  name: string;
-  supplier: string;
-  sku: string;
-  applies_to: string;
-  qty_per: number;
-  needed_when: string;
-  active: boolean;
-}
+export type MaterialRow = Pick<
+  Row<"materials">,
+  "id" | "name" | "supplier" | "sku" | "applies_to" | "qty_per" | "needed_when" | "active"
+>;
 
 /** Someone who can be booked on jobs. user_id is empty until they've joined with their invite. */
-export interface PersonRow {
-  id: string;
-  user_id: string | null;
-  name: string;
-  email: string;
-  phone: string;
-  fgas_cert: string;
-  active: boolean;
-  /** A subcontractor: sees only the jobs booked to them. */
-  sub?: boolean;
-  company?: string;
-}
+/**
+ * `sub`: A subcontractor: sees only the jobs booked to them.
+ */
+export type PersonRow = Pick<
+  Row<"people">,
+  "id" | "user_id" | "name" | "email" | "phone" | "fgas_cert" | "active" | "sub" | "company"
+>;
 
 /** Everyone, or the people a feed is for: the calendar app links for a calendar feed. */
 export function calendarUrls(
@@ -127,50 +115,43 @@ export function calendarUrls(
   };
 }
 
-export interface UnitCheckRow {
-  unit_id: string;
-  checks: string[];
-  off_coil: number | null;
-  on_coil: number | null;
-  amps: number | null;
-  pressure: number | null;
-  notes: string;
-}
+export type UnitCheckRow = Pick<
+  Row<"job_unit_checks">,
+  "unit_id" | "checks" | "off_coil" | "on_coil" | "amps" | "pressure" | "notes"
+>;
 
-export interface LeakCheckRow {
-  performed: boolean;
-  method: string;
-  result: "pass" | "fail" | null;
-  added_kg: number | null;
-  recovered_kg: number | null;
-  notes: string;
-  /** Which cylinder the gas came from and went into (refrigerant log). */
-  added_cylinder?: string | null;
-  recovered_cylinder?: string | null;
-}
+/**
+ * `added_cylinder`: Which cylinder the gas came from and went into (refrigerant log).
+ */
+export type LeakCheckRow = Pick<
+  Row<"job_leak_checks">,
+  | "performed"
+  | "method"
+  | "result"
+  | "added_kg"
+  | "recovered_kg"
+  | "notes"
+  | "added_cylinder"
+  | "recovered_cylinder"
+>;
 
-export interface CommissioningRow {
-  pressure_bar: number | null;
-  pressure_mins: number | null;
-  pressure_held: boolean | null;
-  vacuum_microns: number | null;
-  decay_held: boolean | null;
-  pipe_m: number | null;
-  added_kg: number | null;
-  customer_name: string;
-  handover: boolean;
-  added_cylinder?: string | null;
-}
+export type CommissioningRow = Pick<
+  Row<"job_commissioning">,
+  | "pressure_bar"
+  | "pressure_mins"
+  | "pressure_held"
+  | "vacuum_microns"
+  | "decay_held"
+  | "pipe_m"
+  | "added_kg"
+  | "customer_name"
+  | "handover"
+  | "added_cylinder"
+>;
 
-export interface CylinderOption {
-  id: string;
-  code: string;
-  refrigerant: string;
-  kind: "new" | "recovery";
-  status: "in_use" | "empty" | "returned";
-}
+export type CylinderOption = Pick<Row<"cylinders">, "id" | "code" | "refrigerant" | "kind" | "status">;
 
-export interface Completion {
+export type Completion = {
   date: string;
   engineer: string;
   type: string;
@@ -181,9 +162,9 @@ export interface Completion {
   leak_check: LeakCheckRow | null;
   commissioning: CommissioningRow | null;
   parts_used: PartRow[];
-}
+};
 
-export interface JobRecord {
+export type JobRecord = {
   checks: UnitCheckRow[];
   leak: LeakCheckRow | null;
   commissioning: CommissioningRow | null;
@@ -191,7 +172,7 @@ export interface JobRecord {
   used: PartRow[];
   /** The engineer's report and photos (a site record linked to the job). */
   report: { text: string; photo_file_ids: string[] } | null;
-}
+};
 
 const one = <T>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
 
@@ -254,12 +235,8 @@ export const toPart = (l: MaterialLine): PartRow => ({
 const JOB_LIST =
   "*, job_leak_checks(performed), systems(id, name, site_address, site_postcode, access_notes, client_id, clients(name, contact_name, phone)), people(name, sub)";
 
-const fail = (error: { message: string } | null): void => {
-  if (error) throw new Error(error.message);
-};
-
 /** userId is the signed-in user, for "my" jobs and calendar. */
-export function jobsApi(sb: SupabaseClient, orgId: string, userId = "") {
+export function jobsApi(sb: Db, orgId: string, userId = "") {
   /**
    * Emails the engineer a calendar invite, an update or a cancellation for the job, so it's in their own
    * calendar without any setup. Runs in the background: a failed email never stops the booking.
@@ -280,37 +257,33 @@ export function jobsApi(sb: SupabaseClient, orgId: string, userId = "") {
     orgId,
     /** Every job in the business, soonest first, with its install and client. */
     async jobs(): Promise<JobListRow[]> {
-      const { data, error } = await sb
-        .from("jobs")
-        .select(JOB_LIST)
-        .eq("org_id", orgId)
-        .is("deleted_at", null)
-        .order("date", { ascending: true })
-        .order("time", { ascending: true });
-      fail(error);
-      return (data ?? []) as JobListRow[];
+      return rows(
+        await sb
+          .from("jobs")
+          .select(JOB_LIST)
+          .eq("org_id", orgId)
+          .is("deleted_at", null)
+          .order("date", { ascending: true })
+          .order("time", { ascending: true }),
+      );
     },
 
     async systemJobs(systemId: string): Promise<JobListRow[]> {
-      const { data, error } = await sb
-        .from("jobs")
-        .select(JOB_LIST)
-        .eq("system_id", systemId)
-        .is("deleted_at", null)
-        .order("date", { ascending: false });
-      fail(error);
-      return (data ?? []) as JobListRow[];
+      return rows(
+        await sb
+          .from("jobs")
+          .select(JOB_LIST)
+          .eq("system_id", systemId)
+          .is("deleted_at", null)
+          .order("date", { ascending: false }),
+      );
     },
 
     async job(id: string): Promise<JobListRow | null> {
-      const { data, error } = await sb.from("jobs").select(JOB_LIST).eq("id", id).maybeSingle();
-      fail(error);
-      return data as JobListRow | null;
+      return maybe(await sb.from("jobs").select(JOB_LIST).eq("id", id).maybeSingle());
     },
 
-    async saveJob(
-      row: New<Omit<JobRow, "completed_at" | "completion_notes" | "billing" | "materials_ordered">>,
-    ) {
+    async saveJob(row: Write<"jobs">) {
       const { id, ...fields } = row;
       const q = id
         ? sb.from("jobs").update(fields).eq("id", id).eq("org_id", orgId).select("id").single()
@@ -319,34 +292,32 @@ export function jobsApi(sb: SupabaseClient, orgId: string, userId = "") {
             .insert({ ...fields, org_id: orgId })
             .select("id")
             .single();
-      const { data, error } = await q;
-      fail(error);
-      const saved = (data as { id: string }).id;
+      const saved = only(await q).id;
       invite(saved);
       return saved;
     },
 
     /** A customer's portal request that this job was booked from. */
     async linkRequest(requestId: string, jobId: string): Promise<void> {
-      const { error } = await sb
-        .from("service_requests")
-        .update({ status: "booked", job_id: jobId })
-        .eq("id", requestId)
-        .eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb
+          .from("service_requests")
+          .update({ status: "booked", job_id: jobId })
+          .eq("id", requestId)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
 
     /** Reschedule: a new date, and optionally a new engineer (from dragging on the schedule). */
     async move(id: string, date: string, engineer?: { id: string | null; name: string }): Promise<void> {
       const fields = engineer ? { date, engineer_id: engineer.id, engineer: engineer.name } : { date };
-      const { error } = await sb.from("jobs").update(fields).eq("id", id).eq("org_id", orgId);
-      fail(error);
+      changed(await sb.from("jobs").update(fields).eq("id", id).eq("org_id", orgId).select("id"));
       invite(id);
     },
 
     async setStatus(id: string, status: JobRow["status"]): Promise<void> {
-      const { error } = await sb.from("jobs").update({ status }).eq("id", id).eq("org_id", orgId);
-      fail(error);
+      changed(await sb.from("jobs").update({ status }).eq("id", id).eq("org_id", orgId).select("id"));
       invite(id);
     },
 
@@ -381,9 +352,9 @@ export function jobsApi(sb: SupabaseClient, orgId: string, userId = "") {
       for (const r of [checks, leak, comm, parts, report]) fail(r.error);
       const all = (parts.data ?? []) as (PartRow & { list: string })[];
       return {
-        checks: (checks.data ?? []) as UnitCheckRow[],
-        leak: (leak.data as LeakCheckRow | null) ?? null,
-        commissioning: (comm.data as CommissioningRow | null) ?? null,
+        checks: checks.data ?? [],
+        leak: leak.data ?? null,
+        commissioning: comm.data ?? null,
         ordered: all.filter((p) => p.list === "ordered"),
         used: all.filter((p) => p.list === "used"),
         report: ((report.data ?? []) as JobRecord["report"][])[0] ?? null,
@@ -411,27 +382,27 @@ export function jobsApi(sb: SupabaseClient, orgId: string, userId = "") {
     },
     /** The business's cylinders, to pick which one gas came from or went into. */
     async cylinders(): Promise<CylinderOption[]> {
-      const { data, error } = await sb
-        .from("cylinders")
-        .select("id, code, refrigerant, kind, status")
-        .eq("org_id", orgId)
-        .order("code");
-      fail(error);
-      return (data ?? []) as CylinderOption[];
+      return rows(
+        await sb
+          .from("cylinders")
+          .select("id, code, refrigerant, kind, status")
+          .eq("org_id", orgId)
+          .order("code"),
+      );
     },
     async materials(): Promise<MaterialRow[]> {
-      const { data, error } = await sb
-        .from("materials")
-        .select("id, name, supplier, sku, applies_to, qty_per, needed_when, active")
-        .eq("org_id", orgId)
-        .is("deleted_at", null)
-        .order("name");
-      fail(error);
-      return (data ?? []) as MaterialRow[];
+      return rows(
+        await sb
+          .from("materials")
+          .select("id, name, supplier, sku, applies_to, qty_per, needed_when, active")
+          .eq("org_id", orgId)
+          .is("deleted_at", null)
+          .order("name"),
+      );
     },
 
     /** Owner only. */
-    async saveMaterial(row: New<MaterialRow>): Promise<void> {
+    async saveMaterial(row: Write<"materials">): Promise<void> {
       const { id, ...fields } = row;
       const q = id
         ? sb.from("materials").update(fields).eq("id", id).eq("org_id", orgId).select("id")
@@ -445,24 +416,26 @@ export function jobsApi(sb: SupabaseClient, orgId: string, userId = "") {
     },
 
     async deleteMaterial(id: string): Promise<void> {
-      const { error } = await sb
-        .from("materials")
-        .update({ deleted_at: new Date().toISOString() })
-        .eq("id", id)
-        .eq("org_id", orgId);
-      fail(error);
+      changed(
+        await sb
+          .from("materials")
+          .update({ deleted_at: new Date().toISOString() })
+          .eq("id", id)
+          .eq("org_id", orgId)
+          .select("id"),
+      );
     },
 
     /** The team: everyone who can be booked on a job, active first, then by name. */
     async people(): Promise<PersonRow[]> {
-      const { data, error } = await sb
-        .from("people")
-        .select("id, user_id, name, email, phone, fgas_cert, active, sub, company")
-        .eq("org_id", orgId)
-        .order("active", { ascending: false })
-        .order("name");
-      fail(error);
-      return (data ?? []) as PersonRow[];
+      return rows(
+        await sb
+          .from("people")
+          .select("id, user_id, name, email, phone, fgas_cert, active, sub, company")
+          .eq("org_id", orgId)
+          .order("active", { ascending: false })
+          .order("name"),
+      );
     },
 
     /** The signed-in user's own row in the team, if they have one. */
@@ -471,7 +444,9 @@ export function jobsApi(sb: SupabaseClient, orgId: string, userId = "") {
     },
 
     /** Owners add and edit anyone; people can edit their own phone and F-gas certificate. */
-    async savePerson(row: New<Omit<PersonRow, "user_id">>): Promise<string> {
+    async savePerson(
+      row: New<Omit<PersonRow, "user_id" | "sub" | "company">> & Partial<Pick<PersonRow, "sub" | "company">>,
+    ): Promise<string> {
       const { id, name, email, phone, fgas_cert, active, sub, company } = row;
       const fields = {
         name,
@@ -499,20 +474,18 @@ export function jobsApi(sb: SupabaseClient, orgId: string, userId = "") {
 
     /** Owner: an invite link locked to the person's email. A new one replaces any unused one. */
     async invitePerson(personId: string): Promise<string> {
-      const { data, error } = await sb.rpc("invite_person", { p_person: personId });
-      fail(error);
-      return data as string;
+      return only(await sb.rpc("invite_person", { p_person: personId }));
     },
 
     /** The private calendar feed token for a person, or for every job (null, owners only). */
     async calendarToken(personId: string | null, renew = false): Promise<string> {
-      const { data, error } = await sb.rpc("calendar_link", {
-        p_org: orgId,
-        p_person: personId,
-        p_new: renew,
-      });
-      fail(error);
-      return data as string;
+      return only(
+        await sb.rpc("calendar_link", {
+          p_org: orgId,
+          p_person: personId,
+          p_new: renew,
+        }),
+      );
     },
 
     async defaultEngineer(): Promise<string> {
@@ -522,7 +495,7 @@ export function jobsApi(sb: SupabaseClient, orgId: string, userId = "") {
         .eq("org_id", orgId)
         .maybeSingle();
       fail(error);
-      return (data as { default_engineer?: string } | null)?.default_engineer ?? "";
+      return data?.default_engineer ?? "";
     },
   };
 }
