@@ -28,6 +28,24 @@ export function rows<T>(r: Reply<T[]>): T[] {
   return r.data ?? [];
 }
 
+/** The most rows the server sends in one reply (supabase/config.toml max_rows; hosted Supabase's default). */
+export const PAGE = 1000;
+
+/**
+ * Every row a list query matches. The server quietly stops at PAGE rows a reply, so a business past that would
+ * lose its newest jobs or last units with no warning (review B3); this asks a page at a time until a short one.
+ * `page` builds the query for rows `from`..`to` and must end its order on a unique column (usually id), so pages
+ * neither overlap nor skip.
+ */
+export async function all<T>(page: (from: number, to: number) => PromiseLike<Reply<T[]>>): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const got = rows(await page(from, from + PAGE - 1));
+    out.push(...got);
+    if (got.length < PAGE) return out;
+  }
+}
+
 /** The value a query or function returned, where there must be one. */
 export function one<T>(r: Reply<T>): T {
   fail(r.error);

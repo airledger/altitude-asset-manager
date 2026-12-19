@@ -9,6 +9,7 @@ import {
   addDays,
   exportInvoicesCsv,
   fgas,
+  formatDate,
   invoiceLines,
   invoiceTotals,
   linePrice,
@@ -22,7 +23,7 @@ import {
 import { toDomain, type ClientRow, type SystemRow, type UnitRow } from "./assets";
 import { toJob, toLine, toUnit, type JobRecord, type JobRow, type MaterialRow } from "./jobs";
 import { appOrigin } from "./native";
-import { changed, fail, one, rows } from "./db";
+import { all, changed, fail, one } from "./db";
 
 /** The live link to Xero or QuickBooks, as owners see it (never the tokens). */
 export type AccountsConnection = {
@@ -251,7 +252,7 @@ export function invoicesApi(sb: Db, orgId: string) {
     }
     return data;
   }
-  type Upserted = "price_list" | "material_prices" | "client_billing" | "job_quotes" | "invoice_counters";
+  type Upserted = "price_list" | "material_prices" | "client_billing" | "job_quotes";
   /** Adds or replaces this business's row, matched on `key` (with the business). */
   async function upsert<T extends Upserted>(table: T, row: Omit<Insert<T>, "org_id">, key: string) {
     // postgrest-js can't type a query on a table chosen by a type parameter, so it's typed as one of them here;
@@ -273,8 +274,13 @@ export function invoicesApi(sb: Db, orgId: string) {
     savePriceList: (row: PriceListRow) => upsert("price_list", { ...row }, "org_id"),
 
     async materialPrices(): Promise<MaterialPriceRow[]> {
-      return rows(
-        await sb.from("material_prices").select("material_id, cost, sell, chargeable").eq("org_id", orgId),
+      return all((from, to) =>
+        sb
+          .from("material_prices")
+          .select("material_id, cost, sell, chargeable")
+          .eq("org_id", orgId)
+          .order("material_id")
+          .range(from, to),
       );
     },
     saveMaterialPrice: (row: MaterialPriceRow) => upsert("material_prices", { ...row }, "material_id"),
@@ -289,11 +295,13 @@ export function invoicesApi(sb: Db, orgId: string) {
       return data ?? null;
     },
     async allClientBilling(): Promise<ClientBillingRow[]> {
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("client_billing")
           .select("client_id, plan_price, plan_billing, accounts_name, sage_ref")
-          .eq("org_id", orgId),
+          .eq("org_id", orgId)
+          .order("client_id")
+          .range(from, to),
       );
     },
     saveClientBilling: (row: ClientBillingRow) => upsert("client_billing", { ...row }, "client_id"),
@@ -336,8 +344,22 @@ export function invoicesApi(sb: Db, orgId: string) {
         next_number: Number(k.next_number ?? 1001),
       };
     },
-    async saveAccounts(a: AccountsSettings): Promise<void> {
+    /**
+     * Saves accounts settings. Invoice numbering changes only if the owner changed it from what they opened
+     * (`opened`), and then through set_invoice_counter, which refuses a number already used: writing back the
+     * opened value would rewind the counter past invoices drafted meanwhile (review B5).
+     */
+    async saveAccounts(
+      a: AccountsSettings,
+      opened: Pick<AccountsSettings, "prefix" | "next_number">,
+    ): Promise<void> {
       const { prefix, next_number, ...settings } = a;
+      if (prefix !== opened.prefix || next_number !== opened.next_number) {
+        fail(
+          (await sb.rpc("set_invoice_counter", { p_org: orgId, p_prefix: prefix, p_next: next_number }))
+            .error,
+        );
+      }
       const { data, error } = await sb
         .from("org_settings")
         .update(settings)
@@ -345,17 +367,17 @@ export function invoicesApi(sb: Db, orgId: string) {
         .select("org_id");
       fail(error);
       if (Array.isArray(data) && data.length === 0) throw new Error("Only an owner can change this.");
-      await upsert("invoice_counters", { prefix, next_number }, "org_id");
     },
 
     async invoices(): Promise<InvoiceRow[]> {
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("invoices")
           .select("*, invoice_lines(*), clients(name, email), jobs(id, type, date)")
           .eq("org_id", orgId)
           .order("date", { ascending: false })
-          .limit(2000),
+          .order("id")
+          .range(from, to),
       );
     },
     async invoice(id: string): Promise<InvoiceRow | null> {
@@ -513,19 +535,37 @@ export function invoicesApi(sb: Db, orgId: string) {
      * Drafts every job waiting to be invoiced. A plan visit with nothing extra is marked covered instead.
      * Returns how many invoices were drafted and how many jobs were covered.
      */
+    /**
+     * Drafts invoices for completed jobs. A job that can't be drafted (its install deleted, say) is reported and
+     * skipped, so one bad job never hides the rest of the Invoices page (review B17).
+     */
     async draftPending(record: (jobId: string) => Promise<JobRecord>, today: string) {
+      const failed: { job: string; reason: string }[] = [];
       const pending = await api.jobsBilled("pending");
-      if (!pending.length) return { drafted: 0, covered: 0 };
+      if (!pending.length) return { drafted: 0, covered: 0, failed };
       const pricing = await api.pricing();
       let drafted = 0;
       let covered = 0;
       for (const job of pending) {
+        try {
+          drafted += await draftOne(job);
+        } catch (e) {
+          failed.push({
+            job: [job.type, job.date ? formatDate(job.date) : ""].filter(Boolean).join(", "),
+            reason: e instanceof Error ? e.message : String(e),
+          });
+        }
+      }
+      return { drafted, covered, failed };
+
+      /** 1 if an invoice was drafted, 0 if a plan covered the job. */
+      async function draftOne(job: (typeof pending)[number]): Promise<number> {
         const inp = await api.jobInputs(job, () => record(job.id));
         const lines = linesForJob({ job, ...inp, pricing });
         if (!lines.length) {
           await api.setBilling(job.id, "plan");
           covered++;
-          continue;
+          return 0;
         }
         await api.create({
           clientId: inp.system.client_id,
@@ -536,9 +576,8 @@ export function invoicesApi(sb: Db, orgId: string) {
           accounts: pricing.accounts,
           auto: true,
         });
-        drafted++;
+        return 1;
       }
-      return { drafted, covered };
     },
 
     /** The live connection to Xero or QuickBooks, if there is one. */

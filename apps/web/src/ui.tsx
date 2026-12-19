@@ -1,8 +1,9 @@
 // Page furniture shared by every screen: the branded frame, page headings and empty states.
 import type { ReactNode } from "react";
+import { isTestVersion } from "./env";
 import { Icon, type IconName } from "./icons";
 
-/** Navy header (logo, optional action, optional tabs), the page, and the beta note. */
+/** Navy header (logo, optional action, optional tabs), the page, and the beta note on test versions. */
 export function Frame(p: { nav?: ReactNode; action?: ReactNode; narrow?: boolean; children: ReactNode }) {
   return (
     <div className={p.nav ? "app has-nav" : "app"}>
@@ -11,16 +12,18 @@ export function Frame(p: { nav?: ReactNode; action?: ReactNode; narrow?: boolean
           <a href="#/" className="logo-link">
             <img src="/logo-reverse.svg" alt="Air Ledger" className="logo" />
           </a>
-          <span className="badge">Beta</span>
+          {isTestVersion() && <span className="badge">Beta</span>}
           <span className="sp" />
           {p.action}
         </div>
         {p.nav}
       </header>
       <main className={p.narrow ? "narrow" : undefined}>{p.children}</main>
-      <footer className="foot">
-        Test version of the new Air Ledger. Nothing here changes the live app at app.airledger.co.uk.
-      </footer>
+      {isTestVersion() && (
+        <footer className="foot">
+          Test version of the new Air Ledger. Nothing here changes the live app at app.airledger.co.uk.
+        </footer>
+      )}
     </div>
   );
 }
@@ -29,13 +32,23 @@ export function Frame(p: { nav?: ReactNode; action?: ReactNode; narrow?: boolean
 export function PageHead(p: {
   title: ReactNode;
   sub?: ReactNode;
-  back?: { href: string; label: string } | null | undefined;
+  /** Where Back goes; `onClick` is for a page shown in place of another at the same address. */
+  back?: { href: string; label: string; onClick?: () => void } | null | undefined;
   children?: ReactNode;
 }) {
   return (
     <div className="pghead">
       {p.back && (
-        <a className="back" href={p.back.href}>
+        <a
+          className="back"
+          href={p.back.href}
+          onClick={(e) => {
+            const go = p.back?.onClick;
+            if (!go) return;
+            e.preventDefault();
+            go();
+          }}
+        >
           <Icon name="back" size={16} />
           {p.back.label}
         </a>

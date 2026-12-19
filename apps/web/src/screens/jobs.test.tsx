@@ -131,6 +131,20 @@ describe("jobs", () => {
     expect(screen.getByRole("link", { name: /Jobs/ }).getAttribute("aria-current")).toBe("page");
   });
 
+  it("shows each job's own day on a device set west of the UK (review B20)", async () => {
+    const tz = process.env.TZ;
+    process.env.TZ = "America/New_York";
+    try {
+      window.location.hash = "#/jobs";
+      app(member);
+      await screen.findByText(/Annual service · Harbour Dental/);
+      const day = document.querySelector(".datebox b")?.textContent;
+      expect(day).toBe(String(Number(todayIso().slice(8, 10))));
+    } finally {
+      process.env.TZ = tz;
+    }
+  });
+
   it("books a service a week ahead from an install, sized for its units", async () => {
     window.location.hash = "#/job/new?system=s1";
     const calls = app(member);
@@ -162,6 +176,51 @@ describe("jobs", () => {
     expect(await screen.findByText("Coil cleaner")).toBeTruthy();
     expect(screen.queryByText("Fuse")).toBeNull();
     expect(screen.getAllByText("#1").length).toBeGreaterThan(0);
+  });
+
+  it("moving a booking keeps an engineer who is only named, not linked (review B11)", async () => {
+    window.location.hash = "#/job/j1?do=edit";
+    const calls = app(member, { jobs: [{ ...job, engineer: "Dave (old system)", engineer_id: null }] });
+    const pick = (await screen.findByLabelText("Engineer")) as HTMLSelectElement;
+    expect(pick.selectedOptions[0]?.textContent).toMatch(/Dave \(old system\)/);
+    fireEvent.change(screen.getByLabelText("Date"), { target: { value: "2026-12-30" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save/ }));
+    await waitFor(() => expect(calls.some((c) => c.name === "jobs.update")).toBe(true));
+    const saved = calls.find((c) => c.name === "jobs.update")?.args as [Record<string, unknown>];
+    expect(saved[0]).toMatchObject({ engineer: "Dave (old system)", engineer_id: null, date: "2026-12-30" });
+  });
+
+  it("correcting the job type keeps the readings already typed in (review B10)", async () => {
+    window.location.hash = "#/job/j1?do=complete";
+    app(member);
+    const reception = await screen.findByRole("group", { name: /Cassette/ });
+    fireEvent.change(within(reception).getByLabelText("Off-coil temp (°C)"), { target: { value: "12.5" } });
+    fireEvent.change(screen.getByLabelText("Job type"), { target: { value: "Service + repair" } });
+    const after = screen.getByRole("group", { name: /Cassette/ });
+    expect((within(after).getByLabelText("Off-coil temp (°C)") as HTMLInputElement).value).toBe("12.5");
+  });
+
+  it("a leak check that wasn't carried out is saved with no result, gas or cylinders (review B10)", async () => {
+    window.location.hash = "#/job/j1?do=complete";
+    const calls = app(member);
+    const done = (await screen.findByLabelText("Leak check carried out")) as HTMLInputElement;
+    if (done.checked) fireEvent.click(done);
+    fireEvent.change(screen.getByLabelText("Refrigerant added (kg)"), { target: { value: "0.5" } });
+    fireEvent.change(screen.getByLabelText("What was found and done"), {
+      target: { value: "No access to roof" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Complete job/ }));
+    await waitFor(() => expect(calls.some((c) => c.name === "complete_job")).toBe(true));
+    const args = calls.find((c) => c.name === "complete_job")?.args as { p: Record<string, unknown> };
+    expect(args.p.leak_check).toMatchObject({
+      performed: false,
+      method: "",
+      result: null,
+      added_kg: null,
+      recovered_kg: null,
+      added_cylinder: null,
+      recovered_cylinder: null,
+    });
   });
 
   it("completes a job with ticked checks, readings, the leak check and parts", async () => {

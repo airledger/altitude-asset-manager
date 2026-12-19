@@ -2,7 +2,8 @@
 // there is one (so updates arrive straight away) and from the saved copy when there isn't. The app's
 // files have unique names per release, so they're saved the first time they load. Database reads are
 // saved separately by the app (src/offline.ts); calendar links (/cal/) always go to the network.
-const VERSION = "v1";
+// v2 drops copies of the app that v1 overwrote with another page (review B8).
+const VERSION = "v2";
 const APP = `airledger-app-${VERSION}`;
 const START = ["/", "/manifest.webmanifest", "/icon-192.png", "/logo-reverse.svg", "/favicon-32.png"];
 
@@ -44,12 +45,22 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== self.location.origin && !fonts) return;
   if (url.pathname.startsWith("/cal/")) return;
 
-  // Pages: network first, the saved app when offline.
-  if (req.mode === "navigate") {
+  // The app itself: network first, the saved app when offline. Only the app is saved as "/": other pages on
+  // this site (privacy.html, support.html) must never replace it (review B8).
+  if (req.mode === "navigate" && (url.pathname === "/" || url.pathname === "/index.html")) {
     e.respondWith(
       fetch(req)
         .then((res) => save(new Request("/"), res))
         .catch(() => caches.match("/")),
+    );
+    return;
+  }
+  // Other pages: network, falling back to their own saved copy.
+  if (req.mode === "navigate") {
+    e.respondWith(
+      fetch(req)
+        .then((res) => save(req, res))
+        .catch(() => caches.match(req)),
     );
     return;
   }

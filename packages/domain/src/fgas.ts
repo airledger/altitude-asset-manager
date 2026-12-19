@@ -16,6 +16,16 @@ export const REFRIGERANT_GWP = {
 
 export type Refrigerant = keyof typeof REFRIGERANT_GWP;
 
+const squash = (s: string) => s.replace(/[\s-]+/g, "").toUpperCase();
+const BY_SQUASHED = new Map(Object.keys(REFRIGERANT_GWP).map((k) => [squash(k), k]));
+
+/**
+ * A refrigerant name as typed or imported, matched to the F-gas table whatever its case, spaces or hyphens
+ * ("r-410a" → "R410A", "R134A" → "R134a"), so its GWP is known (review B7). Names not in the table are kept as
+ * written, trimmed.
+ */
+export const refrigerantName = (raw: string): string => BY_SQUASHED.get(squash(raw)) ?? raw.trim();
+
 export interface FgasInput {
   refrigerant: Refrigerant | "Other" | string;
   /** Only used when the refrigerant isn't in the table. */

@@ -233,19 +233,33 @@ export function portalApi(sb: Db) {
       fail(error);
       return data ?? [];
     },
+    /** Only a request still waiting can be declined: not one withdrawn or booked meanwhile (review B16). */
     async decline(requestId: string, reply: string): Promise<void> {
-      changed(
-        await sb
-          .from("service_requests")
-          .update({ status: "declined", reply })
-          .eq("id", requestId)
-          .select("id"),
-      );
+      const { data, error } = await sb
+        .from("service_requests")
+        .update({ status: "declined", reply })
+        .eq("id", requestId)
+        .eq("status", "requested")
+        .select("id");
+      fail(error);
+      if (!data?.length) throw new Error(DEALT_WITH);
     },
   };
 }
 
 export type PortalApi = ReturnType<typeof portalApi>;
+
+/** Said when a request was withdrawn, booked or declined while someone had it open. */
+export const DEALT_WITH =
+  "This request has already been dealt with (withdrawn, booked or declined). Reload to see it.";
+
+/** How a customer's request stands, in their words. */
+export const REQUEST_STATUS: Record<string, string> = {
+  requested: "Waiting to be booked",
+  booked: "Booked",
+  declined: "Can't be booked",
+  withdrawn: "You withdrew this",
+};
 
 /** "Tue 10 Nov, morning" */
 export const slotLabel = (s: Slot) =>

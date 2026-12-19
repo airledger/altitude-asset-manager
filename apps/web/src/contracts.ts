@@ -4,7 +4,7 @@
 // (book_contract_visits, renew_contract, bill_due_contracts) so two devices can't double up.
 import type { Db, Row } from "./supabase";
 import { addDays, addMonths } from "@airledger/domain";
-import { changed, fail, one, rows } from "./db";
+import { changed, fail, rows } from "./db";
 
 export const VISITS_PER_YEAR = [1, 2, 3, 4, 6, 12] as const;
 export const VISIT_TYPES = ["Annual service", "Leak check"] as const;
@@ -112,49 +112,26 @@ export function contractsApi(sb: Db, orgId: string) {
       return out;
     },
 
-    /** Saves a contract, the installs it covers and its price, then books any visits not yet booked. */
+    /**
+     * Saves a contract, the installs it covers and its price in one step, cancels unassigned visits that no
+     * longer fit the schedule, and books any missing (save_contract, review B18).
+     */
     async save(
       c: ContractInput,
       systemIds: string[],
       price: { price: number; billing: Billing },
     ): Promise<{ id: string; booked: number }> {
-      const { id, ...rest } = c;
-      const row = { ...rest, org_id: orgId, updated_at: new Date().toISOString(), ...(id ? { id } : {}) };
-      const saved = await sb.from("contracts").upsert(row).select("id").single();
-      fail(saved.error);
-      const cid = one(saved).id;
-
-      const now = await sb.from("contract_systems").select("system_id").eq("contract_id", cid);
-      fail(now.error);
-      const had = new Set(((now.data ?? []) as { system_id: string }[]).map((r) => r.system_id));
-      const gone = [...had].filter((s) => !systemIds.includes(s));
-      const added = systemIds.filter((s) => !had.has(s));
-      if (gone.length) {
-        const { error } = await sb
-          .from("contract_systems")
-          .delete()
-          .eq("contract_id", cid)
-          .in("system_id", gone);
-        fail(error);
-      }
-      if (added.length) {
-        const { error } = await sb
-          .from("contract_systems")
-          .insert(added.map((system_id) => ({ contract_id: cid, system_id, org_id: orgId })));
-        fail(error);
-      }
-      const p = await sb.from("contract_prices").upsert(
-        {
-          contract_id: cid,
-          org_id: orgId,
-          price: price.price,
-          billing: price.billing,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "contract_id" },
-      );
-      fail(p.error);
-      return { id: cid, booked: await api.bookVisits(cid) };
+      const { data, error } = await sb.rpc("save_contract", {
+        p_org: orgId,
+        p_contract: c,
+        p_systems: systemIds,
+        p_price: price.price,
+        p_billing: price.billing,
+      });
+      fail(error);
+      const r = (data ?? {}) as { id?: string; booked?: number };
+      if (!r.id) throw new Error("The contract wasn't saved. Try again.");
+      return { id: r.id, booked: Number(r.booked ?? 0) };
     },
 
     async bookVisits(id: string): Promise<number> {

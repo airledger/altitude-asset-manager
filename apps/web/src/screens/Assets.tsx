@@ -2,6 +2,7 @@ import {
   dueStatus,
   fgas,
   formatDate,
+  londonDate,
   parseScan,
   REFRIGERANT_GWP,
   systemInfo,
@@ -41,7 +42,8 @@ import {
 } from "../catalogue";
 
 const REFRIGERANTS = [...Object.keys(REFRIGERANT_GWP), "Other"] as const;
-export const todayIso = (): IsoDate => new Date().toLocaleDateString("en-CA") as IsoDate;
+/** Today in the UK, whatever the device's time zone: the businesses and their records are UK ones (review B20). */
+export const todayIso = (): IsoDate => londonDate(new Date());
 export const go = (hash: string) => {
   window.location.hash = hash;
 };
@@ -143,11 +145,27 @@ export function ClientList({ assets, owner = false }: { assets: Assets; owner?: 
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-export function ClientPage({ assets, id, children }: { assets: Assets; id: string; children?: ReactNode }) {
+export function ClientPage({
+  assets,
+  jobs,
+  id,
+  children,
+}: {
+  assets: Assets;
+  jobs: JobsApi;
+  id: string;
+  children?: ReactNode;
+}) {
   const isNew = id === "new";
   const client = useLoad(() => (isNew ? Promise.resolve(null) : assets.client(id)), [assets, id]);
   const systems = useLoad(() => (isNew ? Promise.resolve([]) : assets.systems(id)), [assets, id]);
   const settings = useLoad(() => assets.ruleSettings(), [assets]);
+  // Due dates count service history, as on the install page (review B4).
+  const systemIds = (systems.value ?? []).map((s) => s.id).join(",");
+  const history = useLoad(
+    () => jobs.jobsForSystems(systemIds ? systemIds.split(",") : []),
+    [jobs, systemIds],
+  );
   const [editing, setEditing] = useState(false);
 
   if (!isNew && client.value === undefined) return <Loading />;
@@ -217,7 +235,10 @@ export function ClientPage({ assets, id, children }: { assets: Assets; id: strin
             {(systems.value ?? []).map((s) => {
               const sys = toDomain(s);
               const st = toSettings(settings.value ?? null);
-              const status = dueStatus(sys, systemInfo(sys, [], st, todayIso()), st, todayIso());
+              const done = (history.value ?? []).filter((j) => j.system_id === s.id).map(toJob);
+              const status = history.value
+                ? dueStatus(sys, systemInfo(sys, done, st, todayIso()), st, todayIso())
+                : null;
               return (
                 <li key={s.id}>
                   <a href={`#/system/${s.id}`} className="item">
@@ -230,7 +251,7 @@ export function ClientPage({ assets, id, children }: { assets: Assets; id: strin
                         {[s.site_postcode, s.refrigerant].filter(Boolean).join(" · ")}
                       </span>
                     </span>
-                    <span className={`pill ${status.tone}`}>{status.label}</span>
+                    {status && <span className={`pill ${status.tone}`}>{status.label}</span>}
                     <Icon name="chevron" size={18} />
                   </a>
                 </li>
@@ -545,8 +566,12 @@ function SystemForm(p: {
 }) {
   const s = p.system;
   const { busy, error, run } = useAction();
-  const [refrigerant, setRefrigerant] = useState(s?.refrigerant || "R32");
+  // A new install starts on R32; an existing one keeps what's recorded, even blank or a name not in the list,
+  // so saving another field never changes its refrigerant (review B7).
+  const [refrigerant, setRefrigerant] = useState(s ? s.refrigerant : "R32");
   const known = refrigerant in REFRIGERANT_GWP;
+  const extra =
+    s?.refrigerant && !(REFRIGERANTS as readonly string[]).includes(s.refrigerant) ? s.refrigerant : null;
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = readForm(e.currentTarget);
@@ -610,12 +635,14 @@ function SystemForm(p: {
           value={refrigerant}
           onChange={(e) => setRefrigerant(e.currentTarget.value)}
         >
+          <option value="">Not known</option>
           {REFRIGERANTS.map((r) => (
             <option key={r}>{r}</option>
           ))}
+          {extra && <option>{extra}</option>}
         </select>
       </label>
-      {!known && <Text name="gwp" label="GWP" type="number" value={s?.gwp} />}
+      {!known && refrigerant && <Text name="gwp" label="GWP" type="number" value={s?.gwp} />}
       <Text name="factory_charge_kg" label="Factory charge (kg)" type="number" value={s?.factory_charge_kg} />
       <Text name="added_charge_kg" label="Added on site (kg)" type="number" value={s?.added_charge_kg} />
       <Check name="hermetic" label="Hermetically sealed" value={s?.hermetic} />
@@ -644,12 +671,14 @@ export const unitTitle = (u: Pick<UnitRow, "role" | "indoor_type" | "manufacture
 /** The page a QR sticker opens: #/u/AC-XXXXX. */
 export function UnitPage({
   assets,
+  jobs,
   code,
   businessName,
   author,
   owner = false,
 }: {
   assets: Assets;
+  jobs: JobsApi;
   code: string;
   businessName: string;
   author: string;
@@ -662,6 +691,11 @@ export function UnitPage({
   const system = useLoad(
     () => (systemId ? assets.system(systemId) : Promise.resolve(null)),
     [assets, systemId],
+  );
+  // The label's next-service month counts service history, like the install page's labels (review B4).
+  const history = useLoad(
+    () => (systemId ? jobs.systemJobs(systemId) : Promise.resolve([])),
+    [jobs, systemId],
   );
   const [editing, setEditing] = useState(false);
   const printing = useAction();
@@ -690,14 +724,15 @@ export function UnitPage({
             {system.value && (
               <button
                 className="btn"
-                disabled={printing.busy}
+                disabled={printing.busy || !history.value || rules.value === undefined}
                 onClick={() => {
                   const sys = system.value;
-                  if (!sys) return;
+                  if (!sys || !history.value) return;
+                  const done = history.value.map(toJob);
                   const win = openPrintWindow();
                   void printing.run(async () => {
-                    const st = toSettings(await assets.ruleSettings());
-                    const next = systemInfo(toDomain(sys), [], st, todayIso()).nextDue;
+                    const st = toSettings(rules.value ?? null);
+                    const next = systemInfo(toDomain(sys), done, st, todayIso()).nextDue;
                     win.show(labelSheetHtml([u], sys, next, await brandFor(assets, businessName)));
                   });
                 }}

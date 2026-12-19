@@ -1,5 +1,5 @@
 // The asset register as an A4 landscape PDF. Loaded only when someone downloads it.
-import { formatUk } from "@airledger/domain";
+import { formatUk, londonDate } from "@airledger/domain";
 import type { RegisterRow } from "./screens/Register";
 
 const COLS: { head: string; w: number; cell: (r: RegisterRow) => string }[] = [
@@ -38,7 +38,13 @@ const COLS: { head: string; w: number; cell: (r: RegisterRow) => string }[] = [
   { head: "Next due", w: 21, cell: (r) => formatUk(r.site.info.nextDue) },
 ];
 
-export async function registerPdf(rows: RegisterRow[], business: string, scope: string): Promise<Blob> {
+/** `today` is the date printed, the same one the screen names the file by (review B20). */
+export async function registerPdf(
+  rows: RegisterRow[],
+  business: string,
+  scope: string,
+  today: string = londonDate(new Date()),
+): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
   const left = 10;
@@ -51,11 +57,7 @@ export async function registerPdf(rows: RegisterRow[], business: string, scope: 
     doc.setFont("helvetica", "bold").setFontSize(14).setTextColor(15, 34, 56);
     doc.text(`Asset register${scope ? ` – ${scope}` : ""}`, left, 14);
     doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(91, 108, 127);
-    doc.text(
-      `${business} · ${rows.length} assets · ${formatUk(new Date().toISOString().slice(0, 10))}`,
-      left,
-      20,
-    );
+    doc.text(`${business} · ${rows.length} assets · ${formatUk(today)}`, left, 20);
     doc.text(`Page ${page}`, 287, 20, { align: "right" });
     y = 28;
     doc.setFillColor(238, 242, 246).rect(left, y - 4.5, 277, 7, "F");

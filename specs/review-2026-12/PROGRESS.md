@@ -1,6 +1,6 @@
 # Fix progress (working notes, branch `claude/review-2026-12`)
 
-Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 MERGED 18 Dec (beta updated OK). PR 2 #77 ready, CI green; waiting for Lewis to merge. Then PRs 3 (bugs by area).
+Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 MERGED 18 Dec (beta updated OK). PR 2 #77 MERGED 19 Dec (beta updated OK). Deno 2.9.9 installed locally (19 Dec). PR 3 is draft #83 (branch claude/bug-fixes-1), CI green after B14.
 
 ## PR 1: security (in progress, not yet pushed)
 Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI runs pgTAP):
@@ -54,3 +54,36 @@ Next (PR 2):
 2. Wait for CI green on #77 (includes new 26_checked_values.sql), mark ready, ask Lewis to merge,
    tick Q1 in README.
 Bug found for PR 3 list: documents kinds insurance/certificate unlabelled (fixed in PR 2).
+
+## PR 3: high-impact bugs (draft #83, branch `claude/bug-fixes-1`)
+Rule: failing test first (prove it fails on the old code), then the fix, then `npm run check` before each commit.
+Done (all CI green): B1 signature Clear; B2 rounding (roundPence + _shared/money.ts, tsconfig allows .ts imports);
+B4 client page/unit label use history (jobs.jobsForSystems); B5 set_invoice_counter (migration 20261219090000,
+pgTAP 27; types entry added by hand, CI confirmed); B6 form choices/Back; B7 refrigerant (refrigerantName, Not
+known option); B8 sw.js only saves / as the app, VERSION v2 (src/serviceWorker.test.ts runs sw.js in node:vm);
+B9 mobile build:live uses live mode; isTestVersion() hides beta labels; vite plugin fixes live title.
+Also done (CI green at 4429f9f): B3 db.all() pages every business-wide list (fake caps at 1,000 like the server,
+src/pages.test.ts); B10 outbox discard tidies links, job photos shrunk, check fields keyed by check set, unperformed
+leak check sent empty; B11 KEEP_NAME option keeps name-only engineers; B12 report snapshot = printed facts only
+(src/fingerprint.test.ts; beta reports issued earlier may show "edited" once); B13 accounts sync checks sent mark
+(retry), token save, client links; paidSoFar = max(accounts, card payments); B14 Onboard dismissed(), expired
+invite way back, portal errors surface, load error screen has Try again/Sign out.
+B15 (CI green, pgTAP 28): ImportStopped + run(resume) + "Carry on from row N"; release_legacy_id trigger
+(migration 20261219100000); fullYear pivot; parseNumber thousands/£. B16: portal shows 30 days' request outcomes
+with reply; decline/linkRequest guard status='requested' (DEALT_WITH); fake gains noRows.
+B17 (pushed; CI to confirm pgTAP 29): draftPending per-job try/catch with failed list + banner; billContracts
+errors reported; parseMoney in domain used by invoice editor and part prices (all-or-nothing); save_invoice refuses
+when amount_paid > 0 (migration 20261219110000); draft pay-link warning (drafts still payable: no-export businesses).
+Not done from B17's finding: drafting N+1 / server RPC (PR 6 performance).
+B18 (CI green at b965066, pgTAP 29 and 30): bill_contract periods from start_date, last instalment makes up pennies,
+drifted bills (<=3 days early) count (migration 20261219120000); contract form keeps covered inactive installs.
+Still open in B18: atomic save_contract RPC (contract + contract_systems + price) that cancels future unassigned
+visits no longer on the schedule (contracts.ts:119-161, book_contract_visits).
+B18 rest: save_contract RPC (migration 20261219130000, pgTAP 31) saves contract + installs + price in one
+transaction and cancels unassigned future visits off the new schedule. B19: PDF customer box "Not signed" when
+absent; londonStamp (domain) for all PDF/Reports times; pieces() splits rows taller than a page. B20: londonDate,
+todayIso = UK day, Documents/registerPdf/Jobs datebox, uk_today() in complete_job/record_card_payment/cylinders
+(migration 20261219140000, pgTAP 32). CI green at f599266.
+PR 3 (#83) complete: B1-B20. Marked ready; waiting for Lewis's OK to merge.
+Deferred from PR 3 to later PRs: drafting N+1 / server-side drafting (PR 6), duplicated domain rules (PR 4).
+Next after merge: PR 4 file splits and one copy of each rule.

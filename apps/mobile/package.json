@@ -4,7 +4,7 @@
   "description": "Air Ledger iPhone and Android apps: Capacitor around the web app in apps/web",
   "scripts": {
     "build:beta": "npm run build:beta -w @airledger/web && cap sync",
-    "build:live": "npm run build -w @airledger/web && cap sync",
+    "build:live": "npm run build:live -w @airledger/web && cap sync",
     "ios": "npm run build:beta && cap open ios",
     "android": "npm run build:beta && cap open android",
     "assets": "capacitor-assets generate --ios --android --iconBackgroundColor '#0F2238' --splashBackgroundColor '#0F2238' --iconBackgroundColorDark '#0F2238' --splashBackgroundColorDark '#0F2238'"

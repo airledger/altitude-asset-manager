@@ -174,7 +174,10 @@ function ContractForm(p: {
   cancel: () => void;
 }) {
   const c = p.contract;
-  const live = p.systems.filter((s) => !s.inactive);
+  // Installs to choose from: the active ones, plus any already covered that have since been made inactive, so
+  // editing the contract doesn't quietly drop them (review B18).
+  const coveredNow = new Set(c?.contract_systems.map((s) => s.system_id) ?? []);
+  const live = p.systems.filter((s) => !s.inactive || coveredNow.has(s.id));
   const [start, setStart] = useState(c?.start_date ?? todayIso());
   const [end, setEnd] = useState(c?.end_date ?? defaultEnd(todayIso()));
   const [visits, setVisits] = useState(c?.visits_per_year ?? 1);

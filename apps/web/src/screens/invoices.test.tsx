@@ -290,6 +290,77 @@ describe("invoices", () => {
 });
 
 describe("deleting an invoice", () => {
+  it("saving accounts settings leaves invoice numbering alone unless it was changed (review B5)", async () => {
+    const opened = { prefix: "", next_number: 1002 };
+    const settings = {
+      accounts_app: "xero" as const,
+      vat_registered: true,
+      payment_days: 14,
+      xero_account_code: "200",
+      xero_tax_type: "",
+      xero_tracking_name: "",
+      xero_tracking_option: "",
+      qb_item: "",
+      qb_tax_code: "",
+      sage_nominal: "",
+      sage_tax_code: "",
+      sage_no_vat_code: "",
+    };
+    const fake = fakeSupabase({ tables: { org_settings: [{ org_id: "org-a" }] } });
+    const api = invoicesApi(fake.client, "org-a");
+
+    await api.saveAccounts({ ...settings, ...opened }, opened);
+    expect(
+      fake.calls.some((c) => c.name === "invoice_counters.upsert" || c.name === "set_invoice_counter"),
+    ).toBe(false);
+
+    await api.saveAccounts({ ...settings, prefix: "INV-", next_number: 2000 }, opened);
+    expect(fake.calls.find((c) => c.name === "set_invoice_counter")?.args).toEqual({
+      p_org: "org-a",
+      p_prefix: "INV-",
+      p_next: 2000,
+    });
+
+    const refused = fakeSupabase({
+      rpcErrors: {
+        set_invoice_counter: "Invoice 1006 is already used. The next number must be 1007 or more.",
+      },
+    });
+    await expect(
+      invoicesApi(refused.client, "org-a").saveAccounts(
+        { ...settings, prefix: "", next_number: 1005 },
+        opened,
+      ),
+    ).rejects.toThrow("Invoice 1006 is already used");
+  });
+
+  it("a job that can't be drafted is reported and the rest are still tried (review B17)", async () => {
+    const fake = fakeSupabase({
+      tables: {
+        jobs: [
+          { id: "j1", type: "Annual service", date: "2026-11-03" },
+          { id: "j2", type: "Repair", date: "2026-11-04" },
+        ],
+      },
+    });
+    const api = invoicesApi(fake.client, "org-a");
+    let n = 0;
+    Object.assign(api, {
+      jobsBilled: () =>
+        Promise.resolve([
+          { id: "j1", type: "Annual service", date: "2026-11-03" },
+          { id: "j2", type: "Repair", date: "2026-11-04" },
+        ]),
+      pricing: () => Promise.resolve(pricing),
+      jobInputs: () => Promise.reject(new Error(++n === 1 ? "Install not found" : "Client not found")),
+    });
+    const r = await api.draftPending(() => Promise.reject(new Error("unused")), "2026-11-05");
+    expect(r.failed).toEqual([
+      { job: "Annual service, 3 Nov 2026", reason: "Install not found" },
+      { job: "Repair, 4 Nov 2026", reason: "Client not found" },
+    ]);
+  });
+
   it("explains that an invoice paid by card can't be deleted", async () => {
     const { client } = fakeSupabase({
       tableErrors: { "invoices.delete": { message: "violates foreign key constraint", code: "23503" } },
