@@ -14,6 +14,7 @@
 // for events on connected accounts, pointed at this function).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { appUrl, json, serve } from "../_shared/http.ts";
+import { pence } from "../_shared/money.ts";
 import type { Database } from "../_shared/database.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

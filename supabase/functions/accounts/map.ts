@@ -1,6 +1,8 @@
 // How Air Ledger's invoices and clients look to Xero and QuickBooks. Plain functions with no Deno or network
 // calls, so the web app's tests can check them.
 
+import { round2 } from "../_shared/money.ts";
+
 export type System = "xero" | "quickbooks";
 
 export interface SyncClient {
@@ -47,7 +49,6 @@ export function addressLines(c: SyncClient): string[] {
 }
 
 const sorted = (lines: SyncLine[]) => [...lines].sort((a, b) => a.position - b.position);
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // ---------- Xero ----------
 

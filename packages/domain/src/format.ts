@@ -18,7 +18,16 @@ export function formatUk(iso: IsoDate | null | undefined): string {
 }
 
 /** Rounds to pence the way the live app does (half away from zero only for positive values, like Math.round). */
-export const roundPence = (n: Num): number => Math.round(toNum(n) * 100) / 100;
+/**
+ * To the penny, as the server does (Postgres round(numeric, 2): the exact decimal, half away from zero), so the
+ * app, invoice_gross() and the amount Stripe charges always agree (review B2). Binary floats hold 0.5 × 2.01 as
+ * 1.00499…, so the pence are first taken to 15 significant figures, which drops that error and nothing real.
+ */
+export const roundPence = (n: Num): number => {
+  const x = toNum(n);
+  const pence = Number((Math.abs(x) * 100).toPrecision(15));
+  return (Math.sign(x) * Math.round(pence)) / 100 || 0;
+};
 
 /** Up to `dp` decimal places, en-GB grouping ("1,234.5"). */
 export const formatNumber = (n: Num, dp = 2): string =>
