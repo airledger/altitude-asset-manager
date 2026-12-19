@@ -198,7 +198,7 @@ export function parseDate(raw: string): string | null | "bad" {
   const [, y1 = "", m1 = "", d1 = ""] = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s) ?? [];
   if (y1) return ok(+y1, +m1, +d1);
   const [, d2 = "", m2 = "", y2 = ""] = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s) ?? [];
-  if (d2) return ok(y2.length === 2 ? 2000 + +y2 : +y2, +m2, +d2);
+  if (d2) return ok(y2.length === 2 ? fullYear(+y2) : +y2, +m2, +d2);
   const [, d3 = "", m3 = "", y3 = ""] =
     /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3})[a-z]*\.?,?\s+(\d{4})$/i.exec(s) ?? [];
   if (d3) return mon(m3) ? ok(+y3, mon(m3), +d3) : "bad";
@@ -207,13 +207,27 @@ export function parseDate(raw: string): string | null | "bad" {
   return "bad";
 }
 
-/** A number from "3.5", "3.5kW", "1,2 kg" or "£" free text; null if blank, "bad" if not a number. */
+/**
+ * A two-digit year: up to this year's two digits is 20xx, anything later is 19xx ("99" → 1999, not 2099), so an
+ * old install date isn't imported as one in the future (review B15).
+ */
+const fullYear = (yy: number, now = new Date().getFullYear()) => (yy <= now % 100 ? 2000 + yy : 1900 + yy);
+
+/**
+ * A number from "3.5", "3.5kW", "1,2 kg", "1,200" or "£12"; null if blank, "bad" if not a number. A comma is a
+ * decimal point only before one or two digits ("1,5"); otherwise it groups thousands ("1,200" → 1200).
+ */
 export function parseNumber(raw: string): number | null | "bad" {
   const s = raw
     .trim()
+    .replace(/^£\s*/, "")
     .replace(/(kw|kg|months?|mths?)$/i, "")
     .trim()
-    .replace(/^(\d+),(\d+)$/, "$1.$2");
+    .replace(/^(\d+),(\d{1,2})$/, "$1.$2")
+    .replace(
+      /^(\d{1,3})((?:,\d{3})+)(\.\d+)?$/,
+      (_, a: string, b: string, c = "") => a + b.replace(/,/g, "") + c,
+    );
   if (!s) return null;
   const n = Number(s);
   return Number.isFinite(n) && n >= 0 ? n : "bad";
@@ -389,31 +403,42 @@ export type ImportRecord = {
 
 const BATCH = 250;
 
+/** An import that stopped partway: rows before `from` went in under import `id`. */
+export class ImportStopped extends Error {
+  constructor(
+    reason: string,
+    readonly id: string,
+    readonly from: number,
+  ) {
+    super(`${reason}. The first ${from} rows went in: carry on from the next one, or undo the import below.`);
+  }
+}
+
 export function importApi(sb: Db, orgId: string) {
   /** What import_rows returns for each batch (a JSON document it builds). */
   type ImportBatch = { import: string; clients: number; systems: number; units: number; jobs: number };
   return {
-    /** Sends the rows in batches; `progress` hears how many are done. Returns the import's id and totals. */
+    /**
+     * Sends the rows in batches; `progress` hears how many are done. Returns the import's id and totals. Each
+     * batch goes in whole or not at all, so after a failure `resume` carries the same import on from the batch
+     * that failed: starting again would add the first batches' units twice (review B15).
+     */
     async run(
       file: string,
       rows: ImportRow[],
       progress: (done: number) => void,
+      resume?: { id: string; from: number },
     ): Promise<{ id: string; clients: number; systems: number; units: number; jobs: number }> {
-      let id: string | null = null;
+      let id: string | null = resume?.id ?? null;
       const total = { clients: 0, systems: 0, units: 0, jobs: 0 };
-      for (let i = 0; i < rows.length; i += BATCH) {
+      for (let i = resume?.from ?? 0; i < rows.length; i += BATCH) {
         const { data, error } = await sb.rpc("import_rows", {
           p_org: orgId,
           p_import: id,
           p_file: file,
           p_rows: rows.slice(i, i + BATCH),
         });
-        if (error)
-          throw new Error(
-            i === 0
-              ? error.message
-              : `${error.message}. The first ${i} rows went in; undo the import below to start again.`,
-          );
+        if (error) throw id ? new ImportStopped(error.message, id, i) : new Error(error.message);
         const r: ImportBatch = built<ImportBatch>(one({ data, error: null }));
         id = r.import;
         total.clients += r.clients;

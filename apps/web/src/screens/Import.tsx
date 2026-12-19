@@ -6,6 +6,7 @@ import {
   checkRows,
   FIELDS,
   guessMapping,
+  ImportStopped,
   parseCsv,
   templateRows,
   type FieldKey,
@@ -26,6 +27,8 @@ export function ImportPage({ imports }: { imports: ImportApi }) {
   const [file, setFile] = useState<{ name: string; headers: string[]; data: string[][] } | null>(null);
   const [map, setMap] = useState<Mapping>({});
   const [done, setDone] = useState(0);
+  /** An import that stopped partway, to carry on from rather than start again (review B15). */
+  const [stopped, setStopped] = useState<{ id: string; from: number } | null>(null);
   const [result, setResult] = useState<{
     id: string;
     clients: number;
@@ -56,17 +59,25 @@ export function ImportPage({ imports }: { imports: ImportApi }) {
   const start = () =>
     void act.run(async () => {
       if (!file || !checked) return;
-      setDone(0);
-      const r = await imports.run(file.name, checked.rows, setDone);
-      setResult(r);
-      setFile(null);
-      history.reload();
+      setDone(stopped?.from ?? 0);
+      try {
+        const r = await imports.run(file.name, checked.rows, setDone, stopped ?? undefined);
+        setResult(r);
+        setFile(null);
+        setStopped(null);
+      } catch (e) {
+        if (e instanceof ImportStopped) setStopped({ id: e.id, from: e.from });
+        throw e;
+      } finally {
+        history.reload();
+      }
     });
   const undo = (id: string) =>
     void act.run(async () => {
       if (!confirm("Undo this import? Everything it added is taken out again.")) return;
       await imports.undo(id);
       if (result?.id === id) setResult(null);
+      if (stopped?.id === id) setStopped(null);
       history.reload();
     });
 
@@ -213,11 +224,17 @@ export function ImportPage({ imports }: { imports: ImportApi }) {
                 >
                   {act.busy
                     ? `Importing… ${done.toLocaleString("en-GB")} of ${checked.rows.length.toLocaleString("en-GB")}`
-                    : `Import ${plural(checked.rows.length, "row")}`}
+                    : stopped
+                      ? `Carry on from row ${(stopped.from + 1).toLocaleString("en-GB")}`
+                      : `Import ${plural(checked.rows.length, "row")}`}
                 </button>
-                <button type="button" className="btn" disabled={act.busy} onClick={() => setFile(null)}>
-                  Choose a different file
-                </button>
+                {stopped ? (
+                  <span className="note">To start again with another file, undo the import below first.</span>
+                ) : (
+                  <button type="button" className="btn" disabled={act.busy} onClick={() => setFile(null)}>
+                    Choose a different file
+                  </button>
+                )}
               </div>
             </section>
           )}
