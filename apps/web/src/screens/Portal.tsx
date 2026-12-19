@@ -1,10 +1,11 @@
 // The customer portal: what a business's customer sees when they sign in. Their sites and units, visits to
 // come (accept, or ask for another time), past visits and service reports, contracts, and asking for a visit
 // (also straight from scanning a unit's label, which opens #/u/AC-XXXXX here).
-import { formatDate } from "@airledger/domain";
+import { addDays, formatDate } from "@airledger/domain";
 import { useEffect, useState, type FormEvent } from "react";
 import { Icon } from "../icons";
 import {
+  REQUEST_STATUS,
   slotLabel,
   type MyPortal,
   type PortalApi,
@@ -14,7 +15,7 @@ import {
 } from "../portal";
 import { Empty, Frame, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { useLoad } from "./Assets";
+import { todayIso, useLoad } from "./Assets";
 
 const when = (v: { date: string | null; time: string | null }) =>
   v.date
@@ -86,6 +87,9 @@ function PortalHome({ api, portal }: { api: PortalApi; portal: MyPortal }) {
     .filter((v) => v.status === "booked")
     .sort((a, b) => `${a.date ?? "9"}${a.time ?? ""}`.localeCompare(`${b.date ?? "9"}${b.time ?? ""}`));
   const past = o.visits.filter((v) => v.status === "completed");
+  // Waiting requests, and the outcome of the last 30 days' others, so a declined one shows why (review B16).
+  const monthAgo = addDays(todayIso(), -30);
+  const recent = o.requests.filter((r) => r.status === "requested" || r.created_at.slice(0, 10) >= monthAgo);
   const focus = /^#\/visit\/([0-9a-f-]{36})/.exec(hash)?.[1] ?? null;
   const scanned = /^#\/u\/(AC-[A-Z0-9]{5})/i.exec(hash)?.[1]?.toUpperCase() ?? null;
 
@@ -115,29 +119,34 @@ function PortalHome({ api, portal }: { api: PortalApi; portal: MyPortal }) {
 
       <RequestVisit api={api} o={o} scanned={scanned} done={data.reload} />
 
-      {o.requests.some((r) => r.status === "requested") && (
+      {recent.length > 0 && (
         <section className="card" aria-label="Your requests">
-          <h2>Waiting to be booked</h2>
+          <h2>Your requests</h2>
           <ul className="rows">
-            {o.requests
-              .filter((r) => r.status === "requested")
-              .map((r) => (
-                <li key={r.id}>
-                  <div className="item">
-                    <span className="main">
-                      <span className="t">
-                        {r.kind}
-                        {r.site ? ` · ${r.site}` : ""}
-                      </span>
-                      <span className="m">
-                        Asked {formatDate(r.created_at.slice(0, 10))}
-                        {r.message ? ` · ${r.message}` : ""}
-                      </span>
+            {recent.map((r) => (
+              <li key={r.id}>
+                <div className="item">
+                  <span className="main">
+                    <span className="t">
+                      {r.kind}
+                      {r.site ? ` · ${r.site}` : ""}
                     </span>
+                    <span className="m">
+                      Asked {formatDate(r.created_at.slice(0, 10))}
+                      {r.message ? ` · ${r.message}` : ""}
+                    </span>
+                    {r.status === "declined" && r.reply && <span className="m">Reply: {r.reply}</span>}
+                  </span>
+                  {r.status === "requested" ? (
                     <WithdrawButton api={api} id={r.id} done={data.reload} />
-                  </div>
-                </li>
-              ))}
+                  ) : (
+                    <span className={`pill ${r.status === "booked" ? "green" : "grey"}`}>
+                      {REQUEST_STATUS[r.status] ?? r.status}
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
           </ul>
         </section>
       )}

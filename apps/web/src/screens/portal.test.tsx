@@ -2,6 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { keys, local } from "../local";
+import { jobsApi } from "../jobs";
+import { DEALT_WITH, portalApi } from "../portal";
 import { fakeSupabase } from "../test/fakeSupabase";
 
 const pat = { id: "u-c", email: "pat@harbour.test" };
@@ -215,6 +217,52 @@ describe("the business's side", () => {
       p_client: "c1",
       p_email: "pat@harbour.test",
     });
+  });
+
+  it("a customer sees that a request was declined, and why (review B16)", async () => {
+    const today = new Date().toISOString();
+    customer({
+      portal_overview: {
+        ...overview,
+        requests: [
+          {
+            id: "q1",
+            kind: "Repair",
+            message: "Dripping",
+            preferred: "",
+            status: "declined",
+            reply: "We don't cover that area",
+            created_at: today,
+            site: "Surgery",
+          },
+          {
+            id: "q2",
+            kind: "Service",
+            message: "",
+            preferred: "",
+            status: "requested",
+            reply: "",
+            created_at: today,
+            site: "Surgery",
+          },
+        ],
+      },
+    });
+    const card = await screen.findByRole("region", { name: "Your requests" });
+    expect(within(card).getByText("Reply: We don't cover that area")).toBeTruthy();
+    expect(within(card).getByText("Can't be booked")).toBeTruthy();
+    expect(within(card).getAllByRole("button", { name: /Withdraw/ })).toHaveLength(1);
+  });
+
+  it("declining or booking a request someone already dealt with says so instead of overwriting it (review B16)", async () => {
+    const fake = fakeSupabase({ noRows: ["service_requests.update"] });
+    await expect(portalApi(fake.client).decline("q1", "No")).rejects.toThrow(DEALT_WITH);
+    expect(fake.calls).toContainEqual(
+      expect.objectContaining({ name: "service_requests.eq", args: ["status", "requested"] }),
+    );
+    await expect(jobsApi(fake.client, "org-a").linkRequest("q1", "j1")).rejects.toThrow(
+      /already been withdrawn/,
+    );
   });
 
   it("lists customers' requests on Home, ready to book", async () => {

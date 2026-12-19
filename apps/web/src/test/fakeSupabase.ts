@@ -11,6 +11,8 @@ export function fakeSupabase(opts: {
   rpcErrors?: Record<string, string>;
   /** Table writes that fail, keyed "<table>.<insert|update|upsert|delete>", as Postgres reports them. */
   tableErrors?: Record<string, { message: string; code: string }>;
+  /** Table writes that match no rows (a filter or row rule stopped them), keyed "<table>.<write>". */
+  noRows?: string[];
 }) {
   const calls: Call[] = [];
   const session = opts.signedInAs ? { user: opts.signedInAs } : null;
@@ -58,6 +60,7 @@ export function fakeSupabase(opts: {
       const error = opts.tableErrors?.[`${table}.${write}`];
       if (error) return Promise.resolve({ data: null, error }).then(ok);
       // Writes answer as Supabase does with .select(): the changed row, or a list of them.
+      if (write && opts.noRows?.includes(`${table}.${write}`)) return result(one ? null : []).then(ok);
       if (write) return result(one ? { id: `new-${table}` } : [{ id: `new-${table}` }]).then(ok);
       // Like the real server, a list reply holds at most 1,000 rows (max_rows), from range() or limit() if given.
       const from = range?.[0] ?? 0;

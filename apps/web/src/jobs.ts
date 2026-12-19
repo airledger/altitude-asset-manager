@@ -317,15 +317,20 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     },
 
     /** A customer's portal request that this job was booked from. */
+    /** Marks a waiting request booked; one withdrawn or dealt with meanwhile is left as it is (review B16). */
     async linkRequest(requestId: string, jobId: string): Promise<void> {
-      changed(
-        await sb
-          .from("service_requests")
-          .update({ status: "booked", job_id: jobId })
-          .eq("id", requestId)
-          .eq("org_id", orgId)
-          .select("id"),
-      );
+      const { data, error } = await sb
+        .from("service_requests")
+        .update({ status: "booked", job_id: jobId })
+        .eq("id", requestId)
+        .eq("org_id", orgId)
+        .eq("status", "requested")
+        .select("id");
+      fail(error);
+      if (!data?.length)
+        throw new Error(
+          "The job is booked, but the customer's request had already been withdrawn or dealt with, so it isn't linked.",
+        );
     },
 
     /** Reschedule: a new date, and optionally a new engineer (from dragging on the schedule). */
