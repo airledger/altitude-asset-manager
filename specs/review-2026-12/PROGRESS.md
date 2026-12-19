@@ -1,6 +1,6 @@
 # Fix progress (working notes, branch `claude/review-2026-12`)
 
-Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 MERGED 18 Dec (beta updated OK). PR 2 #77 MERGED 19 Dec (beta updated OK). Deno 2.9.9 installed locally (19 Dec). PR 3 is draft #83 (branch claude/bug-fixes-1), CI green after B9.
+Resumed 14:52 after the usage reset. Steps 1–3 of "Next" are done (marked DONE); PR #71 MERGED 18 Dec (beta updated OK). PR 2 #77 MERGED 19 Dec (beta updated OK). Deno 2.9.9 installed locally (19 Dec). PR 3 is draft #83 (branch claude/bug-fixes-1), CI green after B14.
 
 ## PR 1: security (in progress, not yet pushed)
 Done on the branch, not yet checked by CI (no Docker or Deno on this Mac; CI runs pgTAP):
@@ -62,4 +62,11 @@ B4 client page/unit label use history (jobs.jobsForSystems); B5 set_invoice_coun
 pgTAP 27; types entry added by hand, CI confirmed); B6 form choices/Back; B7 refrigerant (refrigerantName, Not
 known option); B8 sw.js only saves / as the app, VERSION v2 (src/serviceWorker.test.ts runs sw.js in node:vm);
 B9 mobile build:live uses live mode; isTestVersion() hides beta labels; vite plugin fixes live title.
-Next: B3 1,000-row cap, then B10–B20 in order; update #83 body as each lands; mark ready when B1–B20 done.
+Also done (CI green at 4429f9f): B3 db.all() pages every business-wide list (fake caps at 1,000 like the server,
+src/pages.test.ts); B10 outbox discard tidies links, job photos shrunk, check fields keyed by check set, unperformed
+leak check sent empty; B11 KEEP_NAME option keeps name-only engineers; B12 report snapshot = printed facts only
+(src/fingerprint.test.ts; beta reports issued earlier may show "edited" once); B13 accounts sync checks sent mark
+(retry), token save, client links; paidSoFar = max(accounts, card payments); B14 Onboard dismissed(), expired
+invite way back, portal errors surface, load error screen has Try again/Sign out.
+Next: B15 import retry/re-import/two-digit years, B16 declined requests, B17 Invoices page (incl. S15 draft pay
+links), B18 contracts, B19 report PDF, B20 dates; then mark #83 ready.
