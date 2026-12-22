@@ -41,7 +41,7 @@ jobs:
           SUPABASE_DB_PASSWORD="$BETA_PASSWORD" supabase link --project-ref "$BETA_REF" >/dev/null
           BETA_URL=$(cat supabase/.temp/pooler-url)
           # Production's session pooler (from the live project's Connect → Session pooler; no password in it).
-          # The access token can't see the live project, which is under another Supabase login.
+          # The access token can't see the live project, which is under another Supabase login (live.yml has its own).
           PROD_URL="postgresql://postgres.$PROD_REF@aws-0-eu-north-1.pooler.supabase.com:5432/postgres"
           if ! err=$(PGPASSWORD="$PROD_PASSWORD" psql "$PROD_URL" -X -q -t -c "select 1" 2>&1 >/dev/null); then
             echo "$(echo "$err" | tail -1)"   # psql errors never include the password
