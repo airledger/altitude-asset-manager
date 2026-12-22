@@ -91,3 +91,10 @@ Next after merge: PR 4 file splits and one copy of each rule.
 claude/fix-refrigerant-log: B3 paged the refrigerant_log view by an id it doesn't have (screen wouldn't load);
 B10 dropped gas and cylinders typed with "Leak check carried out" unticked (now kept; only method/result cleared).
 sortColumns.test.ts checks every .order() column against the database types.
+#84 merged 2026-12-22 (60e0d5a); end-to-end test passes on beta.
+PR 4a, claude/structure-1: end-to-end test after every beta update; shared helpers (useLoad, nav, dates, files, text,
+units, db.invoke, domain London times/formatMoney/invoiceReference); draftJob; unused domain code deleted; Jobs, Assets,
+Invoices, Reports and Plans screens split into screens/{jobs,clients,invoices,reports,plans}/ (moves only, checked
+token for token).
+PR 4b still to do for Q2: jobs.ts, assets.ts, invoices.ts (API modules behind the same facades), reportPdf.ts, Shell.tsx
+(one route table), accounts function, styles.css; break up JobPage and CompleteJob (completion.ts, sections).

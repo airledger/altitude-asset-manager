@@ -1,7 +1,7 @@
 import type { ReportsApi } from "../reports";
 import type { SmsApi } from "../sms";
 import { TextSettingsForm } from "./Texts";
-import { ReportSettingsForm } from "./Reports";
+import { ReportSettingsForm } from "./reports/ReportSettingsForm";
 import { useMemo, useState, type FormEvent } from "react";
 import { portalApi } from "../portal";
 import { PortalSettingsForm } from "./PortalAdmin";
@@ -13,7 +13,7 @@ import { Area, Text } from "../fields";
 import { ErrorLine, useAction } from "../useAction";
 import { appOrigin } from "../native";
 import { DeleteBusiness } from "./Account";
-import { PlanLinks } from "./Plans";
+import { PlanLinks } from "./plans/PlanBanner";
 import type { PlansApi } from "../plans";
 import { useLoad } from "../useLoad";
 

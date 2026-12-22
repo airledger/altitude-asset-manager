@@ -12,7 +12,7 @@ import { formatDate } from "@airledger/domain";
 import { jobsToOrder, loadOverview, warrantyAlerts, type Overview } from "../overview";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine } from "../useAction";
-import { JobRows } from "./Jobs";
+import { JobRows } from "./jobs/JobList";
 import { RenewalsCard } from "./Contracts";
 import { SubsAlert } from "./Subs";
 import type { SubsApi } from "../subs";

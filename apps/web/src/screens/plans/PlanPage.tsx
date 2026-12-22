@@ -1,0 +1,295 @@
+// An owner's plan and billing page (#/plan), with the Direct Debit step.
+import { useState } from "react";
+import { isNative } from "../../native";
+import {
+  DD_LABEL,
+  STATUS_LABEL,
+  planState,
+  price,
+  priceText,
+  type OrgPlan,
+  type Plan,
+  type PlansApi,
+  type PlatformSettings,
+} from "../../plans";
+import { Loading, PageHead } from "../../ui";
+import { ErrorLine, useAction } from "../../useAction";
+import { todayIso } from "../../dates";
+import { useLoad } from "../../useLoad";
+import { formatDate } from "@airledger/domain";
+
+/** Owners: the plan, the price, who the invoices go to, and the Direct Debit. */
+export function PlanPage({
+  plans,
+  orgId,
+  businessName,
+}: {
+  plans: PlansApi;
+  orgId: string;
+  businessName: string;
+}) {
+  const data = useLoad(
+    () => Promise.all([plans.plans(), plans.mine(orgId), plans.settings()]),
+    [plans, orgId],
+  );
+  const [list, mine, settings] = data.value ?? [];
+  // App Store and Google Play rules: the phone apps don't sell plans or link to paying, they only show the plan.
+  if (isNative())
+    return (
+      <>
+        <PageHead
+          back={{ href: "#/business", label: "Business" }}
+          title="Plan and billing"
+          sub={businessName}
+        />
+        <ErrorLine error={data.error} />
+        {!data.value ? (
+          <Loading />
+        ) : mine ? (
+          <section className="card">
+            <p>
+              <b>{mine.status === "free" ? "Free" : list?.find((x) => x.code === mine.plan)?.name}</b> ·{" "}
+              {STATUS_LABEL[mine.status]}
+              {mine.status === "trial" && ` until ${formatDate(mine.trial_ends)}`}
+            </p>
+            <p className="note">Your plan is managed on the Air Ledger website.</p>
+          </section>
+        ) : null}
+      </>
+    );
+  return (
+    <>
+      <PageHead
+        back={{ href: "#/business", label: "Business" }}
+        title="Plan and billing"
+        sub={businessName}
+      />
+      <ErrorLine error={data.error} />
+      {!data.value || !list || !settings ? (
+        <Loading />
+      ) : !mine ? (
+        <p className="banner">This business doesn't have a plan yet. Contact Air Ledger.</p>
+      ) : (
+        <PlanForm
+          plans={plans}
+          orgId={orgId}
+          list={list}
+          mine={mine}
+          settings={settings}
+          reload={data.reload}
+        />
+      )}
+    </>
+  );
+}
+
+function PlanForm(p: {
+  plans: PlansApi;
+  orgId: string;
+  list: Plan[];
+  mine: OrgPlan;
+  settings: PlatformSettings;
+  reload: () => void;
+}) {
+  const { mine } = p;
+  const [plan, setPlan] = useState(mine.plan);
+  const [billing, setBilling] = useState(mine.billing);
+  const [extra, setExtra] = useState(mine.extra_engineers);
+  const [name, setName] = useState(mine.billing_name);
+  const [email, setEmail] = useState(mine.billing_email);
+  const act = useAction();
+  const today = todayIso();
+  const s = planState(mine, today);
+  const current = p.list.find((x) => x.code === mine.plan);
+  const picked = p.list.find((x) => x.code === plan);
+  const free = mine.status === "free";
+  const chosen = !!mine.chosen_at;
+  const changed =
+    !chosen ||
+    plan !== mine.plan ||
+    billing !== mine.billing ||
+    extra !== mine.extra_engineers ||
+    name !== mine.billing_name ||
+    email !== mine.billing_email;
+  return (
+    <>
+      <section className="card">
+        <h2>Your plan</h2>
+        <p>
+          <b>{free ? "Free" : current?.name}</b> · {STATUS_LABEL[mine.status]}
+          {mine.status === "trial" && ` until ${formatDate(mine.trial_ends)}`}
+          {chosen &&
+            !free &&
+            current &&
+            ` · ${priceText(price(current, mine.billing, mine.extra_engineers), mine.billing)}`}
+        </p>
+        {s.message && <p className={`banner${s.live ? "" : " bad"}`}>{s.message}</p>}
+        {free && <p className="note">Air Ledger doesn't charge this business.</p>}
+        {!free && mine.status === "trial" && !chosen && (
+          <p className="note">
+            Your trial includes everything. Choose the plan you want before it ends; you aren't charged until
+            then.
+          </p>
+        )}
+      </section>
+      {!free && (
+        <>
+          <section className="card" aria-label="Choose a plan">
+            <div className="row spread">
+              <h2>{chosen ? "Change plan" : "Choose a plan"}</h2>
+              <div className="chips" role="radiogroup" aria-label="Pay">
+                {(["monthly", "yearly"] as const).map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    role="radio"
+                    aria-checked={billing === b}
+                    className="chip"
+                    onClick={() => setBilling(b)}
+                  >
+                    {b === "monthly" ? "Monthly" : "Yearly (2 months free)"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="plans">
+              {p.list
+                .filter((x) => x.active || x.code === mine.plan)
+                .map((x) => (
+                  <label key={x.code} className={`plancard${plan === x.code ? " on" : ""}`}>
+                    <input
+                      type="radio"
+                      name="plan"
+                      value={x.code}
+                      checked={plan === x.code}
+                      onChange={() => setPlan(x.code)}
+                    />
+                    <b>{x.name}</b>
+                    <span className="price">
+                      {priceText(billing === "yearly" ? x.yearly : x.monthly, billing)}
+                    </span>
+                    <span className="note">{x.blurb}</span>
+                    <span className="note">
+                      {x.engineers} engineers ·{" "}
+                      {x.assets ? `${x.assets.toLocaleString("en-GB")} assets` : "unlimited assets"}
+                    </span>
+                  </label>
+                ))}
+            </div>
+            <div className="form">
+              <div className="grid2">
+                <label>
+                  Extra engineers ({picked ? `£${picked.extra_engineer} a month each` : ""})
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={extra}
+                    onChange={(e) => setExtra(Math.max(0, Math.round(Number(e.currentTarget.value) || 0)))}
+                  />
+                </label>
+                <span />
+                <label>
+                  Name on the invoices
+                  <input
+                    value={name}
+                    placeholder="Your company name"
+                    onChange={(e) => setName(e.currentTarget.value)}
+                  />
+                </label>
+                <label>
+                  Email invoices to
+                  <input type="email" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
+                </label>
+              </div>
+              <p className="note">
+                Subcontractors don't count as engineers. Owners do.{" "}
+                {picked && `Total: ${priceText(price(picked, billing, extra), billing)}`}
+                {p.settings.vat_registered ? " plus VAT." : "."}
+              </p>
+              <ErrorLine error={act.error} />
+              <button
+                type="button"
+                className="btn pri"
+                disabled={act.busy || !changed}
+                onClick={() =>
+                  void act.run(async () => {
+                    await p.plans.choose(p.orgId, { plan, billing, extra, name, email });
+                    p.reload();
+                  })
+                }
+              >
+                {chosen ? "Save changes" : `Choose ${picked?.name ?? "plan"}`}
+              </button>
+            </div>
+          </section>
+          {chosen && (
+            <section className="card" aria-label="Direct Debit">
+              <h2>Direct Debit</h2>
+              <p>
+                <b>{DD_LABEL[mine.dd_status]}</b>
+                {mine.dd_ref && ` · reference ${mine.dd_ref}`}
+              </p>
+              {mine.dd_status !== "active" && mine.dd_status !== "requested" && (
+                <>
+                  <p className="note">
+                    Air Ledger collects your plan by Direct Debit, through Adfin. You enter your bank details
+                    on Adfin's secure page, never in Air Ledger, and you're covered by the Direct Debit
+                    Guarantee.
+                  </p>
+                  <div className="row">
+                    {p.settings.dd_setup_url ? (
+                      <a className="btn pri" href={p.settings.dd_setup_url} target="_blank" rel="noreferrer">
+                        Set up the Direct Debit
+                      </a>
+                    ) : (
+                      <span className="note">
+                        The Direct Debit link isn't ready yet. Air Ledger will email it to you.
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={act.busy}
+                      onClick={() =>
+                        void act.run(async () => {
+                          await p.plans.ddRequested(p.orgId);
+                          p.reload();
+                        })
+                      }
+                    >
+                      I've set it up
+                    </button>
+                  </div>
+                </>
+              )}
+            </section>
+          )}
+          {mine.status !== "cancelled" && (
+            <section className="card dangerzone">
+              <h2>Cancel</h2>
+              <p className="note">
+                You keep everything and can download it, but can't add new clients, installs, units or jobs.
+                Choose a plan again whenever you like.
+              </p>
+              <button
+                type="button"
+                className="btn danger"
+                disabled={act.busy}
+                onClick={() =>
+                  confirm("Cancel your Air Ledger plan?") &&
+                  void act.run(async () => {
+                    await p.plans.cancel(p.orgId);
+                    p.reload();
+                  })
+                }
+              >
+                Cancel plan
+              </button>
+            </section>
+          )}
+        </>
+      )}
+    </>
+  );
+}
