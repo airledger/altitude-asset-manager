@@ -103,3 +103,4 @@ PR 4b, claude/structure-2: assets.ts, jobs.ts, invoices.ts split into src/data/*
 billing.ts. Then: JobPage/CompleteJob, reportPdf.ts, accounts function, Shell.tsx page list, styles.css.
 After PR 4: go through all 241 findings (area files) and tick or fix each; only S and B headline rows are ticked.
 Lewis confirmed 2026-12-22: Codex checks the whole app at the end, before any live update.
+PR 4b progress: data files and reportPdf/ done (4 sample PDFs byte-identical; logos, photos and signatures not in the samples). Left: Shell page list, accounts function, JobPage/CompleteJob, styles.css.
