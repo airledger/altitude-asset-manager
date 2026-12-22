@@ -1,5 +1,5 @@
 // Service reports (spec F10): sign-off, the report card on a job, sending, and the Reports list.
-import { formatDate, systemInfo } from "@airledger/domain";
+import { formatDate, systemInfo, londonStampShort } from "@airledger/domain";
 import { formRows } from "../forms";
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import type { Business } from "../api";
@@ -17,11 +17,15 @@ import {
   type ReportRow,
   type ReportsApi,
   type SignoffRow,
+  refLabel,
+  sendsNewestFirst,
 } from "../reports";
-import { download } from "../stickerPdf";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { go, todayIso, useLoad } from "./Assets";
+import { go } from "../nav";
+import { todayIso } from "../dates";
+import { useLoad } from "../useLoad";
+import { download } from "../files";
 
 /** What a report is built from. The job page loads most of it already. */
 export interface ReportCtx {
@@ -41,16 +45,6 @@ const savedCert = () => {
     return "";
   }
 };
-
-/** UK clock time, matching the PDF, whatever the device's time zone (review B19). */
-const stamp = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", {
-    timeZone: "Europe/London",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 
 // ---------- signature pad ----------
 
@@ -464,7 +458,7 @@ export function SendReport(p: {
     <>
       <PageHead
         back={{ href: `#/job/${j.id}`, label: j.type }}
-        title={`Send report ${report.ref}${report.rev > 1 ? ` rev ${report.rev}` : ""}`}
+        title={`Send report ${refLabel(report)}`}
         sub={`${client?.name ?? ""} · ${p.ctx.system.name}`}
       />
       {done && <p className="banner ok">{done}</p>}
@@ -556,7 +550,7 @@ export function SendReport(p: {
 }
 
 function SendLog({ report }: { report: ReportRow }) {
-  const sends = [...(report.report_sends ?? [])].sort((a, b) => b.sent_at.localeCompare(a.sent_at));
+  const sends = sendsNewestFirst(report);
   if (!sends.length) return null;
   return (
     <section className="card">
@@ -566,7 +560,7 @@ function SendLog({ report }: { report: ReportRow }) {
           <li key={s.id}>
             <div>
               <b>{viaLabel(s.via)}</b>
-              {s.sent_to && ` to ${s.sent_to}`} · {stamp(s.sent_at)}
+              {s.sent_to && ` to ${s.sent_to}`} · {londonStampShort(s.sent_at)}
             </div>
           </li>
         ))}
@@ -641,9 +635,9 @@ export function ReportCard(p: {
       )}
       <ErrorLine error={error} />
       <p className="note">
-        Issued {stamp(r.issued_at)}
+        Issued {londonStampShort(r.issued_at)}
         {last
-          ? ` · ${viaLabel(last.via).toLowerCase()}${last.sent_to ? ` to ${last.sent_to}` : ""} ${stamp(last.sent_at)}`
+          ? ` · ${viaLabel(last.via).toLowerCase()}${last.sent_to ? ` to ${last.sent_to}` : ""} ${londonStampShort(last.sent_at)}`
           : " · not sent yet"}
         {list.length > 1 && ` · ${list.length} revisions`}
       </p>
@@ -722,7 +716,7 @@ export function ReportsPage(p: { reports: ReportsApi }) {
         ) : (
           <ul className="rows">
             {rows.map((r) => {
-              const sends = [...(r.report_sends ?? [])].sort((a, b) => b.sent_at.localeCompare(a.sent_at));
+              const sends = sendsNewestFirst(r);
               const last = sends[0];
               return (
                 <li key={r.id}>
@@ -733,7 +727,7 @@ export function ReportsPage(p: { reports: ReportsApi }) {
                       </span>
                       <span className="m">
                         {[
-                          `${r.ref}${r.rev > 1 ? ` rev ${r.rev}` : ""}`,
+                          refLabel(r),
                           r.jobs?.type,
                           formatDate(r.jobs?.date ?? null),
                           last
@@ -746,7 +740,7 @@ export function ReportsPage(p: { reports: ReportsApi }) {
                     </a>
                     <button
                       className="btn sm"
-                      aria-label={`Download ${r.ref}${r.rev > 1 ? ` rev ${r.rev}` : ""}`}
+                      aria-label={`Download ${refLabel(r)}`}
                       disabled={busy}
                       onClick={() =>
                         void run(async () => {

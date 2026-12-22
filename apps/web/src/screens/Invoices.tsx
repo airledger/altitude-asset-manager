@@ -1,12 +1,18 @@
 // Invoices, the price list and accounts settings (spec F12). Owners only.
-import { formatDate, invoiceTotals, parseMoney, roundPence, type InvoiceLine } from "@airledger/domain";
+import {
+  formatDate,
+  invoiceTotals,
+  parseMoney,
+  roundPence,
+  type InvoiceLine,
+  formatMoney,
+} from "@airledger/domain";
 import { useState, type FormEvent } from "react";
 import type { Assets } from "../assets";
 import { Check, Pick, readForm, Text } from "../fields";
 import { Icon } from "../icons";
 import {
   PRICE_FIELDS,
-  linesForJob,
   toLines,
   totals,
   type AccountsSettings,
@@ -17,17 +23,18 @@ import {
   SYSTEM_LABEL,
 } from "../invoices";
 import type { JobRow, JobsApi } from "../jobs";
-import { download } from "../stickerPdf";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { go, todayIso, useLoad } from "./Assets";
 import type { PaymentsApi } from "../payments";
 import { CardPaymentsCard, InvoicePayCard } from "./Payments";
+import { go } from "../nav";
+import { todayIso } from "../dates";
+import { useLoad } from "../useLoad";
+import { download } from "../files";
 
 const APP_LABEL = { xero: "Xero", quickbooks: "QuickBooks", sage: "Sage 50" } as const;
 const FILTERS = { draft: "To export", exported: "Exported", all: "All" } as const;
 type Filter = keyof typeof FILTERS;
-const money = (n: number) => n.toLocaleString("en-GB", { style: "currency", currency: "GBP" });
 
 // ---------- the list ----------
 
@@ -224,7 +231,7 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
                             i.paid_at
                               ? `paid ${formatDate(i.paid_at)}`
                               : Number(i.amount_paid) > 0
-                                ? `${money(Number(i.amount_paid))} paid`
+                                ? `${formatMoney(Number(i.amount_paid))} paid`
                                 : null,
                             i.external_id && i.external_system && i.external_system !== "sage"
                               ? `in ${SYSTEM_LABEL[i.external_system]}`
@@ -242,7 +249,7 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
                           Not sent
                         </span>
                       )}
-                      <span className="amount">{money(t.gross)}</span>
+                      <span className="amount">{formatMoney(t.gross)}</span>
                     </div>
                   </li>
                 );
@@ -449,7 +456,9 @@ function InvoiceEditor({
                       onChange={(e) => set(l.key, { unit: e.currentTarget.value })}
                     />
                   </td>
-                  <td className="num">{money(roundPence((Number(l.qty) || 0) * (Number(l.unit) || 0)))}</td>
+                  <td className="num">
+                    {formatMoney(roundPence((Number(l.qty) || 0) * (Number(l.unit) || 0)))}
+                  </td>
                   <td>
                     <button
                       type="button"
@@ -483,12 +492,12 @@ function InvoiceEditor({
         </label>
         <dl className="facts totals">
           <dt>Net</dt>
-          <dd>{money(t.net)}</dd>
+          <dd>{formatMoney(t.net)}</dd>
           <dt>VAT</dt>
-          <dd>{money(t.vat)}</dd>
+          <dd>{formatMoney(t.vat)}</dd>
           <dt>Total</dt>
           <dd>
-            <b>{money(t.gross)}</b>
+            <b>{formatMoney(t.gross)}</b>
           </dd>
         </dl>
         <div className="row">
@@ -551,7 +560,7 @@ export function JobBillingCard(p: { invoices: InvoicesApi; jobs: JobsApi; job: J
         <a className="item" href={`#/invoice/${inv.id}`}>
           <span className="main">
             <span className="t">
-              Invoice {inv.number} · {money(totals(inv).gross)}
+              Invoice {inv.number} · {formatMoney(totals(inv).gross)}
             </span>
             <span className="m">{inv.status === "exported" ? "Exported" : "Draft, waiting to export"}</span>
           </span>
@@ -565,22 +574,12 @@ export function JobBillingCard(p: { invoices: InvoicesApi; jobs: JobsApi; job: J
             disabled={act.busy}
             onClick={() =>
               void act.run(async () => {
-                const [pricing, inp] = await Promise.all([
-                  p.invoices.pricing(),
-                  p.invoices.jobInputs(j, () => p.jobs.record(j.id)),
-                ]);
-                const lines = linesForJob({ job: j, ...inp, pricing, ignorePlan: true });
-                if (!lines.length)
-                  throw new Error("Nothing on this job has a price yet. Set your prices first.");
-                const id = await p.invoices.create({
-                  clientId: inp.system.client_id,
-                  jobId: j.id,
-                  date: j.date ?? todayIso(),
-                  reference: `${j.type} ${inp.system.site_postcode || ""}`.trim(),
-                  lines,
-                  accounts: pricing.accounts,
+                const id = await p.invoices.draftJob(j, (id) => p.jobs.record(id), todayIso(), {
+                  pricing: await p.invoices.pricing(),
                   auto: false,
+                  ignorePlan: true,
                 });
+                if (!id) throw new Error("Nothing on this job has a price yet. Set your prices first.");
                 go(`#/invoice/${id}`);
               })
             }

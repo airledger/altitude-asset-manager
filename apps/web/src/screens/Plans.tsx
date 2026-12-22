@@ -2,7 +2,6 @@
 // and Air Ledger Ltd's own page (#/platform) with every business, who to bill this month, and sign-up settings.
 import { useState } from "react";
 import { isNative } from "../native";
-import { download } from "../stickerPdf";
 import {
   DD_LABEL,
   STATUS_LABEL,
@@ -20,10 +19,10 @@ import {
 } from "../plans";
 import { Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { todayIso, useLoad } from "./Assets";
-
-const dateText = (d: string) =>
-  new Date(`${d}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+import { todayIso } from "../dates";
+import { useLoad } from "../useLoad";
+import { download } from "../files";
+import { formatDate } from "@airledger/domain";
 
 /** Across the top of every page: how long the trial has left (last week only), or that it's ended. */
 export function PlanBanner({ plans, orgId, owner }: { plans: PlansApi; orgId: string; owner: boolean }) {
@@ -82,7 +81,7 @@ export function PlanPage({
             <p>
               <b>{mine.status === "free" ? "Free" : list?.find((x) => x.code === mine.plan)?.name}</b> ·{" "}
               {STATUS_LABEL[mine.status]}
-              {mine.status === "trial" && ` until ${dateText(mine.trial_ends)}`}
+              {mine.status === "trial" && ` until ${formatDate(mine.trial_ends)}`}
             </p>
             <p className="note">Your plan is managed on the Air Ledger website.</p>
           </section>
@@ -149,7 +148,7 @@ function PlanForm(p: {
         <h2>Your plan</h2>
         <p>
           <b>{free ? "Free" : current?.name}</b> · {STATUS_LABEL[mine.status]}
-          {mine.status === "trial" && ` until ${dateText(mine.trial_ends)}`}
+          {mine.status === "trial" && ` until ${formatDate(mine.trial_ends)}`}
           {chosen &&
             !free &&
             current &&
@@ -403,7 +402,7 @@ export function PlatformPage({ plans }: { plans: PlansApi }) {
                     <>
                       <div>
                         <b>{r.name}</b> · {STATUS_LABEL[r.status]}
-                        {r.status === "trial" && ` to ${dateText(r.trial_ends)}`}
+                        {r.status === "trial" && ` to ${formatDate(r.trial_ends)}`}
                         <div className="note">
                           {r.plan_name} {r.billing} · £{Number(r.amount).toFixed(2)} · {r.engineers} engineers
                           {r.subcontractors ? `, ${r.subcontractors} subcontractors` : ""} · {r.assets} assets
@@ -714,7 +713,7 @@ export function PlanLinks({ plans, orgId }: { plans: PlansApi; orgId: string }) 
               <span className="t">Plan and billing</span>
               <span className="m">
                 {mine
-                  ? `${STATUS_LABEL[mine.status]}${mine.status === "trial" ? ` until ${dateText(mine.trial_ends)}` : ""}`
+                  ? `${STATUS_LABEL[mine.status]}${mine.status === "trial" ? ` until ${formatDate(mine.trial_ends)}` : ""}`
                   : "Your plan and Direct Debit"}
               </span>
             </span>

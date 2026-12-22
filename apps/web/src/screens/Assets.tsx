@@ -1,14 +1,5 @@
-import {
-  dueStatus,
-  fgas,
-  formatDate,
-  londonDate,
-  parseScan,
-  REFRIGERANT_GWP,
-  systemInfo,
-  type IsoDate,
-} from "@airledger/domain";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { dueStatus, fgas, formatDate, parseScan, REFRIGERANT_GWP, systemInfo } from "@airledger/domain";
+import { useState, type FormEvent, type ReactNode } from "react";
 import {
   CONTROLLERS,
   FILTER_TYPES,
@@ -40,32 +31,11 @@ import {
   sizes,
   type EquipmentModel,
 } from "../catalogue";
-
-const REFRIGERANTS = [...Object.keys(REFRIGERANT_GWP), "Other"] as const;
-/** Today in the UK, whatever the device's time zone: the businesses and their records are UK ones (review B20). */
-export const todayIso = (): IsoDate => londonDate(new Date());
-export const go = (hash: string) => {
-  window.location.hash = hash;
-};
-
-/** Loads something on mount and when `deps` change; `reload` fetches again. */
-export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
-  const [value, setValue] = useState<T | undefined>(undefined);
-  const [error, setError] = useState("");
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    let live = true;
-    load().then(
-      (v) => live && setValue(v),
-      (e: Error) => live && setError(e.message),
-    );
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [...deps, n]);
-  return { value, error, reload: () => setN((x) => x + 1) };
-}
+import { go } from "../nav";
+import { todayIso } from "../dates";
+import { plural } from "../text";
+import { useLoad } from "../useLoad";
+import { REFRIGERANTS, unitTitle } from "../units";
 
 export async function brandFor(assets: Assets, businessName: string): Promise<PrintBrand> {
   const s = await assets.ruleSettings();
@@ -142,8 +112,6 @@ export function ClientList({ assets, owner = false }: { assets: Assets; owner?: 
     </>
   );
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 export function ClientPage({
   assets,
@@ -570,8 +538,7 @@ function SystemForm(p: {
   // so saving another field never changes its refrigerant (review B7).
   const [refrigerant, setRefrigerant] = useState(s ? s.refrigerant : "R32");
   const known = refrigerant in REFRIGERANT_GWP;
-  const extra =
-    s?.refrigerant && !(REFRIGERANTS as readonly string[]).includes(s.refrigerant) ? s.refrigerant : null;
+  const extra = s?.refrigerant && !REFRIGERANTS.includes(s.refrigerant) ? s.refrigerant : null;
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = readForm(e.currentTarget);
@@ -662,11 +629,6 @@ function SystemForm(p: {
 }
 
 // ---------- units ----------
-
-export const unitTitle = (u: Pick<UnitRow, "role" | "indoor_type" | "manufacturer" | "model">) =>
-  [u.role === "indoor" ? u.indoor_type || "Indoor unit" : "Outdoor unit", u.manufacturer, u.model]
-    .filter(Boolean)
-    .join(" · ");
 
 /** The page a QR sticker opens: #/u/AC-XXXXX. */
 export function UnitPage({

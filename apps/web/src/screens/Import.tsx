@@ -1,6 +1,6 @@
 // Import (owners): bring clients, installs, units and last service dates across from a spreadsheet saved as CSV.
 // Pick the file, check the columns are matched, see what will be added, import, and undo if it isn't right.
-import { toCsv } from "@airledger/domain";
+import { toCsv, londonStampShort } from "@airledger/domain";
 import { useMemo, useState } from "react";
 import {
   checkRows,
@@ -13,15 +13,11 @@ import {
   type ImportApi,
   type Mapping,
 } from "../importer";
-import { download } from "../stickerPdf";
 import { Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { useLoad } from "./Assets";
-
-const plural = (n: number, one: string, many = `${one}s`) =>
-  `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
-const when = (t: string) =>
-  new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+import { plural } from "../text";
+import { useLoad } from "../useLoad";
+import { download } from "../files";
 
 export function ImportPage({ imports }: { imports: ImportApi }) {
   const [file, setFile] = useState<{ name: string; headers: string[]; data: string[][] } | null>(null);
@@ -253,9 +249,9 @@ export function ImportPage({ imports }: { imports: ImportApi }) {
                 <span className="main">
                   <span className="t">{h.file_name || "Import"}</span>
                   <span className="m">
-                    {when(h.created_at)} · {plural(h.clients, "client")}, {plural(h.systems, "install")},{" "}
-                    {plural(h.units, "unit")}
-                    {h.undone_at ? ` · undone ${when(h.undone_at)}` : ""}
+                    {londonStampShort(h.created_at)} · {plural(h.clients, "client")},{" "}
+                    {plural(h.systems, "install")}, {plural(h.units, "unit")}
+                    {h.undone_at ? ` · undone ${londonStampShort(h.undone_at)}` : ""}
                   </span>
                 </span>
                 {!h.undone_at && (

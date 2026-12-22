@@ -12,13 +12,14 @@ import { formatDate } from "@airledger/domain";
 import { jobsToOrder, loadOverview, warrantyAlerts, type Overview } from "../overview";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine } from "../useAction";
-import { todayIso, useLoad } from "./Assets";
 import { JobRows } from "./Jobs";
 import { RenewalsCard } from "./Contracts";
 import { SubsAlert } from "./Subs";
 import type { SubsApi } from "../subs";
 import { RequestsCard } from "./PortalAdmin";
 import { ScanBox } from "./Stickers";
+import { todayIso } from "../dates";
+import { useLoad } from "../useLoad";
 
 const greeting = () => {
   const h = new Date().getHours();

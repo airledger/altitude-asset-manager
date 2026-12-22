@@ -7,17 +7,18 @@ import { unitWarrantyEnd, type Assets, type UnitRow } from "../assets";
 import { Icon } from "../icons";
 import type { JobsApi } from "../jobs";
 import { loadOverview, type SiteView } from "../overview";
-import { download } from "../stickerPdf";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { todayIso, useLoad } from "./Assets";
+import { todayIso } from "../dates";
+import { useLoad } from "../useLoad";
+import { download } from "../files";
+import { unitType } from "../units";
 
 export interface RegisterRow {
   unit: UnitRow;
   site: SiteView;
 }
 
-const typeOf = (u: UnitRow) => (u.role === "outdoor" ? "Outdoor unit" : u.indoor_type || "Indoor unit");
 const co2 = (s: SiteView) => (s.info.fgas.tonnesCo2e ? s.info.fgas.tonnesCo2e.toFixed(2) : "");
 
 /** Rows for the CSV, header first. F-gas figures are per install (the system's refrigerant circuit). */
@@ -54,7 +55,7 @@ export function registerCsvRows(rows: RegisterRow[]): string[][] {
       s.system.name,
       s.system.site_address,
       s.system.site_postcode,
-      typeOf(u),
+      unitType(u),
       u.location,
       u.manufacturer,
       u.model,
@@ -211,7 +212,7 @@ export function RegisterPage(p: { assets: Assets; jobs: JobsApi; business: Busin
                       <a href={`#/u/${u.sticker_code}`}>#{u.asset_no}</a>
                     </td>
                     <td>
-                      {typeOf(u)}
+                      {unitType(u)}
                       <div className="note">{[u.location, u.sticker_code].filter(Boolean).join(" · ")}</div>
                     </td>
                     <td>

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { onMyWayText, suggestSender, toMobile } from "../sms";
 import { fakeSupabase } from "../test/fakeSupabase";
-import { todayIso } from "./Assets";
+import { todayIso } from "../dates";
 
 const ed = { id: "u-ed", email: "ed@a.test" };
 const member = (role: string) => ({

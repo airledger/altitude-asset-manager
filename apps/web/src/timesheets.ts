@@ -2,6 +2,7 @@
 // time on site is arrived to finished. Owners see the hours per person per week and can correct them.
 import type { Db, Row } from "./supabase";
 import { changed, fail, rows } from "./db";
+import { londonTime, londonDate } from "@airledger/domain";
 
 export type Stage = "travel" | "arrived" | "left";
 
@@ -65,9 +66,8 @@ export function weekTotals(rows: JobTime[]) {
   return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const clock = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "";
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-CA") : "");
+const clock = (iso: string | null) => (iso ? londonTime(iso) : "");
+const day = (iso: string | null) => (iso ? londonDate(iso) : "");
 
 /** The week's timesheet as CSV rows, header first. */
 export function timesheetCsvRows(rows: TimesheetRow[]): string[][] {

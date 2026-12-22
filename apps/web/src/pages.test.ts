@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { assets } from "./assets";
 import { all } from "./db";
 import { jobsApi } from "./jobs";
-import { todayIso } from "./screens/Assets";
 import { fakeSupabase } from "./test/fakeSupabase";
+import { todayIso } from "./dates";
 
 const many = <T>(n: number, row: (i: number) => T) => Array.from({ length: n }, (_, i) => row(i));
 

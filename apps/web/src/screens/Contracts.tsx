@@ -20,9 +20,9 @@ import { Area, Check, Pick, readForm, Text } from "../fields";
 import { Icon } from "../icons";
 import { Empty } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { todayIso, useLoad } from "./Assets";
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+import { todayIso } from "../dates";
+import { plural } from "../text";
+import { useLoad } from "../useLoad";
 
 export function ContractsCard(p: {
   contracts: ContractsApi;

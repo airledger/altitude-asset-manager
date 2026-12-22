@@ -1,5 +1,5 @@
 // Forms and checklists: filled in on the job (FormsCard), and set up by owners (FormsPage, #/forms).
-import { JOB_TYPES } from "@airledger/domain";
+import { JOB_TYPES, londonStampShort } from "@airledger/domain";
 import { useState } from "react";
 import {
   CHECK_ANSWERS,
@@ -16,10 +16,7 @@ import {
 import { enqueue, sendOrSave } from "../outbox";
 import { Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { useLoad } from "./Assets";
-
-const stamp = (t: string) =>
-  new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+import { useLoad } from "../useLoad";
 
 /** On the job: the forms for its type, to fill in. Saves with no signal too. */
 export function FormsCard(p: {
@@ -60,7 +57,7 @@ export function FormsCard(p: {
                   <span className="t">{f.name}</span>
                   <span className="m">
                     {f.completed_at
-                      ? `Done by ${f.completed_by || "someone"}, ${stamp(f.completed_at)}`
+                      ? `Done by ${f.completed_by || "someone"}, ${londonStampShort(f.completed_at)}`
                       : Object.keys(f.answers).length
                         ? "Started"
                         : p.required.includes(f.name)

@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { calendarUrls } from "../jobs";
 import { fakeSupabase } from "../test/fakeSupabase";
-import { mondayOf, monthStart, weeksOf } from "./Schedule";
-import { todayIso } from "./Assets";
+import { monthStart, weeksOf } from "./Schedule";
 import { inviteLink, inviteMessage } from "./Team";
+import { todayIso, mondayOf } from "../dates";
 
 const olivia = { id: "u-olivia", email: "olivia@a.test" };
 const ed = { id: "u-ed", email: "ed@a.test" };

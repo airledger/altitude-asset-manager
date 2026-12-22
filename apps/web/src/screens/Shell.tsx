@@ -5,7 +5,7 @@ import { assets as makeAssets, type Assets } from "../assets";
 import { jobsApi, type JobsApi } from "../jobs";
 import { Icon, type IconName } from "../icons";
 import { Frame } from "../ui";
-import { ClientList, ClientPage, SystemPage, UnitPage, useLoad } from "./Assets";
+import { ClientList, ClientPage, SystemPage, UnitPage } from "./Assets";
 import { AccountPage } from "./Account";
 import { BusinessSettings } from "./BusinessSettings";
 import { Home } from "./Home";
@@ -42,6 +42,7 @@ import { plansApi } from "../plans";
 import { PlanBanner, PlanPage, PlatformPage } from "./Plans";
 import { SubPapersCard, SubcontractorsPage } from "./Subs";
 import type { SubsApi } from "../subs";
+import { useLoad } from "../useLoad";
 
 // A subcontractor only has their jobs, their diary and their account.
 const subTabs: Record<string, { label: string; icon: IconName }> = {

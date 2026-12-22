@@ -10,8 +10,10 @@ import { decodePhoto } from "../scan";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
 import { artworkSvg, layoutSticker, readDesign } from "../sticker";
-import { go, unitTitle, useLoad } from "./Assets";
 import { useStickerBrand } from "./StickerDesigner";
+import { go } from "../nav";
+import { useLoad } from "../useLoad";
+import { unitTitle } from "../units";
 
 const UNREADABLE =
   "Couldn't read a label in that photo. Get closer so the QR code fills the picture, or type the code.";

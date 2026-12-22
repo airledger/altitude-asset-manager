@@ -5,6 +5,7 @@ import type { jsPDF as JsPdf } from "jspdf";
 import { unitWarrantyEnd, type ClientRow, type Profile, type SystemRow, type UnitRow } from "./assets";
 import { ALL_CHECKS, CHECKS, INDOOR_ONLY, INSTALL_CHECKS, type JobListRow, type JobRecord } from "./jobs";
 import type { SignoffRow } from "./reports";
+import { unitKind } from "./units";
 
 export type ReportPdfInput = {
   business: string;
@@ -45,10 +46,6 @@ const T = (v: unknown) =>
     .replace(/[^\x00-\xFF]/g, "");
 
 const num = (n: number | null | undefined, dp: number) => (n == null ? "" : String(+Number(n).toFixed(dp)));
-/** UK clock time, whatever the device's time zone: this is a legal record (review B19). */
-const stamp = londonStamp;
-export const unitKind = (u: Pick<UnitRow, "role" | "indoor_type">) =>
-  u.role === "outdoor" ? "Outdoor unit" : u.indoor_type ? `${u.indoor_type} (indoor)` : "Indoor unit";
 
 interface Img {
   data: string;
@@ -296,7 +293,7 @@ export async function reportPdf(r: ReportPdfInput): Promise<Blob> {
     [
       ["Report ref", r.meta.ref + (r.meta.rev > 1 ? ` (rev ${r.meta.rev})` : "")],
       ["Visit date", formatDate(j.date)],
-      ["Issued", stamp(r.meta.issuedAt)],
+      ["Issued", londonStamp(r.meta.issuedAt)],
     ] as const
   ).forEach(([k, v], i) => {
     font(9, "bold");
@@ -548,7 +545,7 @@ export async function reportPdf(r: ReportPdfInput): Promise<Blob> {
       r.rams.map((x) => [
         x.name,
         x.signed.length
-          ? x.signed.map((s) => `Read and signed by ${s.name}, ${stamp(s.signed_at)}`).join("; ")
+          ? x.signed.map((s) => `Read and signed by ${s.name}, ${londonStamp(s.signed_at)}`).join("; ")
           : "Not signed",
         !x.signed.length,
       ]),
@@ -613,7 +610,14 @@ export async function reportPdf(r: ReportPdfInput): Promise<Blob> {
     font(7.5, "normal", SLATE);
     doc.text(T(when), x + 3, y + 36.8);
   };
-  await sigBox(M, "Engineer", so.engineer_name, r.images.engineerSig, "", `Signed ${stamp(so.signed_at)}`);
+  await sigBox(
+    M,
+    "Engineer",
+    so.engineer_name,
+    r.images.engineerSig,
+    "",
+    `Signed ${londonStamp(so.signed_at)}`,
+  );
   await sigBox(
     M + half + 6,
     "Customer",
@@ -621,7 +625,7 @@ export async function reportPdf(r: ReportPdfInput): Promise<Blob> {
     so.customer_absent ? null : r.images.customerSig,
     so.customer_absent ? `Customer not available to sign${so.absent_note ? ": " + so.absent_note : ""}` : "",
     // The customer didn't sign, so the box mustn't say they did (review B19).
-    so.customer_absent ? "Not signed" : `Signed ${stamp(so.signed_at)}`,
+    so.customer_absent ? "Not signed" : `Signed ${londonStamp(so.signed_at)}`,
   );
   y += 42;
 

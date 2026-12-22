@@ -3,7 +3,7 @@
 // Saving a contract books the year's visits as unassigned jobs; the database does the booking and the billing
 // (book_contract_visits, renew_contract, bill_due_contracts) so two devices can't double up.
 import type { Db, Row } from "./supabase";
-import { addDays, addMonths } from "@airledger/domain";
+import { addDays, addMonths, formatMoney } from "@airledger/domain";
 import { changed, fail, rows } from "./db";
 
 export const VISITS_PER_YEAR = [1, 2, 3, 4, 6, 12] as const;
@@ -61,13 +61,12 @@ export function contractState(c: Pick<ContractRow, "status" | "end_date" | "star
 
 /** How the price reads: "£1,200 a year, billed monthly (£100.00)" or "£90 a visit". */
 export function priceText(p: Pick<ContractPriceRow, "price" | "billing">): string {
-  const money = (n: number) => n.toLocaleString("en-GB", { style: "currency", currency: "GBP" });
-  if (p.billing === "visit") return `${money(Number(p.price))} a visit`;
+  if (p.billing === "visit") return `${formatMoney(Number(p.price))} a visit`;
   const months = p.billing === "monthly" ? 1 : p.billing === "quarterly" ? 3 : 12;
   const each = Math.round((Number(p.price) * months * 100) / 12) / 100;
   return months === 12
-    ? `${money(Number(p.price))} a year, billed yearly`
-    : `${money(Number(p.price))} a year, billed ${months === 1 ? "monthly" : "every 3 months"} (${money(each)})`;
+    ? `${formatMoney(Number(p.price))} a year, billed yearly`
+    : `${formatMoney(Number(p.price))} a year, billed ${months === 1 ? "monthly" : "every 3 months"} (${formatMoney(each)})`;
 }
 
 export function contractsApi(sb: Db, orgId: string) {

@@ -1,16 +1,18 @@
 // The schedule: who's doing what, when. Phones get a day-by-day agenda; the office gets a week with a lane
 // per engineer and a month view. Owners drag jobs to another day or engineer. Each person can also put
 // their jobs in Apple Calendar, Google Calendar or Outlook with a private link.
-import { addDays } from "@airledger/domain";
+import { addDays, londonTime } from "@airledger/domain";
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 import type { Business } from "../api";
-import { busyOn, busyWhen, jobFromBusy, localTime, type BusyBlock, type DiaryApi } from "../diary";
+import { busyOn, busyWhen, jobFromBusy, type BusyBlock, type DiaryApi } from "../diary";
 import { Icon } from "../icons";
 import { calendarUrls, type JobListRow, type JobsApi, type PersonRow } from "../jobs";
-import { Loading, PageHead } from "../ui";
+import { Loading, PageHead, CopyLine } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { go, todayIso, useLoad } from "./Assets";
 import { DiaryCard } from "./Diary";
+import { go } from "../nav";
+import { todayIso, mondayOf } from "../dates";
+import { useLoad } from "../useLoad";
 
 type View = "agenda" | "week" | "month";
 const VIEWS: Record<View, string> = { agenda: "Agenda", week: "Week", month: "Month" };
@@ -19,8 +21,6 @@ const NOBODY = "none";
 const utc = (iso: string) => new Date(iso + "T12:00:00Z");
 const label = (iso: string, o: Intl.DateTimeFormatOptions) =>
   utc(iso).toLocaleDateString("en-GB", { ...o, timeZone: "UTC" });
-/** Monday of the week `iso` is in. */
-export const mondayOf = (iso: string) => addDays(iso, -((utc(iso).getUTCDay() + 6) % 7));
 const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => addDays(from, i));
 
 const wide = () => typeof window.matchMedia === "function" && window.matchMedia("(min-width: 900px)").matches;
@@ -103,7 +103,7 @@ export function SchedulePage({
       if (lane !== undefined ? person.id !== lane : who !== "all" && person.id !== who) return false;
       return !dated.some(
         (j) =>
-          j.engineer_id === person.id && j.date === iso && j.time?.slice(0, 5) === localTime(b.starts_at),
+          j.engineer_id === person.id && j.date === iso && j.time?.slice(0, 5) === londonTime(b.starts_at),
       );
     });
   const busyChip = (b: BusyBlock, iso: string, withName: boolean) => {
@@ -525,16 +525,5 @@ function CalendarLinks(p: {
         </>
       )}
     </section>
-  );
-}
-
-function CopyLine({ value, label: l }: { value: string; label: string }): ReactNode {
-  return (
-    <div className="copy">
-      <input readOnly value={value} aria-label={l} onFocus={(e) => e.currentTarget.select()} />
-      <button type="button" className="btn" onClick={() => void navigator.clipboard?.writeText(value)}>
-        Copy
-      </button>
-    </div>
   );
 }

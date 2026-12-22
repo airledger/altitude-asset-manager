@@ -7,16 +7,9 @@ import { DOCUMENT_KINDS, type Assets, type DocumentRow, type UnitRow } from "../
 import { Icon } from "../icons";
 import { ErrorLine, useAction } from "../useAction";
 import { enqueue, sendOrSave } from "../outbox";
-import { useLoad } from "./Assets";
 import { useOutbox } from "./Outbox";
-
-const unitName = (u: UnitRow) =>
-  [`#${u.asset_no}`, u.role === "outdoor" ? "Outdoor" : u.indoor_type || "Indoor", u.location]
-    .filter(Boolean)
-    .join(" · ");
-
-/** UK clock time, date and time from the same instant: 00:30 BST is never shown against the day before (B20). */
-const time = londonStamp;
+import { useLoad } from "../useLoad";
+import { unitName } from "../units";
 
 /** Opens a stored document in a new tab: the tab opens straight away (phones block one opened after waiting). */
 function useOpen(assets: Assets) {
@@ -254,7 +247,7 @@ export function RamsCard(p: {
                     <span className="t">{doc.name}</span>
                     <span className="m">
                       {signed.length
-                        ? signed.map((s) => `Signed by ${s.name}, ${time(s.signed_at)}`).join(" · ")
+                        ? signed.map((s) => `Signed by ${s.name}, ${londonStamp(s.signed_at)}`).join(" · ")
                         : doc.job_id
                           ? "For this job · not signed yet"
                           : "For this install · not signed yet"}

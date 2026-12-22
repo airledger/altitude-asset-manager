@@ -1,6 +1,6 @@
 // Everything the app asks Supabase for. Screens call these, so tests can pass a fake client.
 import type { Db } from "./supabase";
-import { changed, fail, one } from "./db";
+import { changed, fail, invoke, one } from "./db";
 
 /** A subcontractor ("sub") sees only the jobs booked to them. */
 export type Role = "owner" | "member" | "sub";
@@ -175,12 +175,7 @@ export function api(sb: Db) {
   };
 
   async function removeOnServer(body: Record<string, unknown>) {
-    const { error } = await sb.functions.invoke("delete-account", { body });
-    if (error) {
-      const ctx = (error as { context?: Response }).context;
-      const out = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
-      throw new Error((out as { error?: string } | null)?.error || error.message);
-    }
+    await invoke(sb, "delete-account", body);
   }
 }
 

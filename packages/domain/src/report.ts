@@ -1,6 +1,6 @@
 // Service report references and the record fingerprint. Rule source: specs/02-domain-model.md ("Service report").
 
-import { isInstallType, type Client, type Job, type SiteRecord, type System, type Unit } from "./types";
+import { isInstallType, type Job } from "./types";
 import { STICKER_ALPHABET } from "./stickers";
 import type { IsoDate } from "./dates";
 
@@ -30,39 +30,6 @@ export function stableJson(v: unknown): string {
     );
   }
   return JSON.stringify(v);
-}
-
-const pick = (o: object, keys: readonly string[]) =>
-  Object.fromEntries(keys.map((k) => [k, (o as Record<string, unknown>)[k] ?? ""]));
-
-/** Everything a service report states. Billing fields are left out: invoicing a job doesn't change what was done. */
-export function reportSnapshot(args: {
-  job: Job;
-  system: System | undefined;
-  client: Client | undefined;
-  /** In display order (see sortUnits). */
-  units: readonly Unit[];
-  /** The job's site records, oldest first. */
-  records: readonly SiteRecord[];
-}): unknown {
-  const left = new Set(["serviceReports", "invoiceId", "toInvoice", "billing"]);
-  const job = Object.fromEntries(Object.entries(args.job).filter(([k]) => !left.has(k)));
-  return {
-    job,
-    system: pick(args.system ?? {}, [
-      "name",
-      "siteAddress",
-      "sitePostcode",
-      "refrigerant",
-      "factoryChargeKg",
-      "addedChargeKg",
-    ]),
-    client: pick(args.client ?? {}, ["name", "contactName", "phone", "email", "billingAddress", "postcode"]),
-    units: args.units.map((u) =>
-      pick(u, ["id", "role", "indoorType", "manufacturer", "model", "serial", "location"]),
-    ),
-    reports: args.records.map((r) => pick(r, ["kind", "date", "author", "text", "photos", "unitId"])),
-  };
 }
 
 /** SHA-256 (hex) of the report snapshot. If it changes after a report is issued, the job page says so. */

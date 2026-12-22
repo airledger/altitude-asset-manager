@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { busyOn, diaryUrl, jobFromBusy, type BusyBlock } from "../diary";
 import { fakeSupabase } from "../test/fakeSupabase";
-import { todayIso } from "./Assets";
+import { todayIso } from "../dates";
 
 const today = todayIso();
 /** Today at a local time, as the database sends it. */

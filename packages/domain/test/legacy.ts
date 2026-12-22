@@ -47,8 +47,6 @@ export type Legacy = any;
 export function loadLegacy(today: string, data: LegacyData): Legacy {
   const html = read("index.html");
   const main = html.slice(html.indexOf('<script>\n"use strict";'), html.lastIndexOf("</script>"));
-  const calendar = read("calendar.js");
-  const report = read("service-report.js");
 
   const consts = ["REFRIGERANTS", "SERVICE_TYPES", "INSTALL_TYPES", "isInstall", "MON"];
   const lookups = ["client", "system", "unit", "job", "invoice", "unitsOf", "systemsOf", "jobsOf"];
@@ -81,12 +79,6 @@ export function loadLegacy(today: string, data: LegacyData): Legacy {
     "sageRef",
     "sageRows",
     "parseScan",
-    "icsEsc",
-    "icsFold",
-    "icsDT",
-    "calEvent",
-    "buildICS",
-    "appUrl",
   ];
 
   const code = [
@@ -95,16 +87,7 @@ export function loadLegacy(today: string, data: LegacyData): Legacy {
     ...fns.map((f) => fn(main, f)),
     // Billing runs whole: it only defines things at load time.
     read("billing.js"),
-    constLine(calendar, "q"),
-    fn(calendar, "ukOffset"),
-    fn(calendar, "googleLink"),
-    fn(calendar, "outlookLink"),
-    fn(report, "stable"),
-    fn(report, "sha256"),
-    fn(report, "snapshot"),
-    constLine(report, "jobReports"),
-    constLine(report, "fingerprint"),
-    `globalThis.L = {${[...fns, "googleLink", "outlookLink", "fingerprint", "stable", "snapshot"].join(",")},
+    `globalThis.L = {${fns.join(",")},
       Billing, set, sysInfo};`,
   ].join("\n");
 

@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { onMyWayText, SENDER, suggestSender, type SmsApi } from "../sms";
 import { ErrorLine, useAction } from "../useAction";
-import { useLoad } from "./Assets";
+import { useLoad } from "../useLoad";
 
 const ETAS = [10, 15, 20, 30, 45, 60, 90];
 

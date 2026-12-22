@@ -11,11 +11,11 @@ import { PageHead } from "../ui";
 import { PROFILE_FIELDS, type Assets, type ProfileField } from "../assets";
 import { Area, Text } from "../fields";
 import { ErrorLine, useAction } from "../useAction";
-import { useLoad } from "./Assets";
 import { appOrigin } from "../native";
 import { DeleteBusiness } from "./Account";
 import { PlanLinks } from "./Plans";
 import type { PlansApi } from "../plans";
+import { useLoad } from "../useLoad";
 
 /** Team and the materials catalogue live under Business. */
 function BusinessLinks() {
