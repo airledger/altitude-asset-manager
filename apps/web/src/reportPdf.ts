@@ -1,6 +1,6 @@
 // The signed service report as an A4 PDF (spec F10). Same layout as the live app's report, built from
 // the new typed records. Loaded only when a report is issued.
-import { addMonths, formatDate, isInstallType, type SystemInfo } from "@airledger/domain";
+import { addMonths, formatDate, isInstallType, londonStamp, type SystemInfo } from "@airledger/domain";
 import type { jsPDF as JsPdf } from "jspdf";
 import { unitWarrantyEnd, type ClientRow, type Profile, type SystemRow, type UnitRow } from "./assets";
 import { ALL_CHECKS, CHECKS, INDOOR_ONLY, INSTALL_CHECKS, type JobListRow, type JobRecord } from "./jobs";
@@ -45,14 +45,8 @@ const T = (v: unknown) =>
     .replace(/[^\x00-\xFF]/g, "");
 
 const num = (n: number | null | undefined, dp: number) => (n == null ? "" : String(+Number(n).toFixed(dp)));
-const stamp = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+/** UK clock time, whatever the device's time zone: this is a legal record (review B19). */
+const stamp = londonStamp;
 export const unitKind = (u: Pick<UnitRow, "role" | "indoor_type">) =>
   u.role === "outdoor" ? "Outdoor unit" : u.indoor_type ? `${u.indoor_type} (indoor)` : "Indoor unit";
 
@@ -120,6 +114,44 @@ export async function reportPdf(r: ReportPdfInput): Promise<Blob> {
     if (y + h > BOTTOM) newPage();
   };
   const wrap = (t: string, w: number) => doc.splitTextToSize(T(t), w) as string[];
+  /**
+   * Draws a row (its columns' wrapped lines) in pieces that each fit on a page, starting a new page (and
+   * calling `onNewPage`, to repeat a table head) between them. A row that fits on one page is never split.
+   */
+  function pieces(
+    cols: string[][],
+    lineH: number,
+    pad: number,
+    draw: (part: string[][], n: number) => void,
+    onNewPage?: () => void,
+  ) {
+    let n = 0;
+    const tall = (n: number) => n * lineH + pad;
+    const fresh = () => {
+      newPage();
+      onNewPage?.();
+    };
+    let rest = cols;
+    const longest = () => Math.max(...rest.map((c) => c.length));
+    if (y + tall(longest()) > BOTTOM && tall(longest()) <= BOTTOM - M - 6) fresh();
+    for (;;) {
+      if (y + tall(longest()) <= BOTTOM) {
+        draw(rest, n);
+        return;
+      }
+      const fit = Math.floor((BOTTOM - y - pad) / lineH);
+      if (fit < 2) {
+        fresh();
+        continue;
+      }
+      draw(
+        rest.map((c) => c.slice(0, fit)),
+        n++,
+      );
+      rest = rest.map((c) => c.slice(fit));
+      fresh();
+    }
+  }
 
   function heading(t: string, keep = 16) {
     ensure(keep);
@@ -146,17 +178,19 @@ export async function reportPdf(r: ReportPdfInput): Promise<Blob> {
       if (v === "") continue;
       const kl = wrap(k, labelW - 4);
       const vl = wrap(v, W - labelW - 4);
-      const h = Math.max(kl.length, vl.length) * lh(9) * 1.2 + 2.8;
-      ensure(h);
-      doc.setDrawColor(...LINE);
-      doc.setFillColor(...MIST);
-      doc.rect(M, y, labelW, h, "FD");
-      doc.rect(M + labelW, y, W - labelW, h, "D");
-      font(9, "bold", SLATE);
-      doc.text(kl, M + 2, y + 3 + lh(9) * 0.6, { lineHeightFactor: 1.2 });
-      font(9, warn ? "bold" : "normal", warn ? RED : NAVY);
-      doc.text(vl, M + labelW + 2, y + 3 + lh(9) * 0.6, { lineHeightFactor: 1.2 });
-      y += h;
+      // A value too long for one page carries on over the next, never over the footer (review B19).
+      pieces([kl, vl], lh(9) * 1.2, 2.8, ([kp = [], vp = []], part) => {
+        const h = Math.max(kp.length, vp.length) * lh(9) * 1.2 + 2.8;
+        doc.setDrawColor(...LINE);
+        doc.setFillColor(...MIST);
+        doc.rect(M, y, labelW, h, "FD");
+        doc.rect(M + labelW, y, W - labelW, h, "D");
+        font(9, "bold", SLATE);
+        doc.text(part ? [] : kp, M + 2, y + 3 + lh(9) * 0.6, { lineHeightFactor: 1.2 });
+        font(9, warn ? "bold" : "normal", warn ? RED : NAVY);
+        doc.text(vp, M + labelW + 2, y + 3 + lh(9) * 0.6, { lineHeightFactor: 1.2 });
+        y += h;
+      });
     }
     y += 2;
   }
@@ -206,21 +240,25 @@ export async function reportPdf(r: ReportPdfInput): Promise<Blob> {
     for (const row of rows) {
       font(8.5);
       const cells = row.map((v, i) => wrap(v || "-", (widths[i] ?? 20) - 4));
-      const h = Math.max(...cells.map((x) => x.length)) * lh(8.5) * 1.2 + 3.4;
-      if (y + h > BOTTOM) {
-        newPage();
-        drawHead();
-      }
-      let x = M;
-      doc.setDrawColor(...LINE);
-      cells.forEach((cl, i) => {
-        const w = widths[i] ?? 20;
-        doc.rect(x, y, w, h, "D");
-        font(8.5);
-        doc.text(cl, x + 2, y + 3.2 + lh(8.5) * 0.6, { lineHeightFactor: 1.2 });
-        x += w;
-      });
-      y += h;
+      pieces(
+        cells,
+        lh(8.5) * 1.2,
+        3.4,
+        (part) => {
+          const h = Math.max(...part.map((x) => x.length)) * lh(8.5) * 1.2 + 3.4;
+          let x = M;
+          doc.setDrawColor(...LINE);
+          part.forEach((cl, i) => {
+            const w = widths[i] ?? 20;
+            doc.rect(x, y, w, h, "D");
+            font(8.5);
+            doc.text(cl, x + 2, y + 3.2 + lh(8.5) * 0.6, { lineHeightFactor: 1.2 });
+            x += w;
+          });
+          y += h;
+        },
+        drawHead,
+      );
     }
     y += 3;
   }
@@ -510,12 +548,7 @@ export async function reportPdf(r: ReportPdfInput): Promise<Blob> {
       r.rams.map((x) => [
         x.name,
         x.signed.length
-          ? x.signed
-              .map(
-                (s) =>
-                  `Read and signed by ${s.name}, ${formatDate(s.signed_at.slice(0, 10))} ${new Date(s.signed_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`,
-              )
-              .join("; ")
+          ? x.signed.map((s) => `Read and signed by ${s.name}, ${stamp(s.signed_at)}`).join("; ")
           : "Not signed",
         !x.signed.length,
       ]),
@@ -542,7 +575,14 @@ export async function reportPdf(r: ReportPdfInput): Promise<Blob> {
   para(`I confirm the work recorded in this report was carried out on ${formatDate(j.date)}.`, 9);
   ensure(48);
   const so = r.signoff;
-  const sigBox = async (x: number, head: string, name: string, sig: Blob | null, note: string) => {
+  const sigBox = async (
+    x: number,
+    head: string,
+    name: string,
+    sig: Blob | null,
+    note: string,
+    when: string,
+  ) => {
     doc.setDrawColor(...LINE);
     doc.rect(x, y, half, 38, "D");
     font(8, "bold", SLATE);
@@ -558,22 +598,30 @@ export async function reportPdf(r: ReportPdfInput): Promise<Blob> {
       doc.addImage(im.data, "PNG", x + 3, y + 7, w, h);
     } else {
       font(9, "italic", SLATE);
-      doc.text(wrap(note || (sig ? "Signed" : "Not signed"), half - 6), x + 3, y + 18);
+      // Three lines fit above the signature line; a longer note is cut short rather than run out of the box.
+      const lines = wrap(note || (sig ? "Signed" : "Not signed"), half - 6);
+      doc.text(
+        lines.length > 3 ? [...lines.slice(0, 2), `${(lines[2] ?? "").slice(0, -3)}...`] : lines,
+        x + 3,
+        y + 14,
+      );
     }
     doc.setDrawColor(...SLATE);
     doc.line(x + 3, y + 29, x + half - 3, y + 29);
     font(9, "bold");
     doc.text(T(name || "-"), x + 3, y + 33.5);
     font(7.5, "normal", SLATE);
-    doc.text(T(`Signed ${stamp(so.signed_at)}`), x + 3, y + 36.8);
+    doc.text(T(when), x + 3, y + 36.8);
   };
-  await sigBox(M, "Engineer", so.engineer_name, r.images.engineerSig, "");
+  await sigBox(M, "Engineer", so.engineer_name, r.images.engineerSig, "", `Signed ${stamp(so.signed_at)}`);
   await sigBox(
     M + half + 6,
     "Customer",
     so.customer_name,
     so.customer_absent ? null : r.images.customerSig,
     so.customer_absent ? `Customer not available to sign${so.absent_note ? ": " + so.absent_note : ""}` : "",
+    // The customer didn't sign, so the box mustn't say they did (review B19).
+    so.customer_absent ? "Not signed" : `Signed ${stamp(so.signed_at)}`,
   );
   y += 42;
 

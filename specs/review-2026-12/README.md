@@ -55,31 +55,31 @@ of what was found and what was done.
 | S12 | Subcontractor can move their job onto another install and read it | database.md | Fixed in #71 |
 | S13 | `create_business` ignores the invited email; `delete_business` callable directly, skipping file cleanup | database.md | Fixed in #71 |
 | S14 | Engineer limit not enforced on join; `org_limits` answers for any business | database.md | Fixed in #71 |
-| S15 | Pay links work on unchecked drafts; payments return-URL allowlist too wide | money.md, functions.md | Return URL fixed in #71; draft pay links in bugs PR (B17) |
+| S15 | Pay links work on unchecked drafts; payments return-URL allowlist too wide | money.md, functions.md | Return URL fixed in #71; paid invoices locked + draft warning in #83 |
 
 ### 2. Wrong figures or broken work in normal use
 | # | Finding | Where | Status |
 |---|---|---|---|
-| B1 | Clearing a signature makes signing impossible (confirmed) | reports.md | |
-| B2 | App rounding differs from the server's (and Stripe's) by 1p (confirmed) | money.md | |
-| B3 | Lists silently stop at 1,000 rows: Home, register, catalogue, refrigerant log, reports, schedule (confirmed) | shell.md, assets.md, reports.md | |
-| B4 | Client page and unit label ignore service history: serviced installs show Overdue (confirmed) | assets.md | |
-| B5 | Saving accounts settings rewinds the invoice counter, breaking the Invoices page | money.md | |
-| B6 | Form editor "Choices" box can't take a comma (confirmed); Back link does nothing | ops.md | |
-| B7 | Editing an install silently changes refrigerant to R32; importer mangles refrigerant names | assets.md | |
-| B8 | Opening the privacy/support page replaces the offline app copy (confirmed) | shell.md | |
-| B9 | Phone `build:live` builds against beta (confirmed); live web build still says "beta" | domain.md, shell.md | |
-| B10 | Job completion: discarding a failed photo strands the completion; photos not compressed; changing type wipes checks; leak check not done still saved | jobs.md | |
-| B11 | Editing a booking wipes the engineer on older jobs | jobs.md | |
-| B12 | "Edited since report" check uses its own snapshot, misses edits and gives false alarms; rules duplicated outside `packages/domain` | reports.md, domain.md | |
-| B13 | Accounts sync: "sent" mark and refreshed tokens saved without checking errors (duplicate QuickBooks invoices); two writers of `amount_paid` | functions.md | |
-| B14 | Onboarding dead ends ("Not now", expired invite with an existing business, failed portal load) | shell.md | |
-| B15 | Import retry duplicates units; re-import after soft delete fails the batch; two-digit years | ops.md, database.md | |
-| B16 | Customer never sees a declined request; decline can overwrite a withdrawn or booked one | ops.md | |
-| B17 | Invoices page: one bad job blocks it; prices like "£5" wiped; paid invoices editable | money.md | |
-| B18 | Contracts: four non-atomic writes, stale visits, inactive installs dropped, bill dates drift, instalments lose pennies | money.md, database.md | |
-| B19 | Report PDF: customer "Signed" when absent; RAMS date/time from different days; long text off page | reports.md | |
-| B20 | Midnight/BST date errors in documents, register, job rows, SQL dates | assets.md, jobs.md, database.md | |
+| B1 | Clearing a signature makes signing impossible (confirmed) | reports.md | Fixed in #83 |
+| B2 | App rounding differs from the server's (and Stripe's) by 1p (confirmed) | money.md | Fixed in #83 |
+| B3 | Lists silently stop at 1,000 rows: Home, register, catalogue, refrigerant log, reports, schedule (confirmed) | shell.md, assets.md, reports.md | Fixed in #83 |
+| B4 | Client page and unit label ignore service history: serviced installs show Overdue (confirmed) | assets.md | Fixed in #83 |
+| B5 | Saving accounts settings rewinds the invoice counter, breaking the Invoices page | money.md | Fixed in #83 |
+| B6 | Form editor "Choices" box can't take a comma (confirmed); Back link does nothing | ops.md | Fixed in #83 |
+| B7 | Editing an install silently changes refrigerant to R32; importer mangles refrigerant names | assets.md | Fixed in #83 |
+| B8 | Opening the privacy/support page replaces the offline app copy (confirmed) | shell.md | Fixed in #83 |
+| B9 | Phone `build:live` builds against beta (confirmed); live web build still says "beta" | domain.md, shell.md | Fixed in #83 |
+| B10 | Job completion: discarding a failed photo strands the completion; photos not compressed; changing type wipes checks; leak check not done still saved | jobs.md | Fixed in #83 |
+| B11 | Editing a booking wipes the engineer on older jobs | jobs.md | Fixed in #83 |
+| B12 | "Edited since report" check uses its own snapshot, misses edits and gives false alarms; rules duplicated outside `packages/domain` | reports.md, domain.md | Fixed in #83 |
+| B13 | Accounts sync: "sent" mark and refreshed tokens saved without checking errors (duplicate QuickBooks invoices); two writers of `amount_paid` | functions.md | Fixed in #83 |
+| B14 | Onboarding dead ends ("Not now", expired invite with an existing business, failed portal load) | shell.md | Fixed in #83 |
+| B15 | Import retry duplicates units; re-import after soft delete fails the batch; two-digit years | ops.md, database.md | Fixed in #83 |
+| B16 | Customer never sees a declined request; decline can overwrite a withdrawn or booked one | ops.md | Fixed in #83 |
+| B17 | Invoices page: one bad job blocks it; prices like "£5" wiped; paid invoices editable | money.md | Fixed in #83 |
+| B18 | Contracts: four non-atomic writes, stale visits, inactive installs dropped, bill dates drift, instalments lose pennies | money.md, database.md | Fixed in #83 |
+| B19 | Report PDF: customer "Signed" when absent; RAMS date/time from different days; long text off page | reports.md | Fixed in #83 |
+| B20 | Midnight/BST date errors in documents, register, job rows, SQL dates | assets.md, jobs.md, database.md | Fixed in #83 |
 
 The remaining bug findings (medium and low) are fixed in the same PRs as the area they're in.
 

@@ -11,6 +11,8 @@ export function fakeSupabase(opts: {
   rpcErrors?: Record<string, string>;
   /** Table writes that fail, keyed "<table>.<insert|update|upsert|delete>", as Postgres reports them. */
   tableErrors?: Record<string, { message: string; code: string }>;
+  /** Table writes that match no rows (a filter or row rule stopped them), keyed "<table>.<write>". */
+  noRows?: string[];
 }) {
   const calls: Call[] = [];
   const session = opts.signedInAs ? { user: opts.signedInAs } : null;
@@ -20,6 +22,8 @@ export function fakeSupabase(opts: {
     const chain: Record<string, unknown> = {};
     let one = false;
     let write = "";
+    let range: [number, number] | null = null;
+    let limit: number | null = null;
     for (const m of [
       "select",
       "eq",
@@ -46,6 +50,8 @@ export function fakeSupabase(opts: {
         calls.push({ kind: "from", name: `${table}.${m}`, args });
         if (m === "single" || m === "maybeSingle") one = true;
         if (m === "insert" || m === "update" || m === "upsert" || m === "delete") write = m;
+        if (m === "range") range = [Number(args[0]), Number(args[1])];
+        if (m === "limit") limit = Number(args[0]);
         return chain;
       };
     const rows = () => opts.tables?.[table] ?? [];
@@ -54,8 +60,12 @@ export function fakeSupabase(opts: {
       const error = opts.tableErrors?.[`${table}.${write}`];
       if (error) return Promise.resolve({ data: null, error }).then(ok);
       // Writes answer as Supabase does with .select(): the changed row, or a list of them.
+      if (write && opts.noRows?.includes(`${table}.${write}`)) return result(one ? null : []).then(ok);
       if (write) return result(one ? { id: `new-${table}` } : [{ id: `new-${table}` }]).then(ok);
-      return result(one ? (rows()[0] ?? null) : rows()).then(ok);
+      // Like the real server, a list reply holds at most 1,000 rows (max_rows), from range() or limit() if given.
+      const from = range?.[0] ?? 0;
+      const to = Math.min(range ? range[1] + 1 : Infinity, limit === null ? Infinity : from + limit);
+      return result(one ? (rows()[0] ?? null) : rows().slice(from, to).slice(0, 1000)).then(ok);
     };
     return chain;
   }

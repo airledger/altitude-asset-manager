@@ -2,7 +2,7 @@
 // a completed job. The log is a database view over the job records (refrigerant_log), so it always matches them.
 import { REFRIGERANT_GWP, formatUk, type Cell } from "@airledger/domain";
 import type { Db, Row } from "./supabase";
-import { changed, fail } from "./db";
+import { all, changed, fail } from "./db";
 
 export type CylinderKind = "new" | "recovery";
 export type CylinderStatus = "in_use" | "empty" | "returned";
@@ -98,16 +98,18 @@ export function refrigerantApi(sb: Db, orgId: string) {
       if (Array.isArray(data) && data.length === 0) throw new Error("Only an owner can delete a cylinder.");
     },
     async log(from: string, to: string): Promise<LogRow[]> {
-      const { data, error } = await sb
-        .from("refrigerant_log")
-        .select("*")
-        .eq("org_id", orgId)
-        .gte("date", from)
-        .lte("date", to)
-        .order("date")
-        .limit(5000);
-      fail(error);
-      return ((data ?? []) as LogRow[]).map((r) => ({ ...r, kg: num(r.kg) }));
+      const log = await all((a, b) =>
+        sb
+          .from("refrigerant_log")
+          .select("*")
+          .eq("org_id", orgId)
+          .gte("date", from)
+          .lte("date", to)
+          .order("date")
+          .order("id")
+          .range(a, b),
+      );
+      return (log as LogRow[]).map((r) => ({ ...r, kg: num(r.kg) }));
     },
   };
 }

@@ -1,6 +1,8 @@
 // How Air Ledger's invoices and clients look to Xero and QuickBooks. Plain functions with no Deno or network
 // calls, so the web app's tests can check them.
 
+import { round2 } from "../_shared/money.ts";
+
 export type System = "xero" | "quickbooks";
 
 export interface SyncClient {
@@ -47,7 +49,6 @@ export function addressLines(c: SyncClient): string[] {
 }
 
 const sorted = (lines: SyncLine[]) => [...lines].sort((a, b) => a.position - b.position);
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // ---------- Xero ----------
 
@@ -112,6 +113,14 @@ export function xeroPaid(x: { Status?: string; AmountPaid?: number; FullyPaidOnD
     paidOn: x.Status === "PAID" ? xeroDate(x.FullyPaidOnDate) : null,
   };
 }
+
+/**
+ * What's been paid on an invoice when both card payments (added by Stripe) and the accounts software report it
+ * (review B13). The bookkeeper reconciles Stripe payouts in the accounts software, so its figure includes card
+ * payments once they're reconciled: the larger figure neither wipes a card payment not yet reconciled nor
+ * counts a reconciled one twice. A different partial payment made before reconciliation shows once reconciled.
+ */
+export const paidSoFar = (accounts: number, cards: number): number => round2(Math.max(accounts, cards));
 
 // ---------- QuickBooks ----------
 

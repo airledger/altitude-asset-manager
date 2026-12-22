@@ -6,7 +6,7 @@ import { readAnswers, readFields, type FormField } from "./forms";
 import { newReportRef, reportFingerprint, type IsoDate } from "@airledger/domain";
 import type { ClientRow, SystemRow, UnitRow } from "./assets";
 import { toJob, type JobListRow, type JobRecord } from "./jobs";
-import { changed, fail, one, rows } from "./db";
+import { all, changed, fail, one, rows } from "./db";
 
 export type SignoffRow = Pick<
   Row<"job_signoffs">,
@@ -55,7 +55,17 @@ export type ReportSettings = Pick<
 /** The latest revision first. */
 export const latest = (reports: ReportRow[]) => [...reports].sort((a, b) => b.rev - a.rev)[0] ?? null;
 
-/** What the report states, in a fixed shape, so editing anything on it changes the fingerprint. */
+/** Database bookkeeping that isn't on the report and changes when a row is saved again. */
+const BOOKKEEPING = new Set(["id", "org_id", "job_id", "created_at", "updated_at", "position"]);
+const facts = <T extends object>(row: T | null) =>
+  row && Object.fromEntries(Object.entries(row).filter(([k]) => !BOOKKEEPING.has(k)));
+
+/**
+ * What the report prints, and only that, in a fixed order (spec 02 §Service report), so editing anything on it
+ * changes the fingerprint and re-saving it unchanged doesn't (review B12). Unit checks are sorted by unit, the
+ * parts ordered list (not printed, and re-made with new ids by "mark ordered") is left out, and rows lose their
+ * ids and timestamps. Reports issued before this definition may show "edited" once.
+ */
 export function snapshot(a: {
   job: JobListRow;
   record: JobRecord;
@@ -64,6 +74,7 @@ export function snapshot(a: {
   units: UnitRow[];
 }) {
   const j = a.job;
+  const r = a.record;
   return {
     job: {
       type: j.type,
@@ -72,13 +83,56 @@ export function snapshot(a: {
       duration: j.duration_hrs,
       notes: j.completion_notes,
     },
-    record: a.record,
-    system: [a.system.name, a.system.site_address, a.system.site_postcode, a.system.refrigerant],
+    record: {
+      checks: [...r.checks]
+        .sort((x, y) => x.unit_id.localeCompare(y.unit_id))
+        .map((c) => ({
+          unit: c.unit_id,
+          checks: [...c.checks].sort(),
+          off_coil: c.off_coil,
+          on_coil: c.on_coil,
+          amps: c.amps,
+          pressure: c.pressure,
+          notes: c.notes,
+        })),
+      leak: facts(r.leak),
+      commissioning: facts(r.commissioning),
+      used: r.used.map((m) => ({ name: m.name, sku: m.sku, qty: m.qty, extra: m.extra })),
+      report: r.report,
+    },
+    system: [
+      a.system.name,
+      a.system.site_address,
+      a.system.site_postcode,
+      a.system.refrigerant,
+      a.system.access_notes,
+    ],
     charge: [a.system.factory_charge_kg, a.system.added_charge_kg],
     client: a.client
-      ? [a.client.name, a.client.contact_name, a.client.billing_address, a.client.postcode]
+      ? [
+          a.client.name,
+          a.client.contact_name,
+          a.client.phone,
+          a.client.email,
+          a.client.billing_address,
+          a.client.postcode,
+        ]
       : null,
-    units: a.units.map((u) => [u.id, u.role, u.indoor_type, u.manufacturer, u.model, u.serial, u.location]),
+    units: a.units.map((u) => [
+      u.id,
+      u.asset_no,
+      u.sticker_code,
+      u.role,
+      u.indoor_type,
+      u.manufacturer,
+      u.model,
+      u.serial,
+      u.capacity_kw,
+      u.location,
+      u.warranty_end,
+      u.warranty_ref,
+      u.warranty_registered,
+    ]),
   };
 }
 
@@ -191,15 +245,16 @@ export function reportsApi(sb: Db, orgId: string) {
 
     /** Every report the business has issued, newest first. */
     async allReports(): Promise<ReportListRow[]> {
-      return rows(
-        await sb
+      return all((from, to) =>
+        sb
           .from("service_reports")
           .select(
             "*, report_sends(*), jobs(id, type, date, engineer, systems(id, name, site_postcode, clients(name)))",
           )
           .eq("org_id", orgId)
           .order("issued_at", { ascending: false })
-          .limit(1000),
+          .order("id")
+          .range(from, to),
       );
     },
 

@@ -5,6 +5,7 @@ import { fakeSupabase } from "../test/fakeSupabase";
 import {
   apiError,
   qbInvoice,
+  paidSoFar,
   qbPaid,
   qbQuote,
   xeroContact,
@@ -70,6 +71,11 @@ describe("what goes to Xero", () => {
       paidOn: "2025-11-05",
     });
     expect(xeroPaid({ Status: "AUTHORISED", AmountPaid: 50 }).paidOn).toBeNull();
+  });
+  it("keeps card payments the accounts software hasn't reconciled, without counting reconciled ones twice (review B13)", () => {
+    expect(paidSoFar(0, 30)).toBe(30); // card payment not yet in Xero
+    expect(paidSoFar(30, 30)).toBe(30); // reconciled: not doubled
+    expect(paidSoFar(80, 30)).toBe(80); // card plus a bank payment, both in Xero
   });
   it("turns Xero's validation errors into a reason", () => {
     expect(

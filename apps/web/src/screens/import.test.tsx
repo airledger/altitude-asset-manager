@@ -2,7 +2,17 @@ import { toCsv } from "@airledger/domain";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { checkRows, guessMapping, parseCsv, parseDate, parseNumber, templateRows } from "../importer";
+import {
+  checkRows,
+  guessMapping,
+  importApi,
+  ImportStopped,
+  parseCsv,
+  parseDate,
+  parseNumber,
+  templateRows,
+  type ImportRow,
+} from "../importer";
 import { fakeSupabase } from "../test/fakeSupabase";
 
 describe("reading the spreadsheet", () => {
@@ -54,6 +64,42 @@ describe("reading the spreadsheet", () => {
     expect(parseNumber("3.5kW")).toBe(3.5);
     expect(parseNumber("1,2 kg")).toBe(1.2);
     expect(parseNumber("lots")).toBe("bad");
+  });
+
+  it("reads two-digit years and thousands the way people mean them (review B15)", () => {
+    expect(parseDate("01/03/99")).toBe("1999-03-01");
+    expect(parseDate("01/03/05")).toBe("2005-03-01");
+    expect(parseNumber("1,200")).toBe(1200);
+    expect(parseNumber("12,345.5")).toBe(12345.5);
+    expect(parseNumber("1,25")).toBe(1.25);
+    expect(parseNumber("£12")).toBe(12);
+  });
+
+  it("an import that stops partway carries on from the failed batch, never starting again (review B15)", async () => {
+    const fake = fakeSupabase({
+      rpc: { import_rows: { import: "imp-1", clients: 1, systems: 1, units: 1, jobs: 0 } },
+    });
+    let calls = 0;
+    const rpc = fake.client.rpc.bind(fake.client);
+    const client = Object.assign(Object.create(fake.client) as typeof fake.client, {
+      rpc: (name: string, args: unknown) =>
+        name === "import_rows" && ++calls === 2
+          ? Promise.resolve({ data: null, error: { message: "Your plan includes 250 assets" } })
+          : rpc(name as "import_rows", args as never),
+    });
+    const rows = Array.from({ length: 600 }, () => ({ client: { name: "A" } }) as unknown as ImportRow);
+    const api = importApi(client, "org-a");
+    const stopped = await api.run("units.csv", rows, () => undefined).catch((e: unknown) => e);
+    expect(stopped).toBeInstanceOf(ImportStopped);
+    expect(stopped).toMatchObject({ id: "imp-1", from: 250 });
+
+    const before = fake.calls.filter((c) => c.name === "import_rows").length;
+    await api.run("units.csv", rows, () => undefined, { id: "imp-1", from: 250 });
+    const resumed = fake.calls.filter((c) => c.name === "import_rows").slice(before) as {
+      args: { p_import: string; p_rows: unknown[] };
+    }[];
+    expect(resumed.map((c) => c.args.p_import)).toEqual(["imp-1", "imp-1"]);
+    expect(resumed.map((c) => c.args.p_rows.length)).toEqual([250, 100]);
   });
 
   it("checks every row and counts what will be added", () => {

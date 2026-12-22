@@ -2,10 +2,22 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { cachingFetch, isNetworkError } from "./offline";
-import { enqueue, enqueuePhotos, flush, outboxItems, resetOutboxForTests, sendOrSave } from "./outbox";
+import {
+  discard,
+  enqueue,
+  enqueuePhotos,
+  flush,
+  outboxItems,
+  resetOutboxForTests,
+  sendOrSave,
+} from "./outbox";
 import { todayIso } from "./screens/Assets";
 import { fakeSupabase } from "./test/fakeSupabase";
 import type { Completion } from "./jobs";
+
+// jsdom can't decode images, so the shrinker is replaced by one that returns a small stand-in.
+const small = new Blob(["small"], { type: "image/jpeg" });
+vi.mock("./photos", () => ({ shrinkPhoto: vi.fn(() => Promise.resolve(small)) }));
 
 const setOnline = (v: boolean) =>
   Object.defineProperty(navigator, "onLine", { value: v, configurable: true });
@@ -61,6 +73,40 @@ describe("outbox", () => {
       p_job: "j1",
       p: { completion_notes: "All good", photo_file_ids: ["old", "new-files"] },
     });
+  });
+
+  it("discarding a photo that won't upload lets the job completion send without it (review B10)", async () => {
+    const [stuck] = await enqueuePhotos("org-a", "Annual service", [new Blob(["x"], { type: "image/jpeg" })]);
+    await enqueue({
+      kind: "complete",
+      orgId: "org-a",
+      label: "Annual service",
+      jobId: "j1",
+      completion: { ...completion, photo_file_ids: ["kept", stuck ?? ""] },
+    });
+    const photo = outboxItems().find((i) => i.kind === "photo");
+    await discard(photo?.id ?? "");
+    const fake = fakeSupabase({});
+    await flush(fake.client);
+    expect(outboxItems()).toHaveLength(0);
+    expect(fake.calls.find((c) => c.name === "complete_job")?.args).toMatchObject({
+      p: { photo_file_ids: ["kept"] },
+    });
+  });
+
+  it("discarding a job completion discards the photos only it was waiting for (review B10)", async () => {
+    await enqueuePhotos("org-a", "Annual service", [new Blob(["x"], { type: "image/jpeg" })]).then((ids) =>
+      enqueue({
+        kind: "complete",
+        orgId: "org-a",
+        label: "Annual service",
+        jobId: "j1",
+        completion: { ...completion, photo_file_ids: ids },
+      }),
+    );
+    const job = outboxItems().find((i) => i.kind === "complete");
+    await discard(job?.id ?? "");
+    expect(outboxItems()).toHaveLength(0);
   });
 
   it("falls back to saving when the connection drops mid-send", async () => {
@@ -174,12 +220,16 @@ describe("completing a job with no signal", () => {
     fireEvent.change(await screen.findByLabelText("What was found and done"), {
       target: { value: "Done offline" },
     });
+    const full = new File([new Uint8Array(4_000_000)], "IMG_0001.jpg", { type: "image/jpeg" });
+    fireEvent.change(screen.getByLabelText("Photos"), { target: { files: [full] } });
     setOnline(false);
     fireEvent.click(screen.getByRole("button", { name: /Complete job/ }));
     expect(await screen.findByText(/Completed on this phone at/)).toBeTruthy();
-    expect(screen.getByText(/1 change saved on this phone/)).toBeTruthy();
     expect(fake.calls.some((c) => c.name === "complete_job")).toBe(false);
-    expect(outboxItems()[0]).toMatchObject({
+    // The photo is kept shrunk, not at full size (review B10).
+    const saved = outboxItems().find((i) => i.kind === "photo");
+    expect(saved?.kind === "photo" ? saved.blob.size : null).toBe(small.size);
+    expect(outboxItems().find((i) => i.kind === "complete")).toMatchObject({
       kind: "complete",
       jobId: "j1",
       completion: { completion_notes: "Done offline" },

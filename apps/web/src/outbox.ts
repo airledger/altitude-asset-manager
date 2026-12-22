@@ -134,8 +134,39 @@ export async function clearOutbox(): Promise<void> {
   notify();
 }
 
+/** The photos a record still waits for. */
+const photosOf = (i: OutboxItem): string[] =>
+  i.kind === "complete" ? i.completion.photo_file_ids : i.kind === "siteRecord" ? i.row.photo_file_ids : [];
+
+/** The record without one of its photos. */
+function withoutPhoto(i: OutboxItem, tempId: string): OutboxItem {
+  const drop = (ids: string[]) => ids.filter((x) => x !== tempId);
+  if (i.kind === "complete")
+    return { ...i, completion: { ...i.completion, photo_file_ids: drop(i.completion.photo_file_ids) } };
+  if (i.kind === "siteRecord") return { ...i, row: { ...i.row, photo_file_ids: drop(i.row.photo_file_ids) } };
+  return i;
+}
+
+/**
+ * Throws away something waiting to send. A discarded photo is taken off the records that list it, so they can
+ * still send without it; a discarded record takes the photos only it was waiting for, which would otherwise
+ * upload as files nothing points at (review B10).
+ */
 export async function discard(id: string) {
+  const all = await store.all();
+  const gone = all.find((i) => i.id === id);
   await store.remove(id);
+  if (gone?.kind === "photo") {
+    for (const other of all)
+      if (other.id !== id && photosOf(other).includes(gone.tempId))
+        await store.put(withoutPhoto(other, gone.tempId));
+  } else if (gone) {
+    const mine = new Set(photosOf(gone));
+    const neededElsewhere = new Set(all.filter((i) => i.id !== id).flatMap(photosOf));
+    for (const p of all)
+      if (p.kind === "photo" && mine.has(p.tempId) && !neededElsewhere.has(p.tempId))
+        await store.remove(p.id);
+  }
   await refresh();
 }
 
