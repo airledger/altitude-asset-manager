@@ -8,6 +8,7 @@ import { json, serve, UUID } from "../_shared/http.ts";
 import type { Json } from "../_shared/database.ts";
 import { CalendarProblem, download } from "./download.ts";
 import { busyTimes } from "./ics.ts";
+import { settled } from "./wait.ts";
 
 /** How long a calendar counts as fresh when the Schedule opens, and when someone presses Refresh. */
 const FRESH_MS = 10 * 60_000;
@@ -27,28 +28,51 @@ serve(async (req) => {
   const admin = adminClient();
   const now = Date.now();
   const from = new Date(now - 24 * 3600_000), to = new Date(now + 63 * 24 * 3600_000);
-  // Claimed by noting the time in the same step that checks it, so two people opening the Schedule together
+  // Claimed by noting the start in the same step that checks it, so two people opening the Schedule together
   // don't both read a calendar, and pressing Refresh over and over doesn't either. A changed address has no
-  // time on it, so it's always read.
+  // claim on it, so it's always read. synced_at is only set once a read has finished.
+  const claimed = new Date(now).toISOString();
   const stale = new Date(now - (b.mine === true || b.force === true ? PRESSED_MS : FRESH_MS)).toISOString();
   let claim = admin
     .from("diary_links")
-    .update({ synced_at: new Date(now).toISOString() })
+    .update({ claimed_at: claimed })
     .eq("org_id", orgId)
-    .or(`synced_at.is.null,synced_at.lt.${stale}`);
+    .or(`claimed_at.is.null,claimed_at.lt.${stale}`);
   if (b.mine === true) claim = claim.eq("user_id", user.id);
   const { data: due, error } = await claim.select("id, user_id, url");
   if (error) throw error;
+  if (b.mine === true && !due.length) {
+    // Someone opening the Schedule is reading it, or just has: answer with how that went.
+    const l = await settled(async () => {
+      const { data, error } = await admin
+        .from("diary_links")
+        .select("claimed_at, synced_at, error")
+        .eq("org_id", orgId)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    });
+    return json({ synced: l ? [{ userId: user.id, ...(l.error && { error: l.error }) }] : [] });
+  }
   const results = await Promise.all(due.map(async (l) => {
     try {
       const busy = busyTimes(await download(l.url), from, to);
-      const saved = await admin.rpc("replace_busy_blocks", { p_link: l.id, p_blocks: busy as unknown as Json });
+      const saved = await admin.rpc("replace_busy_blocks", {
+        p_link: l.id,
+        p_claim: claimed,
+        p_blocks: busy as unknown as Json,
+      });
       if (saved.error) throw saved.error;
       return { userId: l.user_id, busy: busy.length };
     } catch (e) {
       if (!(e instanceof CalendarProblem)) console.error("Calendar not read", l.id, e);
       const message = e instanceof CalendarProblem ? e.message : "The calendar couldn't be read. It will be tried again.";
-      const noted = await admin.from("diary_links").update({ error: message }).eq("id", l.id);
+      const noted = await admin
+        .from("diary_links")
+        .update({ error: message, synced_at: new Date().toISOString() })
+        .eq("id", l.id)
+        .eq("claimed_at", claimed);
       if (noted.error) console.error("Couldn't note the calendar error", l.id, noted.error);
       return { userId: l.user_id, error: message };
     }
