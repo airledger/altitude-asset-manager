@@ -87,3 +87,7 @@ todayIso = UK day, Documents/registerPdf/Jobs datebox, uk_today() in complete_jo
 PR 3 (#83) complete: B1-B20. Marked ready; waiting for Lewis's OK to merge.
 Deferred from PR 3 to later PRs: drafting N+1 / server-side drafting (PR 6), duplicated domain rules (PR 4).
 Next after merge: PR 4 file splits and one copy of each rule.
+#83 merged 2026-12-22 (22b6d1c). The beta end-to-end test then failed on two mistakes made in #83, fixed on
+claude/fix-refrigerant-log: B3 paged the refrigerant_log view by an id it doesn't have (screen wouldn't load);
+B10 dropped gas and cylinders typed with "Leak check carried out" unticked (now kept; only method/result cleared).
+sortColumns.test.ts checks every .order() column against the database types.

@@ -200,7 +200,7 @@ describe("jobs", () => {
     expect((within(after).getByLabelText("Off-coil temp (°C)") as HTMLInputElement).value).toBe("12.5");
   });
 
-  it("a leak check that wasn't carried out is saved with no result, gas or cylinders (review B10)", async () => {
+  it("a leak check that wasn't carried out is saved with no result, but gas used is kept (review B10)", async () => {
     window.location.hash = "#/job/j1?do=complete";
     const calls = app(member);
     const done = (await screen.findByLabelText("Leak check carried out")) as HTMLInputElement;
@@ -216,10 +216,8 @@ describe("jobs", () => {
       performed: false,
       method: "",
       result: null,
-      added_kg: null,
+      added_kg: 0.5, // gas that left a cylinder is an F-gas record whether or not a leak check was done
       recovered_kg: null,
-      added_cylinder: null,
-      recovered_cylinder: null,
     });
   });
 

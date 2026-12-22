@@ -106,7 +106,9 @@ export function refrigerantApi(sb: Db, orgId: string) {
           .gte("date", from)
           .lte("date", to)
           .order("date")
-          .order("id")
+          // The log is a view with no id: a job has one row per kind of movement.
+          .order("job_id")
+          .order("kind")
           .range(a, b),
       );
       return (log as LogRow[]).map((r) => ({ ...r, kg: num(r.kg) }));
