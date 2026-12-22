@@ -87,7 +87,7 @@ The remaining bug findings (medium and low) are fixed in the same PRs as the are
 | # | Work | Status |
 |---|---|---|
 | Q1 | Generate `Database` types from the migrations in CI; type every query; remove the casts each area file lists; check every write's error and row count; scope every query by business | Done in #77 |
-| Q2 | Split oversized files (Jobs, Assets, Invoices, Reports, Plans, reportPdf, assets.ts, invoices.ts, accounts function, Shell, styles.css) as each area file proposes; move shared helpers (`useLoad`, `download`, `fail`, `money`, `go`, `todayIso`) out of screen files; one copy of each rule, in `packages/domain` | Screens and shared helpers in PR 4a; data files, reportPdf, Shell and styles in PR 4b |
+| Q2 | Split oversized files (Jobs, Assets, Invoices, Reports, Plans, reportPdf, assets.ts, invoices.ts, accounts function, Shell, styles.css) as each area file proposes; move shared helpers (`useLoad`, `download`, `fail`, `money`, `go`, `todayIso`) out of screen files; one copy of each rule, in `packages/domain` | Screens and shared helpers in PR 4a; data files, report PDF, page list, accounts function, job page and styles in PR 4b |
 | Q3 | Lint: type-aware `strictTypeChecked`, jsx-a11y, `reportUnusedDisableDirectives`; remove all 7 `eslint-disable`s properly; lint and `deno check`/`deno test` the edge functions in CI; import boundaries | |
 | Q4 | Plan and specs describe what was built (plan follows code): REBUILD-PLAN choices, spec 02 defaults and states, spec 03 screens, spec 04 gaps, spec 05 calendar | |
 | Q5 | Performance and offline: lazy-load jsQR and owner-only screens with offline pre-caching; self-host fonts; service worker clean-up; indexes on foreign keys | |

@@ -2,14 +2,13 @@
 import { useMemo } from "react";
 import type { Business } from "../../api";
 import type { Assets } from "../../data/assets";
-import { Icon } from "../../icons";
-import { toPart, type JobsApi } from "../../data/jobs";
+import { type JobsApi } from "../../data/jobs";
 import { useOutbox } from "../Outbox";
 import { RamsCard } from "../Documents";
 import { TimesCard } from "../Timesheets";
 import { OnMyWayCard } from "../Texts";
 import { FormsCard } from "../Forms";
-import { SubChargeCard, SubReplyCard, subReplyText } from "../Subs";
+import { SubChargeCard } from "../Subs";
 import type { SubsApi } from "../../subs";
 import { formsForJob, formsToDo, type FormsApi, type JobForm } from "../../forms";
 import type { SmsApi } from "../../sms";
@@ -25,13 +24,12 @@ import { Loading, PageHead } from "../../ui";
 import { ErrorLine, useAction } from "../../useAction";
 import { go } from "../../nav";
 import { useLoad } from "../../useLoad";
-import { unitTitle } from "../../units";
-import { when, hrs, statusPill } from "./format";
+import { statusPill } from "./format";
 import { useJobContext, partsFor } from "./useJobContext";
-import { PartsTable, RecordView } from "./RecordView";
+import { RecordView } from "./RecordView";
 import { BookJob } from "./BookJob";
 import { CompleteJob } from "./CompleteJob";
-import { londonTime } from "@airledger/domain";
+import { JobActions, JobBanners, JobFacts, PartsToTake, UnitsToVisit } from "./JobSections";
 
 export function JobPage(p: {
   assets: Assets;
@@ -199,7 +197,8 @@ export function JobPage(p: {
 
   const parts = ctx.value ? partsFor(j, ctx.value, record.value) : [];
   const s = j.systems;
-  const run = (f: () => Promise<void>) => void act.run(async () => (await f(), reload()));
+  const myName = me.value?.name || j.engineer || "Engineer";
+  const label = `${j.type} · ${s?.clients?.name ?? s?.name ?? ""}`;
   return (
     <>
       <PageHead
@@ -214,140 +213,18 @@ export function JobPage(p: {
         {statusPill(j)}
       </PageHead>
       <ErrorLine error={act.error || ctx.error || record.error} />
-      {j.status === "booked" && j.customer_response === "accepted" && (
-        <p className="banner ok">The customer accepted this visit in their portal.</p>
-      )}
-      {j.status === "booked" && j.customer_response === "change" && (
-        <p className="banner" role="status">
-          The customer asked for another time{j.customer_note ? `: "${j.customer_note}"` : "."} Reschedule it
-          and they'll be asked again.
-        </p>
-      )}
-      {owner && j.people?.sub && j.status === "booked" && (
-        <p className={`banner${j.sub_reply === "accepted" ? " ok" : ""}`} role="status">
-          {subReplyText(j.sub_reply ?? "", j.sub_reply_note ?? "", j.people.name)}
-        </p>
-      )}
-      {sub && p.subs && j.status === "booked" && (
-        <SubReplyCard
-          subs={p.subs}
-          jobId={j.id}
-          reply={j.sub_reply ?? ""}
-          note={j.sub_reply_note ?? ""}
-          business={p.business.name}
-          saved={reload}
-        />
-      )}
-      {waiting && (
-        <p className="banner">
-          {waiting.error
-            ? `Completed on this phone but not saved: ${waiting.error}`
-            : `Completed on this phone at ${londonTime(new Date(waiting.createdAt).toISOString())}. It sends by itself when there's signal.`}
-        </p>
-      )}
+      <JobBanners
+        job={j}
+        owner={owner}
+        sub={sub}
+        subs={p.subs}
+        businessName={p.business.name}
+        waiting={waiting}
+        reload={reload}
+      />
       <section className="card">
-        <div className="pgactions">
-          {j.status === "booked" && (
-            <>
-              <a className="btn pri" href={`#/job/${j.id}?do=complete`}>
-                <Icon name="check" size={18} />
-                Complete job
-              </a>
-              {!sub && (
-                <a className="btn" href={`#/job/${j.id}?do=edit`}>
-                  <Icon name="edit" size={18} />
-                  Edit or reschedule
-                </a>
-              )}
-              {!j.materials_ordered && parts.length > 0 && (
-                <button
-                  className="btn"
-                  disabled={act.busy}
-                  onClick={() => run(() => p.jobs.markPartsOrdered(j.id, parts.map(toPart)))}
-                >
-                  Mark parts ordered
-                </button>
-              )}
-              {!sub && (
-                <button
-                  className="btn"
-                  disabled={act.busy}
-                  onClick={() =>
-                    confirm("Cancel this job?") && run(() => p.jobs.setStatus(j.id, "cancelled"))
-                  }
-                >
-                  Cancel job
-                </button>
-              )}
-            </>
-          )}
-          {j.status === "completed" && (
-            <a className="btn" href={`#/job/${j.id}?do=complete`}>
-              <Icon name="edit" size={18} />
-              Edit record
-            </a>
-          )}
-          {j.status === "cancelled" && !sub && (
-            <>
-              <button
-                className="btn pri"
-                disabled={act.busy}
-                onClick={() => run(() => p.jobs.setStatus(j.id, "booked"))}
-              >
-                Re-open
-              </button>
-              {owner && (
-                <button
-                  className="btn danger"
-                  disabled={act.busy}
-                  onClick={() =>
-                    confirm("Delete this job for good?") &&
-                    void act.run(async () => {
-                      await p.jobs.deleteJob(j.id);
-                      go("#/jobs");
-                    })
-                  }
-                >
-                  Delete job
-                </button>
-              )}
-            </>
-          )}
-        </div>
-        <dl className="facts">
-          <dt>When</dt>
-          <dd>{when(j)}</dd>
-          {j.duration_hrs ? (
-            <>
-              <dt>{j.status === "completed" ? "Time on site" : "Allow"}</dt>
-              <dd>{hrs(j.duration_hrs)}</dd>
-            </>
-          ) : null}
-          {j.engineer && (
-            <>
-              <dt>Engineer</dt>
-              <dd>{j.engineer}</dd>
-            </>
-          )}
-          {s && (
-            <>
-              <dt>Site</dt>
-              <dd>{[s.site_address, s.site_postcode].filter(Boolean).join(", ") || "Not set"}</dd>
-            </>
-          )}
-          {s?.access_notes && (
-            <>
-              <dt>Access</dt>
-              <dd>{s.access_notes}</dd>
-            </>
-          )}
-          {j.notes && (
-            <>
-              <dt>Notes</dt>
-              <dd>{j.notes}</dd>
-            </>
-          )}
-        </dl>
+        <JobActions jobs={p.jobs} job={j} parts={parts} owner={owner} sub={sub} act={act} reload={reload} />
+        <JobFacts job={j} />
       </section>
       {p.subs && j.status === "completed" && j.engineer_id && (sub || (owner && j.people?.sub)) && (
         <SubChargeCard
@@ -364,9 +241,9 @@ export function JobPage(p: {
           orgId={p.business.id}
           jobId={j.id}
           userId={p.userId}
-          me={me.value?.name || j.engineer || "Engineer"}
+          me={myName}
           owner={owner}
-          label={`${j.type} · ${s?.clients?.name ?? s?.name ?? ""}`}
+          label={label}
           open={j.status === "booked"}
         />
       )}
@@ -386,10 +263,10 @@ export function JobPage(p: {
         <FormsCard
           forms={p.forms}
           orgId={p.business.id}
-          label={`${j.type} · ${s?.clients?.name ?? s?.name ?? ""}`}
+          label={label}
           list={formsForJob(j.type, templates, savedForms, j.id)}
           required={toDo}
-          me={me.value?.name || j.engineer || "Engineer"}
+          me={myName}
           saved={formData.reload}
         />
       )}
@@ -398,10 +275,10 @@ export function JobPage(p: {
           assets={p.assets}
           jobId={j.id}
           systemId={j.system_id}
-          me={me.value?.name || j.engineer || "Engineer"}
+          me={myName}
           userId={p.userId}
           orgId={p.business.id}
-          label={`${j.type} · ${s?.clients?.name ?? s?.name ?? ""}`}
+          label={label}
           done={j.status === "completed"}
         />
       )}
@@ -420,48 +297,9 @@ export function JobPage(p: {
       {j.status === "completed" && record.value && ctx.value && (
         <RecordView job={j} record={record.value} units={ctx.value.units} />
       )}
+      {j.status !== "completed" && <UnitsToVisit units={ctx.value?.units} />}
       {j.status !== "completed" && (
-        <section className="card">
-          <h2>Units</h2>
-          {!ctx.value ? (
-            <Loading />
-          ) : ctx.value.units.length === 0 ? (
-            <p className="note">No units on this install yet.</p>
-          ) : (
-            <ul className="rows">
-              {ctx.value.units.map((u) => (
-                <li key={u.id}>
-                  <a className="item" href={`#/u/${u.sticker_code}`}>
-                    <span className="assetno">#{u.asset_no}</span>
-                    <span className="main">
-                      <span className="t">{unitTitle(u)}</span>
-                      <span className="m">
-                        {u.sticker_code}
-                        {u.location && ` · ${u.location}`}
-                      </span>
-                    </span>
-                    <Icon name="chevron" size={18} />
-                  </a>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      )}
-      {j.status !== "completed" && (
-        <section className="card">
-          <div className="row spread">
-            <h2>Parts to take</h2>
-            {j.materials_ordered && <span className="pill green">Ordered</span>}
-          </div>
-          <PartsTable parts={parts} />
-          {!parts.length && ctx.value && (
-            <p className="note">
-              Nothing from the materials list for this job.{" "}
-              {owner && <a href="#/materials">Set up materials</a>}
-            </p>
-          )}
-        </section>
+        <PartsToTake parts={parts} ordered={j.materials_ordered} loaded={!!ctx.value} owner={owner} />
       )}
     </>
   );
