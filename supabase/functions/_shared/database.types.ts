@@ -551,6 +551,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"file_purges": {
+                  Row: {
+                    "deleted_at": string,"org_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "deleted_at"?: string,"org_id": string
+                  }
+                  Update: {
+                    "deleted_at"?: string,"org_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"files": {
                   Row: {
                     "bucket": string,"content_type": string,"created_at": string,"created_by": string | null,"id": string,"kind": string,"org_id": string,"path": string,"sha256": string | null,"size_bytes": number | null
@@ -1261,14 +1275,14 @@ isOneToOne: true
                   ]
                 },"payment_accounts": {
                   Row: {
-                    "charges_enabled": boolean,"connected_by": string | null,"created_at": string,"details_submitted": boolean,"org_id": string,"stripe_account": string,"updated_at": string
+                    "charges_enabled": boolean,"connected_by": string | null,"created_at": string,"details_submitted": boolean,"disconnected_at": string | null,"org_id": string,"stripe_account": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "charges_enabled"?: boolean,"connected_by"?: string | null,"created_at"?: string,"details_submitted"?: boolean,"org_id": string,"stripe_account": string,"updated_at"?: string
+                    "charges_enabled"?: boolean,"connected_by"?: string | null,"created_at"?: string,"details_submitted"?: boolean,"disconnected_at"?: string | null,"org_id": string,"stripe_account": string,"updated_at"?: string
                   }
                   Update: {
-                    "charges_enabled"?: boolean,"connected_by"?: string | null,"created_at"?: string,"details_submitted"?: boolean,"org_id"?: string,"stripe_account"?: string,"updated_at"?: string
+                    "charges_enabled"?: boolean,"connected_by"?: string | null,"created_at"?: string,"details_submitted"?: boolean,"disconnected_at"?: string | null,"org_id"?: string,"stripe_account"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -2092,6 +2106,9 @@ isOneToOne: false
                            },
 "renew_contract":
 { Args: { "p_contract": string }; Returns: string
+                           },
+"replace_busy_blocks":
+{ Args: { "p_blocks": Json,"p_link": string }; Returns: undefined
                            },
 "reserve_email":
 { Args: { "p_kind": string,"p_limit": number,"p_org": string,"p_report": string,"p_subject": string,"p_to": (string)[],"p_user": string }; Returns: string

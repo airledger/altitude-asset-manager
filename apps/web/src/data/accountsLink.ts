@@ -21,6 +21,9 @@ export type SyncResult = {
 
 export const SYSTEM_LABEL = { xero: "Xero", quickbooks: "QuickBooks" } as const;
 
+/** Invoices sent in each call: the server takes at most 100, and a long call can time out. */
+const SEND_AT_ONCE = 50;
+
 export function accountsLinkApi(sb: Db, orgId: string) {
   async function accountsCall<T>(body: Record<string, unknown>): Promise<T> {
     return one({ data: await invoke<T>(sb, "accounts", { ...body, orgId }), error: null });
@@ -52,6 +55,21 @@ export function accountsLinkApi(sb: Db, orgId: string) {
     },
     disconnect: () => accountsCall<{ ok: boolean }>({ action: "disconnect" }),
     /** Sends these invoices (and their customers) across, then brings back what's been paid. */
-    sync: (ids: string[]) => accountsCall<SyncResult>({ action: "sync", invoices: ids }),
+    async sync(ids: string[]): Promise<SyncResult> {
+      let all = await accountsCall<SyncResult>({ action: "sync", invoices: ids.slice(0, SEND_AT_ONCE) });
+      for (let i = SEND_AT_ONCE; i < ids.length; i += SEND_AT_ONCE) {
+        const part = await accountsCall<SyncResult>({
+          action: "sync",
+          invoices: ids.slice(i, i + SEND_AT_ONCE),
+        });
+        all = {
+          ...part,
+          sent: all.sent + part.sent,
+          paid: all.paid + part.paid,
+          errors: [...all.errors, ...part.errors],
+        };
+      }
+      return all;
+    },
   };
 }

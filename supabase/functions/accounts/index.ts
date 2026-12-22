@@ -5,18 +5,17 @@
 // POST { action: "connect", orgId, system, returnTo }  → { url } to send the owner to Xero/Intuit
 // GET  ?code&state from Xero/Intuit → keeps the code, back to the app with #/pricing?accounts=finish&s=<state>
 // POST { action: "finish", orgId, state }  → { result: "connected" | why not }, only by the owner who started it
-// GET  ?code&state[&realmId]                          → stores the connection, sends the browser back to the app
 // POST { action: "sync", orgId, invoices?: [ids] }     → sends those invoices (and their customers) across, then
 //                                                        brings back what's been paid on invoices already sent
 // POST { action: "disconnect", orgId }
 //
 // Tokens are encrypted (AES-GCM) before they're stored, and only this function can read the table.
 // Secrets: XERO_CLIENT_ID, XERO_CLIENT_SECRET, QB_CLIENT_ID, QB_CLIENT_SECRET, optional QB_ENV=sandbox,
-// optional ACCOUNTS_TOKEN_KEY (otherwise a key is derived from the service key).
-import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
-import { appUrl, json, serve } from "../_shared/http.ts";
-import type { Database } from "../_shared/database.ts";
-import { UUID, env, SUPABASE_URL, admin, Problem } from "./provider.ts";
+// optional ACCOUNTS_TOKEN_KEY (otherwise a key is derived from the service key;
+// changing either means each business has to connect again).
+import { caller } from "../_shared/caller.ts";
+import { appUrl, json, serve, UUID } from "../_shared/http.ts";
+import { admin, Problem } from "./provider.ts";
 import { startConnect, connectCallback, finishConnect, disconnect } from "./connect.ts";
 import { sync } from "./sync.ts";
 
@@ -25,12 +24,7 @@ serve(async (req) => {
   if (req.method === "GET") return connectCallback(url);
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
 
-  const sb: SupabaseClient<Database> = createClient<Database>(SUPABASE_URL, env("SUPABASE_ANON_KEY"), {
-    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
-  });
-  const {
-    data: { user },
-  } = await sb.auth.getUser();
+  const { user } = await caller(req);
   if (!user) return json({ error: "Please sign in again" }, 401);
   let b: Record<string, unknown>;
   try {
@@ -69,7 +63,8 @@ serve(async (req) => {
     }
   } catch (e) {
     if (e instanceof Problem) {
-      await admin.from("accounts_connections").update({ last_error: e.message }).eq("org_id", orgId);
+      const { error } = await admin.from("accounts_connections").update({ last_error: e.message }).eq("org_id", orgId);
+      if (error) console.error("Couldn't note the accounts error", orgId, error);
       return json({ error: e.message }, 422);
     }
     console.error(e);

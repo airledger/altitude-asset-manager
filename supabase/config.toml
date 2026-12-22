@@ -425,3 +425,22 @@ verify_jwt = false
 
 [functions.calendar]
 verify_jwt = false
+
+# Called by the app with a signed-in person's token, which the gateway checks first.
+[functions.calendar-sync]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
+
+[functions.job-invite]
+verify_jwt = true
+
+[functions.portal-notify]
+verify_jwt = true
+
+[functions.send-report]
+verify_jwt = true
+
+[functions.send-sms]
+verify_jwt = true

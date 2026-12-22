@@ -5,12 +5,11 @@
 // database with the service key (reserve_email), so a business can send at most DAILY_LIMIT a day, and the send
 // is recorded in report_sends here, once it has gone, so the app can't log a sent email as failed.
 // Secrets: RESEND_API_KEY (required), REPORT_FROM (optional, default reports@airledger.co.uk).
-import { createClient } from "jsr:@supabase/supabase-js@2";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 import { body as readBody, json, serve, UUID } from "../_shared/http.ts";
-import type { Database } from "../_shared/database.ts";
+import { adminClient, caller } from "../_shared/caller.ts";
+import { EMAIL, sendEmail } from "../_shared/email.ts";
 
-const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, max);
 /** Report and review emails a business can send a day, so a mistake or misuse can't harm the sending address. */
 const DAILY_LIMIT = 200;
@@ -28,17 +27,12 @@ function reviewMessage(contact: string, business: string, link: string): string 
 
 serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
-  const key = Deno.env.get("RESEND_API_KEY");
-  if (!key) return json({ error: "Email isn't set up yet (RESEND_API_KEY missing)" }, 503);
+  if (!Deno.env.get("RESEND_API_KEY")) return json({ error: "Email isn't set up yet (RESEND_API_KEY missing)" }, 503);
 
-  const url = Deno.env.get("SUPABASE_URL")!;
-  const sb = createClient<Database>(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
-  });
-  const admin = createClient<Database>(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: { user } } = await sb.auth.getUser();
+  const { sb, user } = await caller(req);
   if (!user) return json({ error: "Please sign in again" }, 401);
 
+  const admin = adminClient();
   const b = await readBody(req);
   if (!b) return json({ error: "Bad request" }, 400);
   const reportId = String(b.reportId ?? "");
@@ -71,28 +65,33 @@ serve(async (req) => {
   const logId = logged.data as string | null;
   if (!logId) return json({ error: "That's the most emails for today. Try again tomorrow." }, 429);
 
-  const business = clean(r.orgs.name, 80).replace(/[<>"]/g, "");
+  const business = clean(r.orgs.name, 80);
   const replyTo = clean(b.replyTo, 200);
   const from = Deno.env.get("REPORT_FROM") ?? "reports@airledger.co.uk";
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: `${business} <${from}>`,
-      to, cc: cc.length ? cc : undefined,
-      reply_to: EMAIL.test(replyTo) ? replyTo : undefined,
+  let providerId: string;
+  try {
+    providerId = await sendEmail({
+      fromName: business,
+      from,
+      to,
+      cc,
+      replyTo,
       subject,
       text: String(b.message ?? "").slice(0, 5000),
-      attachments: [{ filename: clean(b.filename, 120).replace(/[^\w.-]/g, "-") || "service-report.pdf", content: encodeBase64(new Uint8Array(await file.arrayBuffer())) }],
-    }),
-  });
-  const out = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
-  if (!res.ok) {
-    console.error("Resend refused a report email", res.status, out.message);
-    await admin.from("email_log").delete().eq("id", logId);
+      attachments: [
+        {
+          filename: clean(b.filename, 120).replace(/[^\w.-]/g, "-") || "service-report.pdf",
+          content: encodeBase64(new Uint8Array(await file.arrayBuffer())),
+        },
+      ],
+    });
+  } catch (e) {
+    console.error("Report email not sent", r.id, e);
+    const undo = await admin.from("email_log").delete().eq("id", logId);
+    if (undo.error) console.error("Couldn't take the unsent email out of the log", undo.error);
     return json({ error: "The email service didn't take it. Check the addresses and try again." }, 502);
   }
-  const marked = await admin.from("email_log").update({ sent: true, provider_id: out.id ?? "" }).eq("id", logId);
+  const marked = await admin.from("email_log").update({ sent: true, provider_id: providerId }).eq("id", logId);
   if (marked.error) console.error("Report emailed but its log row wasn't updated", logId, marked.error);
   const sent = await admin
     .from("report_sends")
@@ -105,26 +104,27 @@ serve(async (req) => {
   const { data: ask } = await sb.rpc("claim_review_request", { p_job: r.job_id, p_email: to[0] });
   const review = (ask as { link: string; business: string; contact: string }[] | null)?.[0];
   if (review?.link) {
-    const reviewBiz = clean(review.business, 80).replace(/[<>"]/g, "");
+    const reviewBiz = clean(review.business, 80);
     const reviewLog = await admin.rpc("reserve_email", {
       p_org: r.org_id, p_user: user.id, p_limit: DAILY_LIMIT, p_kind: "review_request", p_report: r.id,
       p_to: [to[0]], p_subject: `Thank you from ${reviewBiz}`,
     });
     if (reviewLog.data) {
-      const asked = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          from: `${reviewBiz} <${from}>`,
+      try {
+        await sendEmail({
+          fromName: reviewBiz,
+          from,
           to: [to[0]],
-          reply_to: EMAIL.test(replyTo) ? replyTo : undefined,
+          replyTo,
           subject: `Thank you from ${reviewBiz}`,
           text: reviewMessage(clean(review.contact, 80), reviewBiz, review.link),
-        }),
-      }).catch(() => null);
-      reviewAsked = !!asked?.ok;
+        });
+        reviewAsked = true;
+      } catch (e) {
+        console.error("Review request not sent", r.id, e);
+      }
       await admin.from("email_log").update({ sent: reviewAsked }).eq("id", reviewLog.data as string);
     }
   }
-  return json({ id: out.id, sentBy: user.email, reviewAsked });
+  return json({ id: providerId, sentBy: user.email, reviewAsked });
 });

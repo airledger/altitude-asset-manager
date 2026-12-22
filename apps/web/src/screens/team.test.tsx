@@ -4,7 +4,9 @@ import { App } from "../App";
 import { calendarUrls } from "../data/team";
 import { fakeSupabase } from "../test/fakeSupabase";
 import { monthStart, weeksOf } from "./Schedule";
-import { inviteLink, inviteMessage } from "./Team";
+import { inviteLink, inviteMessage, Team } from "./Team";
+import type { Api } from "../api";
+import type { JobsApi } from "../data/jobs";
 import { todayIso, mondayOf } from "../dates";
 
 const olivia = { id: "u-olivia", email: "olivia@a.test" };
@@ -92,6 +94,17 @@ afterEach(() => {
 });
 
 describe("team", () => {
+  it("offers nothing to press until the team has loaded", async () => {
+    const api = { team: () => Promise.resolve([]), invites: () => Promise.resolve([]) } as unknown as Api;
+    const jobsApi = { people: () => Promise.resolve([]) } as unknown as JobsApi;
+    const business = { id: "org-a", name: "Business A", role: "owner" } as Parameters<
+      typeof Team
+    >[0]["business"];
+    render(<Team api={api} jobs={jobsApi} business={business} userId={olivia.id} />);
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(await screen.findByRole("form", { name: "Add an engineer" })).toBeTruthy();
+  });
+
   it("lets an owner add an engineer and invite them with their details filled in", async () => {
     window.location.hash = "#/team";
     const calls = app(olivia, "owner", { invite_person: "XYZ789" });

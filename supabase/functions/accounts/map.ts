@@ -195,3 +195,29 @@ export function apiError(system: System, status: number, body: unknown): string 
   if (status === 429) return "Too many requests just now. Try again in a minute.";
   return `${system === "xero" ? "Xero" : "QuickBooks"} said no (error ${status}).`;
 }
+
+export type XeroTenant = {
+  tenantId: string;
+  tenantName: string;
+  tenantType: string;
+  authEventId?: string;
+  updatedDateUtc?: string;
+};
+
+/**
+ * The organisation the owner has just approved. Xero lists every organisation they've ever connected; the ones
+ * approved in this sign-in carry its id, which is also in the access token. Without one, the latest updated.
+ */
+export function approvedTenant(list: XeroTenant[], accessToken: string): XeroTenant | undefined {
+  let event = "";
+  try {
+    const part = (accessToken.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/");
+    event = String((JSON.parse(atob(part)) as { authentication_event_id?: string }).authentication_event_id ?? "");
+  } catch {
+    // Not a token we can read: fall back to the latest.
+  }
+  const orgs = list
+    .filter((t) => t.tenantType === "ORGANISATION")
+    .sort((a, b) => String(b.updatedDateUtc ?? "").localeCompare(String(a.updatedDateUtc ?? "")));
+  return orgs.find((t) => event && t.authEventId === event) ?? orgs[0];
+}

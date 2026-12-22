@@ -104,6 +104,11 @@ Checked as moves only: 4 sample PDFs and the built CSS byte-identical. The sampl
 Smaller Shell/Account/Stickers proposals (one BusinessPicker, DeleteBusiness, reminders constants out of native.ts,
 StickerOrders, nearestBooked) are not done: take them in the findings pass below.
 
-Next: go through all 241 findings (area files) and tick or fix each; only the S and B headline rows are ticked.
+#86 merged 2026-12-22 (554bc08); end-to-end test on beta passed. CI on main failed once on a real gap in the Team page
+(form offered before the team had loaded); fixed in the next PR.
+
+Findings pass: one area at a time. Each finding in an area file gets a **Status:** line when it is done or decided.
+- functions.md: all 24 have a status (#87, claude/findings-functions).
+- To do: database, money, jobs, reports, assets, ops, shell, domain.
 Then PR 5 (lint, missing tests), PR 6 (performance, offline), PR 7 (specs match code), Codex handover.
 Lewis confirmed 2026-12-22: Codex checks the whole app at the end, before any live update.

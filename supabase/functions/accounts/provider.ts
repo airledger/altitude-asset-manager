@@ -1,16 +1,12 @@
 // Xero and QuickBooks: their addresses, tokens (kept encrypted) and how to call them.
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { adminClient } from "../_shared/caller.ts";
 import { apiError, type System } from "./map.ts";
-import type { Database } from "../_shared/database.ts";
 
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const env = (k: string) => Deno.env.get(k) ?? "";
-export const SUPABASE_URL = env("SUPABASE_URL");
-export const REDIRECT = `${SUPABASE_URL}/functions/v1/accounts`;
-export const admin = createClient<Database>(SUPABASE_URL, env("SUPABASE_SERVICE_ROLE_KEY"));
+export const REDIRECT = `${env("SUPABASE_URL")}/functions/v1/accounts`;
+export const admin = adminClient();
 
 export class Problem extends Error {}
-
 
 export const PROVIDER = {
   xero: {
@@ -58,7 +54,6 @@ export async function tokenRequest(system: System, form: Record<string, string>)
   };
 }
 
-
 let keyPromise: Promise<CryptoKey> | null = null;
 function key() {
   keyPromise ??= (async () => {
@@ -76,11 +71,16 @@ export async function seal(t: Tokens): Promise<string> {
   return `${b64(iv)}.${b64(new Uint8Array(data))}`;
 }
 export async function open(s: string): Promise<Tokens> {
-  const [iv, data] = s.split(".");
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await key(), unb64(data));
-  return JSON.parse(new TextDecoder().decode(plain)) as Tokens;
+  try {
+    const [iv, data] = s.split(".");
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await key(), unb64(data));
+    return JSON.parse(new TextDecoder().decode(plain)) as Tokens;
+  } catch (e) {
+    // The key has changed (ACCOUNTS_TOKEN_KEY, or the service key it falls back to) since these were kept.
+    console.error("Couldn't read the stored accounts tokens", e);
+    throw new Problem("The connection to your accounts software needs renewing. Disconnect it, then connect again.");
+  }
 }
-
 
 export type Connection = {
   org_id: string;
@@ -128,4 +128,25 @@ export function apiFor(c: Connection, access: string) {
     if (!res.ok) throw new Problem(apiError(c.system, res.status, b));
     return b as T;
   };
+}
+
+/** Tells Xero or QuickBooks to forget the connection. Best effort: the tokens are being thrown away either way. */
+export async function revoke(c: Pick<Connection, "system" | "tokens">): Promise<void> {
+  try {
+    const t = await open(c.tokens);
+    const p = PROVIDER[c.system];
+    const xero = c.system === "xero";
+    const res = await fetch(p.revoke, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${btoa(`${p.id()}:${p.secret()}`)}`,
+        "Content-Type": xero ? "application/x-www-form-urlencoded" : "application/json",
+        Accept: "application/json",
+      },
+      body: xero ? new URLSearchParams({ token: t.refresh }) : JSON.stringify({ token: t.refresh }),
+    });
+    if (!res.ok) console.warn("revoke refused", c.system, res.status);
+  } catch (e) {
+    console.warn("revoke failed", e);
+  }
 }

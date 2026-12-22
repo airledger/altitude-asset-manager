@@ -5,23 +5,13 @@
 // got round from the browser; a text Twilio refuses is taken back out of the log.
 // Secrets: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (a Twilio number or messaging service id, used
 // where a business hasn't set its own sender name or the destination doesn't allow names).
-import { createClient } from "jsr:@supabase/supabase-js@2";
-import { json, serve } from "../_shared/http.ts";
-import type { Database } from "../_shared/database.ts";
+import { adminClient, caller } from "../_shared/caller.ts";
+import { json, serve, UUID } from "../_shared/http.ts";
+import { toMobile } from "../_shared/phone.ts";
 
 const clean = (s: unknown, max: number) => String(s ?? "").trim().slice(0, max);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A business can send this many texts a day, so a mistake can't run up a bill. */
 const DAILY_LIMIT = 300;
-
-/** A phone number as +<country><number>; UK numbers can be typed 07…; UK landlines can't take texts. */
-export function toMobile(raw: string): string | null {
-  let n = raw.replace(/[\s().-]/g, "");
-  if (n.startsWith("00")) n = "+" + n.slice(2);
-  if (/^07\d{9}$/.test(n)) n = "+44" + n.slice(1);
-  if (n.startsWith("+44")) return /^\+447\d{9}$/.test(n) ? n : null;
-  return /^\+[1-9]\d{7,14}$/.test(n) ? n : null;
-}
 
 serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -30,25 +20,23 @@ serve(async (req) => {
   if (!sid || !token || !fallbackFrom)
     return json({ error: "Text messages aren't set up yet. Use Open Messages for now." }, 503);
 
-  const sb = createClient<Database>(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
-  });
-  const { data: { user } } = await sb.auth.getUser();
+  const { sb, user } = await caller(req);
   if (!user) return json({ error: "Please sign in again" }, 401);
 
   let b: Record<string, unknown>;
   try { b = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
-  const orgId = clean(b.orgId, 64);
+  const orgId = String(b.orgId ?? "");
   const to = toMobile(clean(b.to, 40));
   const body = clean(b.message, 612);
   const kind = ["on_the_way", "service_due"].includes(String(b.kind)) ? String(b.kind) : "other";
   const id = (k: string) => (UUID.test(String(b[k] ?? "")) ? String(b[k]) : null);
+  if (!UUID.test(orgId)) return json({ error: "Bad request" }, 400);
   if (!to) return json({ error: "That isn't a mobile number that can get texts" }, 400);
   if (!body) return json({ error: "The message is empty" }, 400);
 
   const { data: org } = await sb.from("orgs").select("name").eq("id", orgId).maybeSingle();
   if (!org) return json({ error: "Business not found" }, 403);
-  const admin = createClient<Database>(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const admin = adminClient();
   const reserved = await admin.rpc("reserve_sms", {
     p_org: orgId, p_user: user.id, p_limit: DAILY_LIMIT, p_client: id("clientId"), p_job: id("jobId"),
     p_system: id("systemId"), p_kind: kind, p_to: to, p_body: body,
@@ -61,7 +49,7 @@ serve(async (req) => {
   if (!logId) return json({ error: "That's the most texts for today. Try again tomorrow." }, 429);
   const { data: settings } = await sb.from("org_settings").select("sms_sender").eq("org_id", orgId).maybeSingle();
   // Sender names work in the UK and many countries, not in the US or Canada.
-  const name = String((settings as { sms_sender?: string } | null)?.sms_sender ?? "");
+  const name = settings?.sms_sender ?? "";
   const from = name && !to.startsWith("+1") ? name : fallbackFrom;
 
   const form = new URLSearchParams({ To: to, Body: body });

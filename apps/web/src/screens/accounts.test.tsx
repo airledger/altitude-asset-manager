@@ -1,4 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { accountsLinkApi } from "../data/accountsLink";
+import type { Db } from "../supabase";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { fakeSupabase } from "../test/fakeSupabase";
@@ -226,6 +228,22 @@ describe("live connection", () => {
     expect(sync[1]).toMatchObject({ action: "sync", invoices: ["i1"] });
     fireEvent.click(screen.getByRole("button", { name: /^All/ }));
     expect(await screen.findByText(/paid 4 Nov 2026 · in Xero/)).toBeTruthy();
+  });
+
+  it("sends a long list in parts, and adds up what happened", async () => {
+    const parts: unknown[][] = [];
+    const sb = {
+      functions: {
+        invoke: (_name: string, o: { body: { invoices: unknown[] } }) => {
+          parts.push(o.body.invoices);
+          const errors = parts.length === 2 ? [{ number: "7", error: "No" }] : [];
+          return Promise.resolve({ data: { system: "xero", sent: 1, paid: 2, errors }, error: null });
+        },
+      },
+    } as unknown as Db;
+    const result = await accountsLinkApi(sb, "org-a").sync(Array.from({ length: 120 }, (_, i) => `i${i}`));
+    expect(parts.map((x) => x.length)).toEqual([50, 50, 20]);
+    expect(result).toEqual({ system: "xero", sent: 3, paid: 6, errors: [{ number: "7", error: "No" }] });
   });
 
   it("keeps the CSV export when nothing is connected", async () => {
