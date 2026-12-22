@@ -782,17 +782,15 @@ function RecordView({ job, record, units }: { job: JobRow; record: JobRecord; un
             <>
               <dt>Leak check</dt>
               <dd>
-                {lc.performed
-                  ? [
-                      lc.result === "fail" ? "Leak found" : "No leaks found",
-                      lc.method,
-                      lc.added_kg ? `${lc.added_kg} kg added` : "",
-                      lc.recovered_kg ? `${lc.recovered_kg} kg recovered` : "",
-                      lc.notes,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")
-                  : "Not carried out"}
+                {[
+                  !lc.performed ? "Not carried out" : lc.result === "fail" ? "Leak found" : "No leaks found",
+                  lc.performed && lc.method,
+                  lc.added_kg ? `${lc.added_kg} kg added` : "",
+                  lc.recovered_kg ? `${lc.recovered_kg} kg recovered` : "",
+                  lc.notes,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </dd>
             </>
           )}
@@ -1100,31 +1098,20 @@ function CompleteJob(p: {
           pressure: f.num(`pressure-${u.id}`),
           notes: f.text(`notes-${u.id}`),
         })),
-        // A check that wasn't carried out has no method, result, gas or cylinders: the screen hides those fields,
-        // and the refrigerant log, report and exports would otherwise read them as real (review B10).
+        // A check that wasn't carried out has no method or result (review B10). Gas is kept either way: what
+        // left or went into a cylinder is an F-gas record, and is billed, with or without a leak check.
         leak_check: install
           ? null
-          : f.bool("lc_performed")
-            ? {
-                performed: true,
-                method: f.text("lc_method"),
-                result: f.text("lc_result") === "fail" ? "fail" : "pass",
-                added_kg: f.num("lc_added"),
-                recovered_kg: f.num("lc_recovered"),
-                notes: f.text("lc_notes"),
-                added_cylinder: f.orNull("lc_added_cyl"),
-                recovered_cylinder: f.orNull("lc_recovered_cyl"),
-              }
-            : {
-                performed: false,
-                method: "",
-                result: null,
-                added_kg: null,
-                recovered_kg: null,
-                notes: f.text("lc_notes"),
-                added_cylinder: null,
-                recovered_cylinder: null,
-              },
+          : {
+              performed: f.bool("lc_performed"),
+              method: f.bool("lc_performed") ? f.text("lc_method") : "",
+              result: !f.bool("lc_performed") ? null : f.text("lc_result") === "fail" ? "fail" : "pass",
+              added_kg: f.num("lc_added"),
+              recovered_kg: f.num("lc_recovered"),
+              notes: f.text("lc_notes"),
+              added_cylinder: f.orNull("lc_added_cyl"),
+              recovered_cylinder: f.orNull("lc_recovered_cyl"),
+            },
         commissioning: install
           ? {
               pressure_bar: f.num("cm_pressure"),
