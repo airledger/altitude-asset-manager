@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { onMyWayText, suggestSender, toMobile } from "../sms";
+import { toMobile as serverToMobile } from "../../../../supabase/functions/_shared/phone";
 import { fakeSupabase } from "../test/fakeSupabase";
 import { todayIso } from "../dates";
 
@@ -70,6 +71,16 @@ describe("text message helpers", () => {
     expect(toMobile("01202 111222")).toBeNull();
     expect(toMobile("+1 (415) 555-0100")).toBe("+14155550100");
     expect(toMobile("hello")).toBeNull();
+    // The server checks again with its own copy: the two must agree.
+    for (const n of [
+      "07700 900123",
+      "+44 7700 900123",
+      "0044 7700 900123",
+      "01202 111222",
+      "+1 (415) 555-0100",
+      "hello",
+    ])
+      expect(serverToMobile(n)).toBe(toMobile(n));
   });
 
   it("suggests a sender name and writes the on-my-way text", () => {

@@ -6,12 +6,10 @@
 // The job is read with the caller's own token, so only the business's team can trigger visit emails; a request
 // email is only sent for a request the caller (a portal user of that client) made.
 // Secrets: RESEND_API_KEY, optional PORTAL_FROM (default visits@airledger.co.uk).
-import { createClient } from "jsr:@supabase/supabase-js@2";
-import { json, serve } from "../_shared/http.ts";
-import type { Database } from "../_shared/database.ts";
+import { adminClient, caller } from "../_shared/caller.ts";
+import { EMAIL, sendEmail } from "../_shared/email.ts";
+import { json, serve, UUID } from "../_shared/http.ts";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const EMAIL = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 
 const niceDate = (date: string | null, time: string | null) =>
   date
@@ -25,17 +23,10 @@ const niceDate = (date: string | null, time: string | null) =>
 
 serve(async (req) => {
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
-  const key = Deno.env.get("RESEND_API_KEY");
-  if (!key) return json({ error: "Email isn't set up yet (RESEND_API_KEY missing)" }, 503);
-  const url = Deno.env.get("SUPABASE_URL")!;
-  const sb = createClient<Database>(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
-    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
-  });
-  const admin = createClient<Database>(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const {
-    data: { user },
-  } = await sb.auth.getUser();
+  if (!Deno.env.get("RESEND_API_KEY")) return json({ error: "Email isn't set up yet (RESEND_API_KEY missing)" }, 503);
+  const { sb, user } = await caller(req);
   if (!user) return json({ error: "Please sign in again" }, 401);
+  const admin = adminClient();
   let b: Record<string, unknown>;
   try {
     b = await req.json();
@@ -51,21 +42,6 @@ serve(async (req) => {
       replyTo: EMAIL.test(String(data?.email ?? "")) ? String(data?.email) : undefined,
     };
   }
-  async function send(to: string[], subject: string, text: string, fromName: string, replyTo?: string) {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: `${fromName.replace(/[<>"]/g, "")} <${from}>`,
-        to,
-        reply_to: replyTo,
-        subject,
-        text,
-      }),
-    });
-    if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { message?: string }).message || "Email service error");
-  }
-
   try {
     // ---------- a visit booked, moved or cancelled: tell the customer ----------
     if (typeof b.job === "string") {
@@ -114,8 +90,11 @@ serve(async (req) => {
         : `${biz} has booked a visit:\n\n${what}\n${when}${j.time ? "" : " (time to be confirmed)"}\n\n` +
           `Please accept it, or ask for another time, in your portal:\n${app}/#/visit/${j.id}\n\n` +
           `You can see your units, past visits and service reports there too.`;
-      await send(to, subject, text, biz, replyTo);
-      await admin.from("portal_notices").upsert({ job_id: j.id, fingerprint, sent_at: new Date().toISOString() });
+      await sendEmail({ fromName: biz, from, to, replyTo, subject, text });
+      const saved = await admin
+        .from("portal_notices")
+        .upsert({ job_id: j.id, fingerprint, sent_at: new Date().toISOString() });
+      if (saved.error) console.error("Visit email sent but not recorded", j.id, saved.error);
       return json({ sent: to.map(() => "customer") });
     }
 
@@ -136,6 +115,8 @@ serve(async (req) => {
         .is("notified_at", null)
         .select("id");
       if (!claimed?.length) return json({ sent: [] });
+      /** Nothing went out, so the next call may try again. */
+      const release = () => admin.from("service_requests").update({ notified_at: null }).eq("id", q.id);
       const r = q as unknown as {
         org_id: string;
         kind: string;
@@ -148,24 +129,29 @@ serve(async (req) => {
         orgs: { name: string } | null;
       };
       const { data: owners } = await admin.from("members").select("email").eq("org_id", r.org_id).eq("role", "owner");
-      const { app } = await appUrlFor(r.org_id);
-      const { data: s } = await admin.from("org_settings").select("email").eq("org_id", r.org_id).maybeSingle();
+      const { app, replyTo: office } = await appUrlFor(r.org_id);
       const to = [
         ...new Set(
-          [...(owners ?? []).map((o) => String(o.email ?? "")), String(s?.email ?? "")]
+          [...(owners ?? []).map((o) => String(o.email ?? "")), office ?? ""]
             .map((e) => e.trim().toLowerCase())
             .filter((e) => EMAIL.test(e)),
         ),
       ].slice(0, 5);
-      if (!to.length) return json({ sent: [] });
+      if (!to.length) {
+        await release();
+        return json({ sent: [] });
+      }
       const client = r.clients?.name ?? "A customer";
       const booked = r.status === "booked" && r.jobs?.date;
-      await send(
-        to,
-        booked
+      try {
+        await sendEmail({
+          fromName: "Air Ledger",
+          from,
+          to,
+          subject: booked
           ? `Booked by ${client}: ${r.kind.toLowerCase()} on ${niceDate(r.jobs!.date, r.jobs!.time)}`
           : `Visit request from ${client}: ${r.kind.toLowerCase()}`,
-        [
+          text: [
           booked
             ? `${client} has booked a ${r.kind.toLowerCase()} visit in their portal for ${niceDate(r.jobs!.date, r.jobs!.time)}. It's on the schedule with no engineer yet.`
             : `${client} has asked for a ${r.kind.toLowerCase()} visit.`,
@@ -176,8 +162,11 @@ serve(async (req) => {
         ]
           .filter(Boolean)
           .join("\n"),
-        "Air Ledger",
-      );
+        });
+      } catch (e) {
+        await release();
+        throw e;
+      }
       return json({ sent: to.map(() => "owner") });
     }
     return json({ error: "Bad request" }, 400);

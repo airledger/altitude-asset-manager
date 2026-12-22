@@ -47,3 +47,16 @@ Deno.test("all-day, free and cancelled entries, and Air Ledger's own job invites
 Deno.test("webcal addresses", () => {
   assertEquals(feedUrl(" webcal://p52-caldav.icloud.com/published/2/x "), "https://p52-caldav.icloud.com/published/2/x");
 });
+
+Deno.test("an entry repeating since years ago still shows, including one moved into the window", () => {
+  const out = busyTimes(cal([
+    "BEGIN:VEVENT", "UID:d@x", "SUMMARY:School run", "DTSTART;TZID=Europe/London:20160101T083000",
+    "DTEND;TZID=Europe/London:20160101T090000", "RRULE:FREQ=DAILY", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:m@x", "SUMMARY:Review", "DTSTART;TZID=Europe/London:20160101T100000",
+    "DTEND;TZID=Europe/London:20160101T110000", "RRULE:FREQ=YEARLY", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:m@x", "RECURRENCE-ID;TZID=Europe/London:20260101T100000", "SUMMARY:Review (moved)",
+    "DTSTART;TZID=Europe/London:20261201T100000", "DTEND;TZID=Europe/London:20261201T110000", "END:VEVENT",
+  ].join("\r\n")), from, to);
+  assertEquals(out.filter((b) => b.title === "School run").length, 45);
+  assertEquals(out.filter((b) => b.title === "Review (moved)").length, 1);
+});

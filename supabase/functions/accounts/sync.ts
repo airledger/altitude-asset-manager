@@ -10,7 +10,11 @@ type InvoiceRow = SyncInvoice & {
   invoice_lines: SyncInvoice["lines"];
 };
 
+/** The most invoices sent in one call; the app sends longer lists in parts. */
+const MAX_SEND = 100;
+
 export async function sync(orgId: string, ids: string[]) {
+  if (ids.length > MAX_SEND) throw new Problem(`Send up to ${MAX_SEND} invoices at a time.`);
   const { data } = await admin.from("accounts_connections").select("*").eq("org_id", orgId).maybeSingle();
   if (!data) throw new Problem("Connect Xero or QuickBooks first, from Prices and accounts.");
   const c = data as Connection;
@@ -89,7 +93,7 @@ export async function sync(orgId: string, ids: string[]) {
       .from("invoices")
       .select("id, number, client_id, date, due_date, reference, vat_rate, external_id, external_system, invoice_lines(position, description, qty, unit_price)")
       .eq("org_id", orgId)
-      .in("id", ids.slice(0, 100));
+      .in("id", ids);
     if (listError) throw listError;
     for (const inv of (list ?? []) as InvoiceRow[]) {
       if (inv.external_id && inv.external_system === c.system) continue;
@@ -131,7 +135,8 @@ export async function sync(orgId: string, ids: string[]) {
         const error = e instanceof Problem ? e.message : `Couldn't reach ${label}.`;
         if (!(e instanceof Problem)) console.error("sync failed", e);
         errors.push({ number: inv.number, error });
-        await admin.from("invoices").update({ sync_status: "failed", sync_error: error }).eq("id", inv.id);
+        const failed = await admin.from("invoices").update({ sync_status: "failed", sync_error: error }).eq("id", inv.id);
+        if (failed.error) console.error("Couldn't mark the invoice as failed", inv.id, failed.error);
       }
     }
   }
@@ -179,9 +184,10 @@ export async function sync(orgId: string, ids: string[]) {
     }
   }
 
-  await admin
+  const noted = await admin
     .from("accounts_connections")
     .update({ last_sync_at: new Date().toISOString(), last_error: errors[0]?.error ?? "" })
     .eq("org_id", orgId);
+  if (noted.error) console.error("Couldn't note the last sync", orgId, noted.error);
   return { system: c.system, sent, paid, errors };
 }

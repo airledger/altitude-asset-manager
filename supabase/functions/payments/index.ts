@@ -12,70 +12,13 @@
 //
 // Secrets: STRIPE_SECRET_KEY (Air Ledger's platform key), STRIPE_WEBHOOK_SECRET (signing secret of the webhook
 // for events on connected accounts, pointed at this function).
-import { createClient } from "jsr:@supabase/supabase-js@2";
-import { appUrl, json, serve } from "../_shared/http.ts";
+import { adminClient, caller } from "../_shared/caller.ts";
+import { appUrl, json, serve, UUID } from "../_shared/http.ts";
 import { pence } from "../_shared/money.ts";
-import type { Database } from "../_shared/database.ts";
+import { Problem, stripe, StripeProblem, verifySignature } from "./stripe.ts";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Where Stripe may send people back to: Air Ledger's own sites, the beta, and a developer's machine.
 const env = (k: string) => Deno.env.get(k) ?? "";
-const admin = createClient<Database>(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"));
-
-class Problem extends Error {}
-
-// ---------- Stripe ----------
-
-/** Stripe's form encoding: { a: { b: 1 } } → a[b]=1. */
-export function form(o: Record<string, unknown>, prefix = "", out = new URLSearchParams()): URLSearchParams {
-  for (const [k, v] of Object.entries(o)) {
-    if (v === undefined || v === null) continue;
-    const key = prefix ? `${prefix}[${k}]` : k;
-    if (Array.isArray(v)) v.forEach((x, i) => (typeof x === "object" ? form(x, `${key}[${i}]`, out) : out.append(`${key}[${i}]`, String(x))));
-    else if (typeof v === "object") form(v as Record<string, unknown>, key, out);
-    else out.append(key, String(v));
-  }
-  return out;
-}
-
-async function stripe<T>(method: "GET" | "POST", path: string, body?: Record<string, unknown>, account?: string) {
-  const key = env("STRIPE_SECRET_KEY");
-  if (!key) throw new Problem("Card payments aren't set up yet (STRIPE_SECRET_KEY missing).");
-  const res = await fetch(`https://api.stripe.com/v1/${path}`, {
-    method,
-    headers: {
-      Authorization: `Bearer ${key}`,
-      "Content-Type": "application/x-www-form-urlencoded",
-      ...(account ? { "Stripe-Account": account } : {}),
-    },
-    body: body ? form(body) : undefined,
-  });
-  const b = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!res.ok) {
-    const e = (b.error ?? {}) as { message?: string };
-    throw new Problem(`Stripe: ${e.message ?? `error ${res.status}`}`);
-  }
-  return b as T;
-}
-
-const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, "0")).join("");
-
-/** Checks Stripe's signature on an event (and that it's recent), as Stripe's own libraries do. */
-export async function verifySignature(body: string, header: string, secret: string, now = Date.now()) {
-  const parts = header.split(",").map((p) => p.split("=") as [string, string]);
-  const t = Number(parts.find(([k]) => k === "t")?.[1]);
-  const sigs = parts.filter(([k]) => k === "v1").map(([, v]) => v);
-  if (!t || !sigs.length || Math.abs(now / 1000 - t) > 300) return false;
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const want = hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${t}.${body}`)));
-  return sigs.some((s) => s.length === want.length && [...s].reduce((d, c, i) => d | (c.charCodeAt(0) ^ want.charCodeAt(i)), 0) === 0);
-}
+const admin = adminClient();
 
 // ---------- paying an invoice ----------
 
@@ -126,7 +69,7 @@ async function checkout(token: string, returnTo: string) {
       success_url: `${returnTo}/?paid=${token}`,
       cancel_url: `${returnTo}/?pay=${token}`,
     },
-    p.stripe_account,
+    { account: p.stripe_account },
   );
   return session.url;
 }
@@ -142,13 +85,19 @@ async function handleEvent(e: StripeEvent) {
     const meta = (o.metadata ?? {}) as Record<string, string>;
     if (!UUID.test(meta.invoice_id ?? "")) return "not ours";
     // Only count it against an invoice of the business whose Stripe account took the payment.
-    const { data: inv } = await admin.from("invoices").select("org_id").eq("id", meta.invoice_id).maybeSingle();
-    const { data: acct } = await admin
+    // A business that has since disconnected still counts: the checkout may have been opened before that.
+    const { data: inv, error: invError } = await admin.from("invoices").select("org_id").eq("id", meta.invoice_id).maybeSingle();
+    const { data: acct, error: acctError } = await admin
       .from("payment_accounts")
       .select("org_id")
       .eq("stripe_account", e.account ?? "")
       .maybeSingle();
-    if (!inv || !acct || inv.org_id !== acct.org_id) return "account mismatch";
+    if (invError || acctError) throw invError ?? acctError; // Stripe tries again later.
+    if (!inv || !acct || inv.org_id !== acct.org_id) {
+      // Money was taken but nothing here matches it: someone has to look.
+      console.error("Payment not recorded: account mismatch", { invoice: meta.invoice_id, session: o.id, account: e.account });
+      return "account mismatch";
+    }
     const { error } = await admin.rpc("record_card_payment", {
       p_invoice: meta.invoice_id,
       p_session: String(o.id),
@@ -159,7 +108,7 @@ async function handleEvent(e: StripeEvent) {
     return "recorded";
   }
   if (e.type === "account.updated") {
-    await admin
+    const { error } = await admin
       .from("payment_accounts")
       .update({
         charges_enabled: !!o.charges_enabled,
@@ -167,6 +116,7 @@ async function handleEvent(e: StripeEvent) {
         updated_at: new Date().toISOString(),
       })
       .eq("stripe_account", String(o.id));
+    if (error) throw error;
     return "updated";
   }
   return "ignored";
@@ -177,22 +127,40 @@ async function handleEvent(e: StripeEvent) {
 type Account = { id: string; charges_enabled: boolean; details_submitted: boolean };
 
 async function connect(orgId: string, userId: string, email: string, returnTo: string) {
-  const { data: row } = await admin.from("payment_accounts").select("stripe_account").eq("org_id", orgId).maybeSingle();
-  let account = row?.stripe_account as string | undefined;
+  const { data: row, error: readError } = await admin
+    .from("payment_accounts")
+    .select("stripe_account, disconnected_at")
+    .eq("org_id", orgId)
+    .maybeSingle();
+  if (readError) throw readError;
+  let account = row?.stripe_account;
   if (!account) {
     const { data: org } = await admin.from("orgs").select("name").eq("id", orgId).maybeSingle();
-    const made = await stripe<Account>("POST", "accounts", {
-      type: "standard",
-      country: "GB",
-      email: email || undefined,
-      business_profile: { name: org?.name || undefined },
-      metadata: { org_id: orgId },
-    });
+    // Pressing Connect twice quickly gets the same account back from Stripe, not a second one.
+    const made = await stripe<Account>(
+      "POST",
+      "accounts",
+      {
+        type: "standard",
+        country: "GB",
+        email: email || undefined,
+        business_profile: { name: org?.name || undefined },
+        metadata: { org_id: orgId },
+      },
+      { idempotencyKey: `connect-${orgId}-${userId}` },
+    );
     account = made.id;
     const { error } = await admin
       .from("payment_accounts")
-      .insert({ org_id: orgId, stripe_account: account, connected_by: userId });
-    if (error) throw new Error(error.message);
+      .upsert({ org_id: orgId, stripe_account: account, connected_by: userId }, { onConflict: "org_id" });
+    if (error) throw error;
+  } else if (row?.disconnected_at) {
+    // Connecting again uses the account they already have.
+    const { error } = await admin
+      .from("payment_accounts")
+      .update({ disconnected_at: null, connected_by: userId, updated_at: new Date().toISOString() })
+      .eq("org_id", orgId);
+    if (error) throw error;
   }
   const link = await stripe<{ url: string }>("POST", "account_links", {
     account,
@@ -204,13 +172,20 @@ async function connect(orgId: string, userId: string, email: string, returnTo: s
 }
 
 async function refresh(orgId: string) {
-  const { data: row } = await admin.from("payment_accounts").select("stripe_account").eq("org_id", orgId).maybeSingle();
+  const { data: row, error: readError } = await admin
+    .from("payment_accounts")
+    .select("stripe_account")
+    .eq("org_id", orgId)
+    .is("disconnected_at", null)
+    .maybeSingle();
+  if (readError) throw readError;
   if (!row) return { connected: false, charges_enabled: false, details_submitted: false };
   const a = await stripe<Account>("GET", `accounts/${row.stripe_account}`);
-  await admin
+  const { error } = await admin
     .from("payment_accounts")
     .update({ charges_enabled: a.charges_enabled, details_submitted: a.details_submitted, updated_at: new Date().toISOString() })
     .eq("org_id", orgId);
+  if (error) throw error;
   return { connected: true, charges_enabled: a.charges_enabled, details_submitted: a.details_submitted };
 }
 
@@ -258,16 +233,17 @@ serve(async (req) => {
     }
     if (b.action === "checkout") {
       if (!appUrl(returnTo)) return json({ error: "Bad request" }, 400);
-      return json({ url: await checkout(String(b.token ?? ""), returnTo) });
+      try {
+        return json({ url: await checkout(String(b.token ?? ""), returnTo) });
+      } catch (e) {
+        if (!(e instanceof StripeProblem)) throw e;
+        console.error("Checkout refused", e.message);
+        return json({ error: "Card payment isn't available right now. Try again later, or ask the business how to pay." }, 502);
+      }
     }
 
     // ---------- the business (owners) ----------
-    const sb = createClient<Database>(env("SUPABASE_URL"), env("SUPABASE_ANON_KEY"), {
-      global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
-    });
-    const {
-      data: { user },
-    } = await sb.auth.getUser();
+    const { user } = await caller(req);
     if (!user) return json({ error: "Please sign in again" }, 401);
     const orgId = String(b.orgId ?? "");
     if (!UUID.test(orgId)) return json({ error: "Bad request" }, 400);
@@ -285,9 +261,16 @@ serve(async (req) => {
         return json({ url: await connect(orgId, user.id, user.email ?? "", returnTo) });
       case "status":
         return json(await refresh(orgId));
-      case "disconnect":
-        await admin.from("payment_accounts").delete().eq("org_id", orgId);
+      case "disconnect": {
+        // Kept, not deleted, so a checkout opened before now can still be matched to its invoice when it's paid.
+        const now = new Date().toISOString();
+        const { error } = await admin
+          .from("payment_accounts")
+          .update({ disconnected_at: now, updated_at: now })
+          .eq("org_id", orgId);
+        if (error) throw error;
         return json({ ok: true });
+      }
       default:
         return json({ error: "Bad request" }, 400);
     }

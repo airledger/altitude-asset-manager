@@ -1,7 +1,7 @@
 // Connecting a business to its accounts software, and disconnecting it.
-import { type System } from "./map.ts";
+import { approvedTenant, type System, type XeroTenant } from "./map.ts";
 import { appUrl } from "../_shared/http.ts";
-import { env, REDIRECT, admin, Problem, PROVIDER, qbBase, tokenRequest, seal, open, type Connection } from "./provider.ts";
+import { admin, env, Problem, PROVIDER, qbBase, REDIRECT, revoke, seal, tokenRequest, type Connection } from "./provider.ts";
 
 export async function startConnect(orgId: string, userId: string, system: System, returnTo: string) {
   const p = PROVIDER[system];
@@ -70,34 +70,35 @@ export async function finishConnect(orgId: string, userId: string, state: string
       const res = await fetch("https://api.xero.com/connections", {
         headers: { Authorization: `Bearer ${tokens.access}`, Accept: "application/json" },
       });
-      const list = (await res.json().catch(() => [])) as { tenantId: string; tenantName: string; tenantType: string; updatedDateUtc?: string }[];
-      // The organisation just approved is the most recently updated one.
-      const orgs = list
-        .filter((t) => t.tenantType === "ORGANISATION")
-        .sort((a, b) => String(b.updatedDateUtc ?? "").localeCompare(String(a.updatedDateUtc ?? "")));
-      if (!orgs[0]) return "no-organisation";
-      tenantId = orgs[0].tenantId;
-      tenantName = orgs[0].tenantName;
+      if (!res.ok) throw new Error(`Xero wouldn't list the organisations (${res.status})`);
+      const org = approvedTenant((await res.json()) as XeroTenant[], tokens.access);
+      if (!org) return "no-organisation";
+      tenantId = org.tenantId;
+      tenantName = org.tenantName;
     } else {
       tenantId = st.realm_id ?? "";
       if (!tenantId) return "no-organisation";
       const res = await fetch(`${qbBase()}/v3/company/${tenantId}/companyinfo/${tenantId}?minorversion=75`, {
         headers: { Authorization: `Bearer ${tokens.access}`, Accept: "application/json" },
       });
+      if (!res.ok) throw new Error(`QuickBooks wouldn't give the company's details (${res.status})`);
       const b = (await res.json().catch(() => ({}))) as { CompanyInfo?: { CompanyName?: string } };
       tenantName = b.CompanyInfo?.CompanyName ?? "";
     }
-    const { data: prev } = await admin
+    const { data: prev, error: prevError } = await admin
       .from("accounts_connections")
       .select("system, tenant_id")
       .eq("org_id", st.org_id)
       .maybeSingle();
+    if (prevError) throw prevError;
     // A different company: customer ids from the old one mean nothing there.
-    if (prev && (prev.system !== system || prev.tenant_id !== tenantId))
-      await admin
+    if (prev && (prev.system !== system || prev.tenant_id !== tenantId)) {
+      const { error } = await admin
         .from("client_billing")
         .update({ external_system: null, external_id: null })
         .eq("org_id", st.org_id);
+      if (error) throw error;
+    }
     const { error } = await admin.from("accounts_connections").upsert({
       org_id: st.org_id,
       system,
@@ -111,7 +112,8 @@ export async function finishConnect(orgId: string, userId: string, state: string
     });
     if (error) throw error;
     // Remember which accounts software the business uses, so exports and the Invoices page match.
-    await admin.from("org_settings").update({ accounts_app: system }).eq("org_id", st.org_id);
+    const app = await admin.from("org_settings").update({ accounts_app: system }).eq("org_id", st.org_id);
+    if (app.error) console.error("Connected, but the accounts app setting wasn't saved", st.org_id, app.error);
     return "connected";
   } catch (e) {
     console.error("connect failed", e);
@@ -120,24 +122,12 @@ export async function finishConnect(orgId: string, userId: string, state: string
 }
 
 export async function disconnect(orgId: string) {
-  const { data } = await admin.from("accounts_connections").select("*").eq("org_id", orgId).maybeSingle();
+  const { data, error } = await admin.from("accounts_connections").select("*").eq("org_id", orgId).maybeSingle();
+  if (error) throw error;
   if (!data) return;
-  const c = data as Connection;
-  try {
-    const t = await open(c.tokens);
-    const p = PROVIDER[c.system];
-    await fetch(p.revoke, {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${btoa(`${p.id()}:${p.secret()}`)}`,
-        "Content-Type": c.system === "xero" ? "application/x-www-form-urlencoded" : "application/json",
-        Accept: "application/json",
-      },
-      body: c.system === "xero" ? new URLSearchParams({ token: t.refresh }) : JSON.stringify({ token: t.refresh }),
-    });
-  } catch (e) {
-    console.warn("revoke failed", e);
-  }
-  await admin.from("accounts_connections").delete().eq("org_id", orgId);
-  await admin.from("client_billing").update({ external_system: null, external_id: null }).eq("org_id", orgId);
+  await revoke(data as Connection);
+  const gone = await admin.from("accounts_connections").delete().eq("org_id", orgId);
+  if (gone.error) throw gone.error;
+  const ids = await admin.from("client_billing").update({ external_system: null, external_id: null }).eq("org_id", orgId);
+  if (ids.error) throw ids.error;
 }

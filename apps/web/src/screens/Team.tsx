@@ -3,7 +3,7 @@ import type { Api, Business, Invite, Member } from "../api";
 import { Text, readForm } from "../fields";
 import type { JobsApi } from "../data/jobs";
 import type { PersonRow } from "../data/team";
-import { PageHead } from "../ui";
+import { Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
 import { appOrigin } from "../native";
 import { londonDay } from "@airledger/domain";
@@ -35,27 +35,42 @@ export function Team({
   userId: string;
 }) {
   const owner = business.role === "owner";
-  const [members, setMembers] = useState<Member[]>([]);
-  const [people, setPeople] = useState<PersonRow[]>([]);
-  const [invites, setInvites] = useState<Invite[]>([]);
+  const [team, setTeam] = useState<{ members: Member[]; people: PersonRow[]; invites: Invite[] } | null>(
+    null,
+  );
   const [editing, setEditing] = useState<string | null>(null);
   const [sent, setSent] = useState<{ person: PersonRow; link: string } | null>(null);
   const { busy, error, run } = useAction();
 
   const refresh = useCallback(async () => {
-    const [m, p, i] = await Promise.all([
+    const [members, people, invites] = await Promise.all([
       api.team(business.id),
       jobs.people(),
       owner ? api.invites(business.id) : Promise.resolve([]),
     ]);
-    setMembers(m);
-    setPeople(p);
-    setInvites(i);
+    setTeam({ members, people, invites });
   }, [api, jobs, business.id, owner]);
   useEffect(() => {
     void run(refresh);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refresh]);
+
+  const head = (
+    <PageHead
+      back={{ href: "#/business", label: "Business" }}
+      title="Team"
+      sub={`Everyone who works for ${business.name}`}
+    />
+  );
+  // Nothing to press until the team has loaded: a button pressed before then would do nothing.
+  if (!team)
+    return (
+      <>
+        {head}
+        {error ? <ErrorLine error={error} /> : <Loading />}
+      </>
+    );
+  const { members, people, invites } = team;
 
   const memberOf = (p: PersonRow) => members.find((m) => m.userId === p.user_id);
   const inviteFor = (p: PersonRow) => invites.find((i) => i.email && i.email === p.email.toLowerCase());
@@ -97,11 +112,7 @@ export function Team({
 
   return (
     <>
-      <PageHead
-        back={{ href: "#/business", label: "Business" }}
-        title="Team"
-        sub={`Everyone who works for ${business.name}`}
-      />
+      {head}
       <ErrorLine error={error} />
       {sent && <InviteSent person={sent.person} link={sent.link} business={business.name} />}
       <section className="card">
