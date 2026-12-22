@@ -11,9 +11,9 @@ import {
   resetOutboxForTests,
   sendOrSave,
 } from "./outbox";
-import { todayIso } from "./screens/Assets";
 import { fakeSupabase } from "./test/fakeSupabase";
 import type { Completion } from "./jobs";
+import { todayIso } from "./dates";
 
 // jsdom can't decode images, so the shrinker is replaced by one that returns a small stand-in.
 const small = new Blob(["small"], { type: "image/jpeg" });

@@ -1,6 +1,7 @@
 // The asset register as an A4 landscape PDF. Loaded only when someone downloads it.
 import { formatUk, londonDate } from "@airledger/domain";
 import type { RegisterRow } from "./screens/Register";
+import { unitTypeShort } from "./units";
 
 const COLS: { head: string; w: number; cell: (r: RegisterRow) => string }[] = [
   { head: "No", w: 12, cell: (r) => String(r.unit.asset_no) },
@@ -14,10 +15,7 @@ const COLS: { head: string; w: number; cell: (r: RegisterRow) => string }[] = [
   {
     head: "Unit",
     w: 36,
-    cell: (r) =>
-      [r.unit.role === "outdoor" ? "Outdoor" : r.unit.indoor_type || "Indoor", r.unit.location]
-        .filter(Boolean)
-        .join(", "),
+    cell: (r) => [unitTypeShort(r.unit), r.unit.location].filter(Boolean).join(", "),
   },
   {
     head: "Make, model, serial",

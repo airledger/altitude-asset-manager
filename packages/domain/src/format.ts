@@ -49,6 +49,10 @@ export function parseMoney(raw: string): number | null | "bad" {
   return Number.isFinite(n) && n >= 0 ? n : "bad";
 }
 
+/** Pounds and pence, "£1,234.50". */
+export const formatMoney = (n: Num): string =>
+  toNum(n).toLocaleString("en-GB", { style: "currency", currency: "GBP" });
+
 /** Up to `dp` decimal places, en-GB grouping ("1,234.5"). */
 export const formatNumber = (n: Num, dp = 2): string =>
   toNum(n).toLocaleString("en-GB", { maximumFractionDigits: dp });
@@ -75,3 +79,25 @@ export const londonDate = (iso: string | Date): IsoDate =>
     month: "2-digit",
     day: "2-digit",
   }).format(typeof iso === "string" ? new Date(iso) : iso) as IsoDate;
+
+/** UK clock time without the year, "19 Dec, 00:30", for lists of recent things. */
+export const londonStampShort = (iso: string): string =>
+  new Date(iso).toLocaleString("en-GB", {
+    timeZone: "Europe/London",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+/** The UK time of day, "00:30". */
+export const londonTime = (iso: string): string =>
+  new Date(iso).toLocaleTimeString("en-GB", {
+    timeZone: "Europe/London",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+/** The UK day without the year, "19 Dec". */
+export const londonDay = (iso: string): string =>
+  new Date(iso).toLocaleDateString("en-GB", { timeZone: "Europe/London", day: "numeric", month: "short" });

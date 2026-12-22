@@ -3,6 +3,7 @@
 // certificates on file. Owners approve charges and see whose papers are running out.
 import type { Db, Row } from "./supabase";
 import { all, changed, fail, one } from "./db";
+import { formatDate } from "@airledger/domain";
 
 export type ChargeStatus = "submitted" | "approved" | "rejected";
 /**
@@ -76,11 +77,7 @@ export function expiringPapers<T extends SubPaper>(papers: T[], today: string): 
 export function expiryText(expires: string | null, today: string): string {
   if (!expires) return "No expiry date";
   const d = days(today, expires);
-  const date = new Date(`${expires}T12:00:00`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  const date = formatDate(expires);
   if (d < 0) return `Ran out ${date}`;
   if (d === 0) return "Runs out today";
   if (d <= 30) return `Runs out ${date} (${d} day${d === 1 ? "" : "s"})`;

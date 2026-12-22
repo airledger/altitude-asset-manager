@@ -2,6 +2,7 @@
 // service-due reminders. Until the business's text account is set up the function says so, and people can still
 // use Open Messages on their phone.
 import type { Db } from "./supabase";
+import { invoke } from "./db";
 
 /** A phone number as +<country><number>; UK numbers can be typed 07…; UK landlines can't take texts. */
 export function toMobile(raw: string): string | null {
@@ -47,12 +48,7 @@ export type SmsMessage = {
 export function smsApi(sb: Db, orgId: string) {
   return {
     async send(m: SmsMessage): Promise<void> {
-      const { error } = await sb.functions.invoke("send-sms", { body: { orgId, ...m } });
-      if (error) {
-        const ctx = (error as { context?: Response }).context;
-        const body = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
-        throw new Error((body as { error?: string } | null)?.error || error.message);
-      }
+      await invoke(sb, "send-sms", { orgId, ...m });
     },
     async sender(): Promise<string> {
       const { data, error } = await sb

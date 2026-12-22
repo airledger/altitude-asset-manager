@@ -12,8 +12,7 @@ import {
   type JobTime,
   type TimesheetRow,
 } from "../timesheets";
-import { todayIso } from "./Assets";
-import { weekStart } from "./Timesheets";
+import { todayIso, mondayOf } from "../dates";
 
 const setOnline = (v: boolean) =>
   Object.defineProperty(navigator, "onLine", { value: v, configurable: true });
@@ -110,9 +109,9 @@ describe("timesheet sums", () => {
     expect(nextStage(t({ travel_at: "2026-11-16T08:00:00Z" }))).toBe("arrived");
     expect(nextStage(t({ arrived_at: "2026-11-16T08:00:00Z" }))).toBe("left");
     expect(nextStage(t({ arrived_at: "x", left_at: "y" }))).toBeNull();
-    expect(weekStart("2026-11-19")).toBe("2026-11-16");
-    expect(weekStart("2026-11-16")).toBe("2026-11-16");
-    expect(weekStart("2026-11-22")).toBe("2026-11-16");
+    expect(mondayOf("2026-11-19")).toBe("2026-11-16");
+    expect(mondayOf("2026-11-16")).toBe("2026-11-16");
+    expect(mondayOf("2026-11-22")).toBe("2026-11-16");
   });
 
   it("adds up each person's week and makes the CSV", () => {

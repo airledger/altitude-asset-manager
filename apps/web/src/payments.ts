@@ -3,6 +3,7 @@
 // happens in the payments server function.
 import type { Db, Row } from "./supabase";
 import { appOrigin } from "./native";
+import { invoke, one } from "./db";
 
 export type PaymentStatus = {
   connected: boolean;
@@ -26,13 +27,7 @@ export type PayInfo = {
 const NOT_CONNECTED: PaymentStatus = { connected: false, charges_enabled: false, details_submitted: false };
 
 async function call<T>(sb: Db, body: Record<string, unknown>): Promise<T> {
-  const { data, error } = await sb.functions.invoke("payments", { body });
-  if (error) {
-    const ctx = (error as { context?: Response }).context;
-    const out = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
-    throw new Error((out as { error?: string } | null)?.error || error.message);
-  }
-  return data;
+  return one({ data: await invoke<T>(sb, "payments", body), error: null });
 }
 
 /** The link to send a customer: the app's own address, so it looks like the business's app, not a server. */

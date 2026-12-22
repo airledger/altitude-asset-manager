@@ -11,6 +11,7 @@ import {
   fgas,
   formatDate,
   invoiceLines,
+  invoiceReference,
   invoiceTotals,
   linePrice,
   type AccountsApp,
@@ -23,7 +24,7 @@ import {
 import { toDomain, type ClientRow, type SystemRow, type UnitRow } from "./assets";
 import { toJob, toLine, toUnit, type JobRecord, type JobRow, type MaterialRow } from "./jobs";
 import { appOrigin } from "./native";
-import { all, changed, fail, one } from "./db";
+import { all, changed, fail, invoke, one } from "./db";
 
 /** The live link to Xero or QuickBooks, as owners see it (never the tokens). */
 export type AccountsConnection = {
@@ -244,13 +245,7 @@ export function linesForJob(a: {
 
 export function invoicesApi(sb: Db, orgId: string) {
   async function accountsCall<T>(body: Record<string, unknown>): Promise<T> {
-    const { data, error } = await sb.functions.invoke("accounts", { body: { ...body, orgId } });
-    if (error) {
-      const ctx = (error as { context?: Response }).context;
-      const out = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
-      throw new Error((out as { error?: string } | null)?.error || error.message);
-    }
-    return data;
+    return one({ data: await invoke<T>(sb, "accounts", { ...body, orgId }), error: null });
   }
   type Upserted = "price_list" | "material_prices" | "client_billing" | "job_quotes";
   /** Adds or replaces this business's row, matched on `key` (with the business). */
@@ -532,6 +527,30 @@ export function invoicesApi(sb: Db, orgId: string) {
     },
 
     /**
+     * Drafts one job's invoice, dated the day of the job, and returns its id; null when there's nothing to charge.
+     * `ignorePlan` prices the job as if the client had no service plan ("Invoice anyway").
+     */
+    async draftJob(
+      job: JobRow,
+      record: (jobId: string) => Promise<JobRecord>,
+      today: string,
+      o: { pricing: PricingData; auto: boolean; ignorePlan?: boolean },
+    ): Promise<string | null> {
+      const inp = await api.jobInputs(job, () => record(job.id));
+      const lines = linesForJob({ job, ...inp, pricing: o.pricing, ignorePlan: o.ignorePlan ?? false });
+      if (!lines.length) return null;
+      return api.create({
+        clientId: inp.system.client_id,
+        jobId: job.id,
+        date: job.date ?? today,
+        reference: invoiceReference(job.type, inp.system.site_postcode),
+        lines,
+        accounts: o.pricing.accounts,
+        auto: o.auto,
+      });
+    },
+
+    /**
      * Drafts every job waiting to be invoiced. A plan visit with nothing extra is marked covered instead.
      * Returns how many invoices were drafted and how many jobs were covered.
      */
@@ -560,23 +579,10 @@ export function invoicesApi(sb: Db, orgId: string) {
 
       /** 1 if an invoice was drafted, 0 if a plan covered the job. */
       async function draftOne(job: (typeof pending)[number]): Promise<number> {
-        const inp = await api.jobInputs(job, () => record(job.id));
-        const lines = linesForJob({ job, ...inp, pricing });
-        if (!lines.length) {
-          await api.setBilling(job.id, "plan");
-          covered++;
-          return 0;
-        }
-        await api.create({
-          clientId: inp.system.client_id,
-          jobId: job.id,
-          date: job.date ?? today,
-          reference: `${job.type} ${inp.system.site_postcode || ""}`.trim(),
-          lines,
-          accounts: pricing.accounts,
-          auto: true,
-        });
-        return 1;
+        if (await api.draftJob(job, record, today, { pricing, auto: true })) return 1;
+        await api.setBilling(job.id, "plan");
+        covered++;
+        return 0;
       }
     },
 

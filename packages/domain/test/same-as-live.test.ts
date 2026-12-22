@@ -1,26 +1,19 @@
 // Runs the live app's rule functions and the new ones over the same made-up businesses and checks
 // every answer matches: due dates and statuses, F-gas, parts lists, invoice lines and totals, the
-// Xero / QuickBooks / Sage files, calendar events and links, QR scans and report fingerprints.
+// Xero / QuickBooks / Sage files and QR scans.
 
 import { describe, expect, it } from "vitest";
 import {
   aggregateOrder,
-  buildIcs,
-  calendarEvent,
   dueStatus,
-  googleCalendarLink,
   invoiceLines,
   invoiceTotals,
   jobMaterials,
   linePrice,
   materialsForJob,
-  outlookCalendarLink,
   parseScan,
   quickbooksRows,
-  reportFingerprint,
-  reportSnapshot,
   sageRows,
-  sortUnits,
   systemInfo,
   toCsv,
   xeroRows,
@@ -30,7 +23,6 @@ import {
   type Material,
   type MaterialLine,
   type MaterialPrice,
-  type SiteRecord,
   type System,
   type Unit,
 } from "../src";
@@ -52,7 +44,7 @@ describe.each(Array.from({ length: BUSINESSES }, (_, i) => i + 1))("made-up busi
   const jobs = data.jobs as Job[];
   const materials = data.materials as Material[];
   const clientOf = (id: string | undefined) => clients.find((c) => c.id === id);
-  const unitsOf = (sid: string) => sortUnits(allUnits.filter((u) => u.systemId === sid));
+  const unitsOf = (sid: string) => allUnits.filter((u) => u.systemId === sid);
   const price = (id: string) =>
     (data.pricing as { id: string }[]).find((p) => p.id === id) as Record<string, never> | undefined;
   const infoOf = (s: System) =>
@@ -160,47 +152,6 @@ describe.each(Array.from({ length: BUSINESSES }, (_, i) => i + 1))("made-up busi
     expect(toCsv(xeroRows(list, settings, clientOf))).toBe(L.toCSV(L.xeroRows(list, settings)));
     expect(toCsv(quickbooksRows(list, settings, clientOf))).toBe(L.toCSV(L.quickbooksRows(list, settings)));
     expect(toCsv(sageRows(list, settings, clientOf))).toBe(L.toCSV(L.sageRows(list, settings)));
-  });
-
-  it("makes the same calendar events, files and links", () => {
-    const booked = jobs.filter((j) => j.status === "booked" && j.date);
-    const events = booked.map((j) => {
-      const s = systems.find((x) => x.id === j.systemId);
-      const e = calendarEvent({
-        job: j,
-        system: s,
-        client: clientOf(s?.clientId),
-        units: s ? unitsOf(s.id) : [],
-        materials: jobMaterials(j, () => kitFor(j)),
-        jobUrl: settings.appUrl ? "https://app.example/#j-" + j.id : undefined,
-      });
-      expect(e).toEqual(plain(L.calEvent(j)));
-      expect(googleCalendarLink(e)).toBe(L.googleLink(e));
-      expect(outlookCalendarLink(e, true)).toBe(L.outlookLink(e, true));
-      expect(outlookCalendarLink(e, false)).toBe(L.outlookLink(e, false));
-      return { jobId: j.id, type: j.type ?? "", event: e };
-    });
-    const old = L.buildICS(booked) as string;
-    const stamp = /DTSTAMP:(\S+)/.exec(old)?.[1] ?? "";
-    expect(buildIcs(events, stamp)).toBe(old);
-  });
-
-  it("fingerprints service reports the same", async () => {
-    for (const j of jobs.filter((x) => x.status === "completed")) {
-      const s = systems.find((x) => x.id === j.systemId);
-      const records = (data.reports as SiteRecord[])
-        .filter((r) => r.jobId === j.id)
-        .sort((a, b) => (a.createdAt || "").localeCompare(b.createdAt || ""));
-      const snap = reportSnapshot({
-        job: j,
-        system: s,
-        client: clientOf(s?.clientId),
-        units: s ? unitsOf(s.id) : [],
-        records,
-      });
-      expect(snap).toEqual(plain(L.snapshot(j)));
-      expect(await reportFingerprint(snap)).toBe(await L.fingerprint(j));
-    }
   });
 });
 

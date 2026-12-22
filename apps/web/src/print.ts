@@ -2,9 +2,16 @@
 // (21 per A4 sheet, 63.5 × 38.1 mm) and unit labels at 95 × 52 mm. Stickers link to `<app>/u/<code>`, a real
 // path that can be redirected for as long as the domain lives (spec 05); old `#u-<code>` stickers still work.
 import { fgas, formatDate } from "@airledger/domain";
-import qrcode from "qrcode-generator";
 import type { SystemRow, UnitRow } from "./assets";
-import { artworkSvg, layoutSticker, roughMeasure, type StickerBrand, type StickerDesign } from "./sticker";
+import {
+  artworkSvg,
+  esc,
+  layoutSticker,
+  qrRuns,
+  roughMeasure,
+  type StickerBrand,
+  type StickerDesign,
+} from "./sticker";
 import { appOrigin, isNative } from "./native";
 
 export type PrintBrand = {
@@ -14,12 +21,6 @@ export type PrintBrand = {
   appUrl: string;
 };
 
-const esc = (s: unknown) =>
-  String(s ?? "").replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
-  );
-
 export function unitLink(code: string, appUrl = ""): string {
   const base = (appUrl || appOrigin()).replace(/#.*$/, "").replace(/\/+$/, "");
   return `${base}/u/${code}`;
@@ -27,15 +28,10 @@ export function unitLink(code: string, appUrl = ""): string {
 
 /** A QR code as an SVG string. */
 export function qrSvg(text: string): string {
-  const q = qrcode(0, "M");
-  q.addData(text);
-  q.make();
-  const n = q.getModuleCount();
+  const { n, runs } = qrRuns(text);
   const m = 2;
   const size = n + m * 2;
-  let d = "";
-  for (let r = 0; r < n; r++)
-    for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m} ${r + m}h1v1h-1z`;
+  const d = runs.map(([r, c, w]) => `M${c + m} ${r + m}h${w}v1h-${w}z`).join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="${size}" height="${size}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
 

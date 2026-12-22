@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fgas } from "./fgas";
-import { draftInvoice, invoiceLines, invoiceTotals, type JobPricingInput } from "./invoices";
+import { invoiceLines, invoiceReference, invoiceTotals, type JobPricingInput } from "./invoices";
 import type { Client, Job, Unit } from "./types";
 
 const prices = {
@@ -116,46 +116,10 @@ describe("invoiceTotals", () => {
   });
 });
 
-describe("draftInvoice", () => {
-  const lines = [{ desc: "Service", qty: 1, unit: 95 }];
-  const settings = { invoicePrefix: "AC-", nextInvoiceNo: 1042, paymentDays: 14, vatRegistered: true };
-
-  it("uses the next number and sets the due date and reference", () => {
-    const r = draftInvoice({
-      job: { id: "j", type: "Annual service" },
-      system,
-      client: outOfContract,
-      lines,
-      settings,
-      today: "2026-10-30",
-    });
-    expect(r).toMatchObject({ billing: "charged", nextInvoiceNo: 1043 });
-    expect(r.invoice).toMatchObject({
-      number: "AC-1042",
-      date: "2026-10-30",
-      dueDate: "2026-11-13",
-      reference: "Annual service HU1 2BB",
-      vat: true,
-      status: "draft",
-    });
-  });
-
-  it("marks plan jobs with nothing to charge as covered, without an invoice", () => {
-    const r = draftInvoice({
-      job: { id: "j" },
-      system,
-      client: onPlan,
-      lines: [],
-      settings,
-      today: "2026-10-30",
-    });
-    expect(r).toEqual({ billing: "plan", invoice: null, nextInvoiceNo: null });
-  });
-
-  it("marks plan jobs with extras as plan-extras", () => {
-    expect(
-      draftInvoice({ job: { id: "j" }, system, client: onPlan, lines, settings, today: "2026-10-30" })
-        .billing,
-    ).toBe("plan-extras");
+describe("invoiceReference", () => {
+  it("is the job type and the site's postcode, if there is one", () => {
+    expect(invoiceReference("Annual service", "HU1 2BB")).toBe("Annual service HU1 2BB");
+    expect(invoiceReference("Repair", "")).toBe("Repair");
+    expect(invoiceReference("Repair", null)).toBe("Repair");
   });
 });

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { fakeSupabase } from "../test/fakeSupabase";
-import { todayIso } from "./Assets";
+import { todayIso } from "../dates";
 
 const ed = { id: "u-ed", email: "ed@a.test" };
 const member = { role: "member", orgs: { id: "org-a", name: "Business A", slug: "a", logo_url: null } };

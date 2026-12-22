@@ -3,6 +3,7 @@ import type { Db } from "../supabase";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { onConnectionChange, showingSavedCopy } from "../offline";
 import { discard, flush, onOutboxChange, outboxItems, outboxSending, retry, startOutbox } from "../outbox";
+import { londonTime } from "@airledger/domain";
 
 const online = () => typeof navigator === "undefined" || navigator.onLine !== false;
 function subscribeOnline(fn: () => void) {
@@ -78,8 +79,7 @@ export function OutboxBar({ client }: { client: Db }) {
                               ? "Risk assessment signed"
                               : "Site record"}
                 </b>{" "}
-                · {i.label} ·{" "}
-                {new Date(i.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+                · {i.label} · {londonTime(new Date(i.createdAt).toISOString())}
                 {i.error && <div className="err">{i.error}</div>}
               </div>
               {i.error && (

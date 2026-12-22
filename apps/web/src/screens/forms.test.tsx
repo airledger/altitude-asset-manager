@@ -4,7 +4,7 @@ import { App } from "../App";
 import { formRows, formsForJob, formsToDo, missingAnswers, type FormTemplate, type JobForm } from "../forms";
 import { flush, outboxItems, resetOutboxForTests } from "../outbox";
 import { fakeSupabase } from "../test/fakeSupabase";
-import { todayIso } from "./Assets";
+import { todayIso } from "../dates";
 
 const setOnline = (v: boolean) =>
   Object.defineProperty(navigator, "onLine", { value: v, configurable: true });

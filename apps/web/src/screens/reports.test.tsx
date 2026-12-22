@@ -5,7 +5,7 @@ import { inflateSync } from "node:zlib";
 import { reportPdf } from "../reportPdf";
 import { fingerprint, nextRef, reportFileName, snapshot, type ReportRow } from "../reports";
 import { fakeSupabase } from "../test/fakeSupabase";
-import { todayIso } from "./Assets";
+import { todayIso } from "../dates";
 
 const ed = { id: "u-ed", email: "ed@a.test" };
 const member = { role: "member", orgs: { id: "org-a", name: "Business A", slug: "a", logo_url: null } };

@@ -1,11 +1,10 @@
 // Subcontractors on screen: their reply to a job, their charge for it, their insurance and certificates, and
 // the owners' Subcontractors page (#/subcontractors) with charges to approve and papers running out.
-import { toCsv } from "@airledger/domain";
+import { toCsv, formatMoney, londonDay } from "@airledger/domain";
 import { useState } from "react";
 import type { Assets } from "../assets";
 import { Area, Text } from "../fields";
 import type { JobsApi } from "../jobs";
-import { download } from "../stickerPdf";
 import {
   CHARGE_LABEL,
   PAPER_KINDS,
@@ -19,11 +18,9 @@ import {
 } from "../subs";
 import { Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { todayIso, useLoad } from "./Assets";
-
-const money = (n: number) =>
-  `£${Number(n).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const stamp = (t: string) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+import { todayIso } from "../dates";
+import { useLoad } from "../useLoad";
+import { download } from "../files";
 
 /** A subcontractor's answer to a job sent to them. */
 export function SubReplyCard(p: {
@@ -133,7 +130,7 @@ export function SubChargeCard(p: {
       {c && !editing && (
         <>
           <p>
-            <b>{money(c.amount)}</b>
+            <b>{formatMoney(c.amount)}</b>
             {c.their_ref && ` · their invoice ${c.their_ref}`} ·{" "}
             <span
               className={`pill${c.status === "approved" ? " green" : c.status === "rejected" ? " red" : " amber"}`}
@@ -144,9 +141,9 @@ export function SubChargeCard(p: {
           {c.note && <p className="note">{c.note}</p>}
           {c.status === "rejected" && c.reply && <p className="banner">Turned down: {c.reply}</p>}
           <p className="note">
-            Sent {stamp(c.submitted_at)}
+            Sent {londonDay(c.submitted_at)}
             {c.decided_at
-              ? ` · ${c.status === "approved" ? "approved" : "turned down"} ${stamp(c.decided_at)}`
+              ? ` · ${c.status === "approved" ? "approved" : "turned down"} ${londonDay(c.decided_at)}`
               : ""}
           </p>
         </>
@@ -411,7 +408,7 @@ export function SubcontractorsPage({ subs, jobs, assets }: { subs: SubsApi; jobs
                     <a className="item" href={`#/job/${c.job_id}`}>
                       <span className="main">
                         <span className="t">
-                          {c.people?.name ?? "Subcontractor"}: {money(c.amount)}
+                          {c.people?.name ?? "Subcontractor"}: {formatMoney(c.amount)}
                         </span>
                         <span className="m">
                           {[
@@ -495,7 +492,7 @@ export function SubcontractorsPage({ subs, jobs, assets }: { subs: SubsApi; jobs
                     <a className="item" href={`#/job/${c.job_id}`}>
                       <span className="main">
                         <span className="t">
-                          {c.people?.name ?? "Subcontractor"}: {money(c.amount)}
+                          {c.people?.name ?? "Subcontractor"}: {formatMoney(c.amount)}
                         </span>
                         <span className="m">
                           {[c.jobs?.type, c.jobs?.systems?.clients?.name, c.jobs?.date]

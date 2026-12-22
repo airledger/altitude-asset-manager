@@ -1,7 +1,6 @@
 // Pricing a completed job and drafting its invoice. Rule source: specs/02-domain-model.md
 // ("Invoice lines from a completed job"). Only business owners ever run these, because they read prices.
 
-import { addDays, type IsoDate } from "./dates";
 import { formatNumber, roundPence } from "./format";
 import type { SystemInfo } from "./service";
 import {
@@ -16,7 +15,6 @@ import {
   type MaterialPrice,
   type Num,
   type PriceList,
-  type Settings,
   type System,
   type Unit,
 } from "./types";
@@ -175,43 +173,6 @@ export function invoiceTotals(inv: Pick<Invoice, "lines" | "vat">): Totals {
   return { net, vat, gross: roundPence(net + vat) };
 }
 
-export type JobBilling = "plan" | "plan-extras" | "charged";
-
-export interface DraftResult {
-  /** How the job was billed. "plan" means covered, with no invoice. */
-  billing: JobBilling;
-  invoice: (Invoice & { auto: true }) | null;
-  /** The invoice number to use next, when an invoice was drafted. */
-  nextInvoiceNo: number | null;
-}
-
-/** Turns a completed job's lines into a draft invoice using the next invoice number. */
-export function draftInvoice(args: {
-  job: Job;
-  system: System | undefined;
-  client: Client | undefined;
-  lines: InvoiceLine[];
-  settings: Settings;
-  today: IsoDate;
-}): DraftResult {
-  const { job, lines, settings, today } = args;
-  if (!lines.length) return { billing: "plan", invoice: null, nextInvoiceNo: null };
-  const s = args.system ?? ({ id: "" } as System);
-  const n = Number(settings.nextInvoiceNo) || 1001;
-  return {
-    billing: onServicePlan(args.client) ? "plan-extras" : "charged",
-    invoice: {
-      clientId: s.clientId || "",
-      jobId: job.id,
-      number: (settings.invoicePrefix || "") + n,
-      date: today,
-      dueDate: addDays(today, Number(settings.paymentDays) || 0),
-      reference: `${job.type} ${s.sitePostcode || ""}`.trim(),
-      lines,
-      vat: !!settings.vatRegistered,
-      status: "draft",
-      auto: true,
-    },
-    nextInvoiceNo: n + 1,
-  };
-}
+/** What a job's invoice says it's for: "Annual service HU1 2BB". */
+export const invoiceReference = (type: string, postcode: string | null | undefined): string =>
+  `${type} ${postcode ?? ""}`.trim();

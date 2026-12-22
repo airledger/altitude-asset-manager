@@ -1,10 +1,9 @@
 // Timesheets: on a job, each person taps Set off, Arrived on site and Finished (saved on the phone with no
 // signal, with the time it was tapped). Owners see everyone's hours for the week, correct them and download
 // them as CSV.
-import { addDays, formatDate, toCsv } from "@airledger/domain";
+import { addDays, formatDate, toCsv, londonTime, londonDate } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
 import { enqueue, sendOrSave, type OutboxItem } from "../outbox";
-import { download } from "../stickerPdf";
 import {
   hm,
   nextStage,
@@ -19,11 +18,12 @@ import {
 } from "../timesheets";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { todayIso, useLoad } from "./Assets";
 import { useOutbox } from "./Outbox";
+import { todayIso, mondayOf } from "../dates";
+import { useLoad } from "../useLoad";
+import { download } from "../files";
 
-const hhmm = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "–";
+const hhmm = (iso: string | null) => (iso ? londonTime(iso) : "–");
 
 /** For a datetime-local box: the time in the phone's own time zone. */
 const toLocalInput = (iso: string | null) => {
@@ -219,15 +219,9 @@ function CorrectTimes(p: {
   );
 }
 
-/** Monday of the week the date is in. */
-export function weekStart(iso: string): string {
-  const d = new Date(`${iso}T12:00:00`);
-  return addDays(iso, -((d.getDay() + 6) % 7));
-}
-
 /** Owners: everyone's travel and time on site for a week, with a CSV download. */
 export function TimesheetsPage(p: { times: TimesApi; week: string | null }) {
-  const from = weekStart(p.week && /^\d{4}-\d{2}-\d{2}$/.test(p.week) ? p.week : todayIso());
+  const from = mondayOf(p.week && /^\d{4}-\d{2}-\d{2}$/.test(p.week) ? p.week : todayIso());
   const to = addDays(from, 7);
   const data = useLoad(() => p.times.week(from, to), [p.times, from]);
   const rows = data.value ?? [];
@@ -299,9 +293,9 @@ export function TimesheetsPage(p: { times: TimesApi; week: string | null }) {
                         {r.name} · {r.jobs?.type} · {r.jobs?.systems?.clients?.name ?? r.jobs?.systems?.name}
                       </span>
                       <span className="m">
-                        {formatDate(new Date(r.arrived_at ?? "").toLocaleDateString("en-CA"))} · arrived{" "}
-                        {hhmm(r.arrived_at)} · finished {hhmm(r.left_at)} · travel {hm(travelHours(r))} · on
-                        site {hm(siteHours(r))}
+                        {formatDate(r.arrived_at && londonDate(r.arrived_at))} · arrived {hhmm(r.arrived_at)}{" "}
+                        · finished {hhmm(r.left_at)} · travel {hm(travelHours(r))} · on site{" "}
+                        {hm(siteHours(r))}
                       </span>
                     </span>
                   </a>

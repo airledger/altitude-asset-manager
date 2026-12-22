@@ -6,10 +6,12 @@ import type { Assets } from "../assets";
 import { Icon } from "../icons";
 import { toPart, type JobsApi } from "../jobs";
 import { bySupplier, jobsToOrder, loadOverview } from "../overview";
-import { download } from "../stickerPdf";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { go, todayIso, useLoad } from "./Assets";
+import { go } from "../nav";
+import { todayIso } from "../dates";
+import { useLoad } from "../useLoad";
+import { download } from "../files";
 
 const RANGES = [7, 14, 30, 60] as const;
 

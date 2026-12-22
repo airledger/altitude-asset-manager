@@ -7,7 +7,8 @@ import { Icon } from "../icons";
 import { appOrigin } from "../native";
 import { jobTypeFor, type PortalApi } from "../portal";
 import { ErrorLine, useAction } from "../useAction";
-import { useLoad } from "./Assets";
+import { useLoad } from "../useLoad";
+import { CopyLine } from "../ui";
 
 export const portalLink = (code: string, origin = appOrigin()) => `${origin}/?portal=${code}`;
 
@@ -78,21 +79,7 @@ export function PortalCard(p: { portal: PortalApi; assets: Assets; clientId: str
       )}
       {sent ? (
         <div className="banner-card" aria-label="Portal invite ready">
-          <div className="copy">
-            <input
-              readOnly
-              value={sent.link}
-              aria-label="Portal link"
-              onFocus={(e) => e.currentTarget.select()}
-            />
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void navigator.clipboard?.writeText(sent.link)}
-            >
-              Copy
-            </button>
-          </div>
+          <CopyLine value={sent.link} label="Portal link" />
           <div className="row">
             <a
               className="btn pri"

@@ -321,8 +321,12 @@ export function qrRuns(data: string): { n: number; runs: [number, number, number
   return { n, runs };
 }
 
-const esc = (s: string) =>
-  s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c);
+/** Text made safe to put in HTML or SVG. */
+export const esc = (s: unknown) =>
+  String(s ?? "").replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] ?? c,
+  );
 const FONT: Record<Font, string> = {
   sans: `font-family="Helvetica, Arial, sans-serif"`,
   "sans-bold": `font-family="Helvetica, Arial, sans-serif" font-weight="700"`,

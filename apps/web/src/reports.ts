@@ -6,7 +6,7 @@ import { readAnswers, readFields, type FormField } from "./forms";
 import { newReportRef, reportFingerprint, type IsoDate } from "@airledger/domain";
 import type { ClientRow, SystemRow, UnitRow } from "./assets";
 import { toJob, type JobListRow, type JobRecord } from "./jobs";
-import { all, changed, fail, one, rows } from "./db";
+import { all, changed, fail, invoke, one, rows } from "./db";
 
 export type SignoffRow = Pick<
   Row<"job_signoffs">,
@@ -51,6 +51,13 @@ export type ReportSettings = Pick<
   Row<"org_settings">,
   "report_email" | "auto_email_reports" | "email" | "review_link" | "review_requests" | "review_gap_months"
 >;
+
+/** "SR-261103-ABCD", or "SR-261103-ABCD rev 2" once it's been reissued. */
+export const refLabel = (r: Pick<ReportRow, "ref" | "rev">) => `${r.ref}${r.rev > 1 ? ` rev ${r.rev}` : ""}`;
+
+/** Each time a report was sent, latest first. */
+export const sendsNewestFirst = (r: Pick<ReportRow, "report_sends">) =>
+  [...(r.report_sends ?? [])].sort((a, b) => b.sent_at.localeCompare(a.sent_at));
 
 /** The latest revision first. */
 export const latest = (reports: ReportRow[]) => [...reports].sort((a, b) => b.rev - a.rev)[0] ?? null;
@@ -296,23 +303,15 @@ export function reportsApi(sb: Db, orgId: string) {
       message: string;
       replyTo: string;
     }): Promise<{ reviewAsked: boolean }> {
-      const { data, error } = await sb.functions.invoke("send-report", {
-        body: {
-          reportId: m.report.id,
-          filename: m.filename,
-          to: m.to,
-          cc: m.cc,
-          subject: m.subject,
-          message: m.message,
-          replyTo: m.replyTo,
-        },
+      const data = await invoke<{ reviewAsked?: boolean }>(sb, "send-report", {
+        reportId: m.report.id,
+        filename: m.filename,
+        to: m.to,
+        cc: m.cc,
+        subject: m.subject,
+        message: m.message,
+        replyTo: m.replyTo,
       });
-      if (error) {
-        // The function's own message ("Check the email addresses") is more use than "non-2xx status".
-        const ctx = (error as { context?: Response }).context;
-        const body = ctx && typeof ctx.json === "function" ? await ctx.json().catch(() => null) : null;
-        throw new Error((body as { error?: string } | null)?.error || error.message);
-      }
       return { reviewAsked: !!data?.reviewAsked };
     },
 

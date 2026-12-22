@@ -5,7 +5,9 @@ import { SITE_RECORD_KINDS, type Assets, type SiteRecordRow, type UnitRow } from
 import { Area, Pick, readForm, Text } from "../fields";
 import { shrinkPhoto } from "../photos";
 import { ErrorLine, useAction } from "../useAction";
-import { todayIso, unitTitle, useLoad } from "./Assets";
+import { todayIso } from "../dates";
+import { useLoad } from "../useLoad";
+import { unitTitle } from "../units";
 
 /** Notes and photos for an install, or for one unit when `unitId` is given (spec 03, site records). */
 export function SiteRecords(p: {

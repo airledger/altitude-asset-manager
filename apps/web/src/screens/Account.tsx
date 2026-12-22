@@ -5,7 +5,8 @@ import type { Api, Business } from "../api";
 import { appOrigin } from "../native";
 import { Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { go, useLoad } from "./Assets";
+import { go } from "../nav";
+import { useLoad } from "../useLoad";
 
 export function AccountPage({
   api,

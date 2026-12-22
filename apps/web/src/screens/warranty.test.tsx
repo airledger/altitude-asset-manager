@@ -5,8 +5,8 @@ import { App } from "../App";
 import type { UnitRow } from "../assets";
 import { warrantyAlerts, type SiteView } from "../overview";
 import { fakeSupabase } from "../test/fakeSupabase";
-import { todayIso } from "./Assets";
 import { registerCsvRows } from "./Register";
+import { todayIso } from "../dates";
 
 const today = todayIso();
 const ed = { id: "u-ed", email: "ed@a.test" };

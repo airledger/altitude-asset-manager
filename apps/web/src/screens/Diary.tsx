@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { diaryProvider, diaryUrl, type DiaryApi } from "../diary";
 import type { PersonRow } from "../jobs";
 import { ErrorLine, useAction } from "../useAction";
-import { useLoad } from "./Assets";
+import { useLoad } from "../useLoad";
 
 const ago = (t: string | null) => {
   if (!t) return "not read yet";

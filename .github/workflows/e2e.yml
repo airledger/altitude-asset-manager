@@ -4,14 +4,24 @@
 # Results: the run's "e2e-report" artifact (open index.html) has a screenshot of every step.
 name: End-to-end test (beta)
 
+# Runs after every change to the app or its database that reaches beta, once beta is serving that change.
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Update beta database"]
-    types: [completed]
+  push:
+    branches: [main]
+    paths:
+      - "apps/web/**"
+      - "packages/domain/**"
+      - "supabase/migrations/**"
+      - "supabase/functions/**"
+      - "e2e/**"
+      - "package-lock.json"
+      - ".github/workflows/e2e.yml"
 
 permissions:
   contents: read
+  checks: read # to see when Cloudflare has put this commit on the beta site
+  actions: read # to see when the beta database update has finished
 
 concurrency: e2e-beta
 
@@ -24,9 +34,27 @@ env:
 
 jobs:
   e2e:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      - name: Wait for beta to serve this commit
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY"
+          for _ in $(seq 60); do
+            site=$(gh api "$api/commits/$GITHUB_SHA/check-runs?check_name=Workers%20Builds%3A%20airledger-beta" \
+              --jq '.check_runs[0].conclusion // "waiting"')
+            # No run means this commit didn't touch the database.
+            db=$(gh api "$api/actions/workflows/beta-database.yml/runs?head_sha=$GITHUB_SHA" \
+              --jq 'if .total_count == 0 then "success" else (.workflow_runs[0].conclusion // "waiting") end')
+            echo "Beta site: $site, beta database: $db"
+            if [ "$site" = success ] && [ "$db" = success ]; then exit 0; fi
+            case "$site $db" in *failure*|*cancelled*|*timed_out*)
+              echo "::error::Beta wasn't updated, so there's nothing new to test"; exit 1;; esac
+            sleep 15
+          done
+          echo "::error::Beta wasn't updated within 15 minutes"; exit 1
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:

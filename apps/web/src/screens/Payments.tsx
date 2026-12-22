@@ -1,15 +1,13 @@
 // Card payments: the owner sets up Stripe (Prices and accounts), each invoice's pay link (invoice page), and the
 // page a customer lands on from a pay link.
-import { formatDate } from "@airledger/domain";
+import { formatDate, formatMoney } from "@airledger/domain";
 import type { Db } from "../supabase";
 import { useState } from "react";
 import type { InvoiceRow } from "../invoices";
 import { checkoutUrl, payInfo, payLink, type PaymentsApi } from "../payments";
 import { Frame, Loading } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { useLoad } from "./Assets";
-
-const money = (n: number) => n.toLocaleString("en-GB", { style: "currency", currency: "GBP" });
+import { useLoad } from "../useLoad";
 
 /** Prices and accounts: connect Stripe once, then every invoice can be paid by card. */
 export function CardPaymentsCard(p: { payments: PaymentsApi; came: string }) {
@@ -109,7 +107,7 @@ export function InvoicePayCard(p: {
   const link = p.inv.pay_token ? payLink(p.inv.pay_token) : "";
   const email = p.inv.clients?.email ?? "";
   const body =
-    `Hello,\n\nHere's invoice ${p.inv.number} for ${money(due)}. You can pay it by card, Apple Pay or Google Pay here:\n` +
+    `Hello,\n\nHere's invoice ${p.inv.number} for ${formatMoney(due)}. You can pay it by card, Apple Pay or Google Pay here:\n` +
     `${link}\n\nThanks,\n${p.businessName}`;
   return (
     <section className="card" aria-label="Card payment">
@@ -120,7 +118,7 @@ export function InvoicePayCard(p: {
             <li key={i}>
               <div className="item">
                 <span className="main">
-                  <span className="t">{money(r.amount)} paid by card</span>
+                  <span className="t">{formatMoney(r.amount)} paid by card</span>
                   <span className="m">{formatDate(r.paid_at.slice(0, 10))}</span>
                 </span>
               </div>
@@ -134,7 +132,9 @@ export function InvoicePayCard(p: {
         </p>
       ) : status.charges_enabled && link ? (
         <>
-          <p className="note">Send this link and the customer can pay the {money(due)} still owed by card.</p>
+          <p className="note">
+            Send this link and the customer can pay the {formatMoney(due)} still owed by card.
+          </p>
           {p.inv.status === "draft" && !received.length && (
             <p className="note warn">
               This invoice is still a draft. Check it before sending the link: once it's paid, its lines can't
@@ -191,16 +191,16 @@ export function PayPage(p: { client: Db; token: string; paid: boolean }) {
               <dt>For</dt>
               <dd>{i.client}</dd>
               <dt>Total</dt>
-              <dd>{money(i.total)}</dd>
+              <dd>{formatMoney(i.total)}</dd>
               {i.paid > 0 && (
                 <>
                   <dt>Paid</dt>
-                  <dd>{money(i.paid)}</dd>
+                  <dd>{formatMoney(i.paid)}</dd>
                 </>
               )}
               <dt>To pay</dt>
               <dd>
-                <b>{money(i.due)}</b>
+                <b>{formatMoney(i.due)}</b>
               </dd>
             </dl>
             <ErrorLine error={act.error} />
@@ -224,7 +224,7 @@ export function PayPage(p: { client: Db; token: string; paid: boolean }) {
                   })
                 }
               >
-                {act.busy ? "Opening secure payment…" : `Pay ${money(i.due)} by card`}
+                {act.busy ? "Opening secure payment…" : `Pay ${formatMoney(i.due)} by card`}
               </button>
             ) : (
               <p className="note">

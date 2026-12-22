@@ -92,3 +92,15 @@ export const initials = (name: string) =>
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
     .join("") || "?";
+
+/** A link or code to copy: tapping it selects it, and Copy puts it on the clipboard. */
+export function CopyLine({ value, label: l }: { value: string; label: string }): ReactNode {
+  return (
+    <div className="copy">
+      <input readOnly value={value} aria-label={l} onFocus={(e) => e.currentTarget.select()} />
+      <button type="button" className="btn" onClick={() => void navigator.clipboard?.writeText(value)}>
+        Copy
+      </button>
+    </div>
+  );
+}

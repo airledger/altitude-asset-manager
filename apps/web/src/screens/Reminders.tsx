@@ -12,7 +12,9 @@ import type { SmsApi } from "../sms";
 import { loadOverview, reminderMessages, type Overview, type SiteView } from "../overview";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { go, todayIso, useLoad } from "./Assets";
+import { go } from "../nav";
+import { todayIso } from "../dates";
+import { useLoad } from "../useLoad";
 
 const METHODS = ["Email", "Text message", "Phone call", "WhatsApp", "Voicemail"] as const;
 const FILTERS = { action: "To contact", contacted: "Contacted", all: "Everything due" } as const;
@@ -34,9 +36,11 @@ export function RemindersPage(p: {
   const due = (o?.sites ?? [])
     .filter((s) => ["due", "overdue", "chase", "contacted"].includes(s.status.key))
     .sort((a, b) => String(a.info.nextDue).localeCompare(String(b.info.nextDue)));
-  const shown = due.filter((s) =>
-    filter === "all" ? true : filter === "contacted" ? s.status.key === "contacted" : s.status.needsAction,
-  );
+  const matching = (f: Filter) =>
+    due.filter(
+      (s) => f === "all" || (f === "contacted" ? s.status.key === "contacted" : s.status.needsAction),
+    );
+  const shown = matching(filter);
   return (
     <>
       <PageHead
@@ -54,8 +58,7 @@ export function RemindersPage(p: {
               onClick={() => go(f === "action" ? "#/reminders" : `#/reminders?show=${f}`)}
             >
               {FILTERS[f]}
-              {o &&
-                ` (${due.filter((s) => (f === "all" ? true : f === "contacted" ? s.status.key === "contacted" : s.status.needsAction)).length})`}
+              {o && ` (${matching(f).length})`}
             </button>
           ))}
         </div>

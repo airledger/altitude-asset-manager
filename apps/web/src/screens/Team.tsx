@@ -5,8 +5,7 @@ import type { JobsApi, PersonRow } from "../jobs";
 import { PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
 import { appOrigin } from "../native";
-
-const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+import { londonDay } from "@airledger/domain";
 
 export function inviteLink(code: string, origin = appOrigin()) {
   return `${origin}/?invite=${encodeURIComponent(code)}`;
@@ -135,7 +134,7 @@ export function Team({
                         : "Engineer"}
                     {!p.user_id &&
                       (pending
-                        ? ` · invited ${day(pending.createdAt)}, not joined yet`
+                        ? ` · invited ${londonDay(pending.createdAt)}, not joined yet`
                         : " · not invited yet")}
                   </div>
                   <div className="note">

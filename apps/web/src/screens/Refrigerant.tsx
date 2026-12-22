@@ -1,6 +1,6 @@
 // Refrigerant log: the business's cylinders with what's left in each, and every kilo charged and recovered on
 // jobs over a period, with totals by refrigerant and a CSV for the F-gas records.
-import { REFRIGERANT_GWP, formatDate, toCsv } from "@airledger/domain";
+import { formatDate, toCsv } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
 import { Pick, Text, readForm } from "../fields";
 import { Icon } from "../icons";
@@ -16,12 +16,12 @@ import {
   type CylinderKind,
   type RefrigerantApi,
 } from "../refrigerant";
-import { download } from "../stickerPdf";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
-import { todayIso, useLoad } from "./Assets";
-
-const GASES = [...Object.keys(REFRIGERANT_GWP), "Other"];
+import { todayIso } from "../dates";
+import { useLoad } from "../useLoad";
+import { download } from "../files";
+import { REFRIGERANTS } from "../units";
 
 export function RefrigerantPage(p: { refrigerant: RefrigerantApi; owner: boolean }) {
   const cylinders = useLoad(() => p.refrigerant.cylinders(), [p.refrigerant]);
@@ -337,7 +337,7 @@ function CylinderForm(p: {
       p.done();
     });
   }
-  const known = !c || GASES.includes(c.refrigerant);
+  const known = !c || REFRIGERANTS.includes(c.refrigerant);
   return (
     <form className="card form" onSubmit={submit} aria-label="Cylinder">
       <h2>{c ? "Edit cylinder" : "Add a cylinder"}</h2>
@@ -355,7 +355,7 @@ function CylinderForm(p: {
           name="gas"
           label="Refrigerant"
           value={known ? (c?.refrigerant ?? "R32") : "Other"}
-          options={GASES}
+          options={REFRIGERANTS}
         />
         <Text name="other" label="If other, which" value={known ? "" : c?.refrigerant} />
         <Text name="size_kg" label="Size (kg)" type="number" value={c?.size_kg} required />
