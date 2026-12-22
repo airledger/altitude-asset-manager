@@ -2,7 +2,7 @@
 // On the website none of this runs: isNative() is false and every caller keeps its web behaviour.
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { addDays, siteShort, formatDate } from "@airledger/domain";
-import { toDomain } from "./assets";
+import { toDomain } from "./data/assets";
 import type { Overview } from "./overview";
 
 interface ScannerPlugin {

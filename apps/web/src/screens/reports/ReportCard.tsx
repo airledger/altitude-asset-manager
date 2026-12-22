@@ -1,6 +1,6 @@
 // A job's service report, on the job's page.
 import { londonStampShort } from "@airledger/domain";
-import type { Assets } from "../../assets";
+import type { Assets } from "../../data/assets";
 import { Icon } from "../../icons";
 import { fingerprint, latest, reportFileName, snapshot, viaLabel, type ReportsApi } from "../../reports";
 import { Loading } from "../../ui";

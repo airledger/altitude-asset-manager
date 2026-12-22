@@ -2,7 +2,8 @@
 // (21 per A4 sheet, 63.5 × 38.1 mm) and unit labels at 95 × 52 mm. Stickers link to `<app>/u/<code>`, a real
 // path that can be redirected for as long as the domain lives (spec 05); old `#u-<code>` stickers still work.
 import { fgas, formatDate } from "@airledger/domain";
-import type { SystemRow, UnitRow } from "./assets";
+import type { SystemRow } from "./data/assets";
+import type { UnitRow } from "./data/units";
 import {
   artworkSvg,
   esc,

@@ -1,6 +1,6 @@
 // How a unit is named, in one place, so every screen and document calls it the same thing.
 import { REFRIGERANT_GWP } from "@airledger/domain";
-import type { UnitRow } from "./assets";
+import type { UnitRow } from "./data/units";
 
 type Typed = Pick<UnitRow, "role" | "indoor_type">;
 

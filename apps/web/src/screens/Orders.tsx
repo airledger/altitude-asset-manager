@@ -2,9 +2,9 @@
 // added up and split by supplier, ready to copy into an email or download. Marking them ordered freezes
 // each job's parts list.
 import { formatDate, toCsv, type MaterialLine } from "@airledger/domain";
-import type { Assets } from "../assets";
+import type { Assets } from "../data/assets";
 import { Icon } from "../icons";
-import { toPart, type JobsApi } from "../jobs";
+import { toPart, type JobsApi } from "../data/jobs";
 import { bySupplier, jobsToOrder, loadOverview } from "../overview";
 import { Empty, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";

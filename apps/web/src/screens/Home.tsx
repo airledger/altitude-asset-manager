@@ -1,12 +1,12 @@
 // Home: what needs doing today. Services due and overdue across every install, plus quick ways in.
 import type { DueStatus } from "@airledger/domain";
 import type { Business } from "../api";
-import type { Assets } from "../assets";
+import type { Assets } from "../data/assets";
 import { useEffect } from "react";
 import { Icon } from "../icons";
 import { scheduleReminders } from "../native";
 import type { ContractsApi } from "../contracts";
-import type { JobsApi } from "../jobs";
+import type { JobsApi } from "../data/jobs";
 import type { PortalApi } from "../portal";
 import { formatDate } from "@airledger/domain";
 import { jobsToOrder, loadOverview, warrantyAlerts, type Overview } from "../overview";

@@ -4,8 +4,9 @@
 import type { Db, Row } from "./supabase";
 import { readAnswers, readFields, type FormField } from "./forms";
 import { newReportRef, reportFingerprint, type IsoDate } from "@airledger/domain";
-import type { ClientRow, SystemRow, UnitRow } from "./assets";
-import { toJob, type JobListRow, type JobRecord } from "./jobs";
+import type { ClientRow, SystemRow } from "./data/assets";
+import type { UnitRow } from "./data/units";
+import { toJob, type JobListRow, type JobRecord } from "./data/jobs";
 import { all, changed, fail, invoke, one, rows } from "./db";
 
 export type SignoffRow = Pick<

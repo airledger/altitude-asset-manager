@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { invoicesApi, linesForJob, type PricingData } from "../invoices";
+import { invoicesApi } from "../data/invoices";
+import { linesForJob, type PricingData } from "../billing";
 import { fakeSupabase } from "../test/fakeSupabase";
 
 const olivia = { id: "u-o", email: "olivia@a.test" };

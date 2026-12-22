@@ -2,7 +2,8 @@
 // owners order batches. Air Ledger reserves each batch's codes for the business and makes the print-ready PDF.
 import { useEffect, useMemo, useState } from "react";
 import type { Business } from "../api";
-import type { Assets, StickerBatch } from "../assets";
+import type { Assets } from "../data/assets";
+import type { StickerBatch } from "../data/stickers";
 import { Icon } from "../icons";
 import { stickerOrderCsv, unitLink } from "../print";
 import {

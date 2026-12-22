@@ -1,9 +1,9 @@
 // Signing off a completed job, which makes its service report.
 import { useRef, useState, type FormEvent } from "react";
 import type { Business } from "../../api";
-import type { Assets } from "../../assets";
+import type { Assets } from "../../data/assets";
 import { Area, readForm, Text } from "../../fields";
-import type { JobsApi } from "../../jobs";
+import type { JobsApi } from "../../data/jobs";
 import { latest, reportFileName, type ReportsApi } from "../../reports";
 import { Loading, PageHead } from "../../ui";
 import { ErrorLine, useAction } from "../../useAction";

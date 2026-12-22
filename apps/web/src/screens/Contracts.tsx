@@ -2,7 +2,7 @@
 // owners add, change, renew and cancel them, and see the price.
 import { formatDate } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
-import type { Assets, SystemRow } from "../assets";
+import type { Assets, SystemRow } from "../data/assets";
 import {
   BILLING,
   VISITS_PER_YEAR,

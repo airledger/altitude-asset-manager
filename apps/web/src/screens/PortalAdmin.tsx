@@ -2,7 +2,7 @@
 // visit requests customers send (Home, everyone in the team).
 import { formatDate } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
-import type { Assets } from "../assets";
+import type { Assets } from "../data/assets";
 import { Icon } from "../icons";
 import { appOrigin } from "../native";
 import { jobTypeFor, type PortalApi } from "../portal";

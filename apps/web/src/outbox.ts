@@ -5,8 +5,10 @@
 // Something the server turns down (say the office cancelled the job while you were offline) stays in
 // the outbox marked as failed, with the reason, so it can be retried after fixing it or thrown away.
 import type { Db } from "./supabase";
-import { assets, type ContactLogRow, type New, type SiteRecordRow } from "./assets";
-import { jobsApi, type Completion } from "./jobs";
+import { assets, type New } from "./data/assets";
+import { type ContactLogRow } from "./data/contactLog";
+import { type SiteRecordRow } from "./data/siteRecords";
+import { jobsApi, type Completion } from "./data/jobs";
 import { isNetworkError } from "./offline";
 import { formsApi, type JobForm } from "./forms";
 import { timesApi, type Stage } from "./timesheets";

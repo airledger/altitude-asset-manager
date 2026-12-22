@@ -1,9 +1,9 @@
 // A job's page (#/job/...): the job itself, or booking, completing, signing off or sending its report.
 import { useMemo } from "react";
 import type { Business } from "../../api";
-import type { Assets } from "../../assets";
+import type { Assets } from "../../data/assets";
 import { Icon } from "../../icons";
-import { toPart, type JobsApi } from "../../jobs";
+import { toPart, type JobsApi } from "../../data/jobs";
 import { useOutbox } from "../Outbox";
 import { RamsCard } from "../Documents";
 import { TimesCard } from "../Timesheets";
@@ -19,7 +19,7 @@ import { SendReport } from "../reports/SendReport";
 import { SignOff } from "../reports/SignOff";
 import { type ReportCtx } from "../../issueReport";
 import type { ReportsApi } from "../../reports";
-import type { InvoicesApi } from "../../invoices";
+import type { InvoicesApi } from "../../data/invoices";
 import { JobBillingCard } from "../invoices/BillingCards";
 import { Loading, PageHead } from "../../ui";
 import { ErrorLine, useAction } from "../../useAction";

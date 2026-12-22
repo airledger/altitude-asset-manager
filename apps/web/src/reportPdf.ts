@@ -2,8 +2,11 @@
 // the new typed records. Loaded only when a report is issued.
 import { addMonths, formatDate, isInstallType, londonStamp, type SystemInfo } from "@airledger/domain";
 import type { jsPDF as JsPdf } from "jspdf";
-import { unitWarrantyEnd, type ClientRow, type Profile, type SystemRow, type UnitRow } from "./assets";
-import { ALL_CHECKS, CHECKS, INDOOR_ONLY, INSTALL_CHECKS, type JobListRow, type JobRecord } from "./jobs";
+import { unitWarrantyEnd, type UnitRow } from "./data/units";
+import { type ClientRow, type SystemRow } from "./data/assets";
+import { type Profile } from "./data/orgSettings";
+import { ALL_CHECKS, CHECKS, INDOOR_ONLY, INSTALL_CHECKS } from "./checks";
+import { type JobListRow, type JobRecord } from "./data/jobs";
 import type { SignoffRow } from "./reports";
 import { unitKind } from "./units";
 

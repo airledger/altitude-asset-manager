@@ -98,3 +98,8 @@ Invoices, Reports and Plans screens split into screens/{jobs,clients,invoices,re
 token for token).
 PR 4b still to do for Q2: jobs.ts, assets.ts, invoices.ts (API modules behind the same facades), reportPdf.ts, Shell.tsx
 (one route table), accounts function, styles.css; break up JobPage and CompleteJob (completion.ts, sections).
+#85 (PR 4a) merged 2026-12-22 (e359790); end-to-end test ran by itself and passed.
+PR 4b, claude/structure-2: assets.ts, jobs.ts, invoices.ts split into src/data/* (facades keep their shape), checks.ts,
+billing.ts. Then: JobPage/CompleteJob, reportPdf.ts, accounts function, Shell.tsx page list, styles.css.
+After PR 4: go through all 241 findings (area files) and tick or fix each; only S and B headline rows are ticked.
+Lewis confirmed 2026-12-22: Codex checks the whole app at the end, before any live update.

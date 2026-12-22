@@ -1,7 +1,7 @@
 // Adding or changing an install.
 import { fgas, REFRIGERANT_GWP } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
-import type { Assets, ClientRow, SystemRow } from "../../assets";
+import type { Assets, ClientRow, SystemRow } from "../../data/assets";
 import { Area, Check, readForm, Text } from "../../fields";
 import { ErrorLine, useAction } from "../../useAction";
 import { plural } from "../../text";

@@ -1,6 +1,6 @@
 // The email a service report is sent with, before the user edits it.
 import { formatDate } from "@airledger/domain";
-import type { ClientRow } from "./assets";
+import type { ClientRow } from "./data/assets";
 import type { ReportRow } from "./reports";
 import type { ReportCtx } from "./issueReport";
 

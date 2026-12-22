@@ -1,14 +1,8 @@
 // Adding or changing a unit, picking the model from the catalogue.
 import { parseScan } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
-import {
-  CONTROLLERS,
-  FILTER_TYPES,
-  INDOOR_TYPES,
-  type Assets,
-  type SystemRow,
-  type UnitRow,
-} from "../../assets";
+import { CONTROLLERS, FILTER_TYPES, INDOOR_TYPES, type UnitRow } from "../../data/units";
+import { type Assets, type SystemRow } from "../../data/assets";
 import { Area, Check, Pick, readForm, Text } from "../../fields";
 import { ErrorLine, useAction } from "../../useAction";
 import {

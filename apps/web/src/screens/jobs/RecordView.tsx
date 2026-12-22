@@ -1,7 +1,8 @@
 // What was recorded on a completed job, and its parts list.
 import type { MaterialLine } from "@airledger/domain";
-import type { UnitRow } from "../../assets";
-import { ALL_CHECKS, toLine, type JobRecord, type JobRow } from "../../jobs";
+import type { UnitRow } from "../../data/units";
+import { ALL_CHECKS } from "../../checks";
+import { toLine, type JobRecord, type JobRow } from "../../data/jobs";
 import { unitTitle } from "../../units";
 import { londonStamp } from "@airledger/domain";
 

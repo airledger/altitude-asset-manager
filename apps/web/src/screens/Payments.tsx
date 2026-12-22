@@ -3,7 +3,7 @@
 import { formatDate, formatMoney } from "@airledger/domain";
 import type { Db } from "../supabase";
 import { useState } from "react";
-import type { InvoiceRow } from "../invoices";
+import type { InvoiceRow } from "../billing";
 import { checkoutUrl, payInfo, payLink, type PaymentsApi } from "../payments";
 import { Frame, Loading } from "../ui";
 import { ErrorLine, useAction } from "../useAction";

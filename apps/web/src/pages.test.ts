@@ -1,9 +1,9 @@
 // Lists past the server's 1,000-row reply limit come back whole (review B3). The fake caps replies at 1,000 rows
 // as the real server does, so these fail if a list is read in one go.
 import { describe, expect, it } from "vitest";
-import { assets } from "./assets";
+import { assets } from "./data/assets";
 import { all } from "./db";
-import { jobsApi } from "./jobs";
+import { jobsApi } from "./data/jobs";
 import { fakeSupabase } from "./test/fakeSupabase";
 import { todayIso } from "./dates";
 

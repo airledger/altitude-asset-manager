@@ -1,21 +1,18 @@
 // Completing a job on site: checks, readings, leak check or commissioning, parts and photos.
 import { addDays, isInstallType, JOB_TYPES, systemInfo, type MaterialLine } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
-import { toDomain, type Assets } from "../../assets";
+import { toDomain, type Assets } from "../../data/assets";
 import { Area, Check, Pick, readForm, Text } from "../../fields";
 import { Icon } from "../../icons";
+import { CHECKS, INDOOR_ONLY, INSTALL_CHECKS, LEAK_METHODS } from "../../checks";
 import {
-  CHECKS,
-  INDOOR_ONLY,
-  INSTALL_CHECKS,
-  LEAK_METHODS,
   toJob,
   toPart,
   type JobListRow,
   type JobRecord,
   type JobsApi,
   type Completion,
-} from "../../jobs";
+} from "../../data/jobs";
 import { enqueue, enqueuePhotos, sendOrSave } from "../../outbox";
 import { shrinkPhoto } from "../../photos";
 import { Loading } from "../../ui";
