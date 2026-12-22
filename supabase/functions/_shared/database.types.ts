@@ -125,10 +125,10 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "calendar_feeds_person_id_fkey"
-      columns: ["person_id"]
+      columns: ["person_id","org_id"]
 isOneToOne: false
       referencedRelation: "people"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","org_id"]
     }
                   ]
                 },"card_payments": {
@@ -197,10 +197,10 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "clients_import_id_fkey"
-      columns: ["import_id"]
+      columns: ["import_id","org_id"]
 isOneToOne: false
       referencedRelation: "imports"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "clients_org_id_fkey"
       columns: ["org_id"]
@@ -255,10 +255,10 @@ isOneToOne: false
       referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "contract_bills_invoice_id_fkey"
-      columns: ["invoice_id"]
+      columns: ["invoice_id","org_id"]
 isOneToOne: false
       referencedRelation: "invoices"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "contract_bills_org_id_fkey"
       columns: ["org_id"]
@@ -371,16 +371,30 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"diary_links": {
+                },"deleted_businesses": {
                   Row: {
-                    "created_at": string,"error": string,"id": string,"org_id": string,"show_titles": boolean,"synced_at": string | null,"url": string,"user_id": string
+                    "deleted_at": string,"deleted_by": string,"org_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"error"?: string,"id"?: string,"org_id": string,"show_titles"?: boolean,"synced_at"?: string | null,"url": string,"user_id"?: string
+                    "deleted_at"?: string,"deleted_by": string,"org_id": string
                   }
                   Update: {
-                    "created_at"?: string,"error"?: string,"id"?: string,"org_id"?: string,"show_titles"?: boolean,"synced_at"?: string | null,"url"?: string,"user_id"?: string
+                    "deleted_at"?: string,"deleted_by"?: string,"org_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"diary_links": {
+                  Row: {
+                    "claimed_at": string | null,"created_at": string,"error": string,"id": string,"org_id": string,"show_titles": boolean,"synced_at": string | null,"url": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "claimed_at"?: string | null,"created_at"?: string,"error"?: string,"id"?: string,"org_id": string,"show_titles"?: boolean,"synced_at"?: string | null,"url": string,"user_id"?: string
+                  }
+                  Update: {
+                    "claimed_at"?: string | null,"created_at"?: string,"error"?: string,"id"?: string,"org_id"?: string,"show_titles"?: boolean,"synced_at"?: string | null,"url"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -525,10 +539,10 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "email_log_report_id_fkey"
-      columns: ["report_id"]
+      columns: ["report_id","org_id"]
 isOneToOne: false
       referencedRelation: "service_reports"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","org_id"]
     }
                   ]
                 },"equipment_models": {
@@ -645,10 +659,10 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "invites_person_id_fkey"
-      columns: ["person_id"]
+      columns: ["person_id","org_id"]
 isOneToOne: false
       referencedRelation: "people"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","org_id"]
     }
                   ]
                 },"invoice_counters": {
@@ -831,16 +845,16 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "job_invites_job_id_fkey"
-      columns: ["job_id"]
-isOneToOne: true
+      columns: ["job_id","org_id"]
+isOneToOne: false
       referencedRelation: "jobs"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "job_invites_job_id_fkey"
-      columns: ["job_id"]
-isOneToOne: true
+      columns: ["job_id","org_id"]
+isOneToOne: false
       referencedRelation: "refrigerant_log"
-      referencedColumns: ["job_id"]
+      referencedColumns: ["job_id","org_id"]
     },{
       foreignKeyName: "job_invites_org_id_fkey"
       columns: ["org_id"]
@@ -1115,10 +1129,10 @@ isOneToOne: false
       referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "jobs_import_id_fkey"
-      columns: ["import_id"]
+      columns: ["import_id","org_id"]
 isOneToOne: false
       referencedRelation: "imports"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "jobs_org_id_fkey"
       columns: ["org_id"]
@@ -1727,10 +1741,10 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "sticker_reservations_batch_id_fkey"
-      columns: ["batch_id"]
+      columns: ["batch_id","org_id"]
 isOneToOne: false
       referencedRelation: "sticker_batches"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "sticker_reservations_org_id_fkey"
       columns: ["org_id"]
@@ -1797,10 +1811,10 @@ isOneToOne: false
       referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "systems_import_id_fkey"
-      columns: ["import_id"]
+      columns: ["import_id","org_id"]
 isOneToOne: false
       referencedRelation: "imports"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "systems_org_id_fkey"
       columns: ["org_id"]
@@ -1823,10 +1837,10 @@ isOneToOne: false
                   Relationships: [
                     {
       foreignKeyName: "units_import_id_fkey"
-      columns: ["import_id"]
+      columns: ["import_id","org_id"]
 isOneToOne: false
       referencedRelation: "imports"
-      referencedColumns: ["id"]
+      referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "units_org_id_fkey"
       columns: ["org_id"]
@@ -2052,6 +2066,9 @@ isOneToOne: false
               "client_id": string,"client_name": string,"logo_url": string,"org_id": string,"org_name": string
             }[]
                            },
+"my_sub_org_ids":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
 "org_can_add":
 { Args: { "p_org": string }; Returns: boolean
                            },
@@ -2067,6 +2084,9 @@ isOneToOne: false
 { Args: { "p_org": string }; Returns: {
               "charges_enabled": boolean,"connected": boolean,"details_submitted": boolean
             }[]
+                           },
+"plan_is_live":
+{ Args: { "p_org": string }; Returns: boolean
                            },
 "platform_businesses":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -2108,7 +2128,7 @@ isOneToOne: false
 { Args: { "p_contract": string }; Returns: string
                            },
 "replace_busy_blocks":
-{ Args: { "p_blocks": Json,"p_link": string }; Returns: undefined
+{ Args: { "p_blocks": Json,"p_claim": string,"p_link": string }; Returns: undefined
                            },
 "reserve_email":
 { Args: { "p_kind": string,"p_limit": number,"p_org": string,"p_report": string,"p_subject": string,"p_to": (string)[],"p_user": string }; Returns: string

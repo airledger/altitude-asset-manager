@@ -21,6 +21,15 @@
 | Delete the business | ✓ | ✗ | |
 | Create new-business invite codes | | | ✓ |
 
+Engineers can delete a unit, which takes its checks on past jobs with it. Issued reports keep their own copy.
+
+Two more kinds of people sign in:
+
+- **Subcontractor** (`members.role = 'sub'`): an outside engineer. Sees only the jobs booked to them, and the clients, installs, units, files and history at those jobs. Accepts or declines a job, completes and signs it off, sends their charge, and keeps their own insurance and certificates. Never sees other clients, the team, prices or invoices, reminders or the customer portal, and can't add clients, installs or jobs or move a job to another install. They can read the business's settings, materials, cylinders, stickers, forms and equipment list, which completing a job needs; none hold prices or customers.
+- **Portal customer** (`portal_users`): a client's own login. Sees their sites, visits, reports and contracts through the portal's functions, accepts or asks to move a visit, and requests or books one. Not a member of the business, and reads none of its tables directly.
+
+Once a business's plan ends (`org_can_add`), nothing new can be added: clients, installs, units, jobs, contract visits, renewals or customers' own bookings. Everything already there still works.
+
 Rebuild should consider a third role, **office/admin** (sees prices and invoices, can't delete the business), since owners often have office staff. Not required for parity.
 
 ## Price confidentiality
@@ -42,12 +51,16 @@ Rebuild should consider a third role, **office/admin** (sees prices and invoices
 - Rebuild should add: password reset, optional magic link, session timeout on shared devices, and rate limiting on sign-in (Supabase default plus captcha if abused).
 
 ## Security requirements for the rebuild
-1. Every table has RLS on, with tests that prove an engineer can't read prices, a member of business A can't read business B, and a signed-out user can only call the two public lookups.
+1. Every table has RLS on, with tests that prove an engineer can't read prices, a member of business A can't read business B, and a signed-out user can reach only this:
+   - functions: `org_public` (sign-in branding), `invite_info` and `portal_invite_info` (what an invite code is for, with the invited person's name and email), `calendar_ics` (a calendar by its private link) and `join_waitlist`;
+   - tables: `plans`, and `platform` without `legacy_org`.
+
+   `supabase/tests/35_catalogue.sql` fails if a migration adds to this, leaves RLS off a table, or links two records without the business.
 2. Business logic that grants or moves value (invoice numbers, drafting, deletion, invite redemption) runs on the server.
-3. Signed reports are immutable: once issued, the PDF and signatures can't be overwritten by the app's users; a new revision is a new file. Store them in a separate `reports` bucket with insert-only rules for members.
+3. Signed reports are immutable: once issued, the PDF and signatures can't be overwritten by the app's users; a new revision is a new file. They live in the `photos` bucket under `<org>/reports/` and `<org>/signatures/`, where the storage rules let members add and read but never change or remove. (Photos of a business sit beside them in `<org>/`.)
 4. Report download links in emails last at most 30 days; the PDF is attached anyway.
 5. Edge functions accept requests only from the app's origins and validate input with a schema.
 6. No secrets in the repo. The public anon key is fine; the service role key, Resend key and any accounting tokens live in Supabase secrets.
 7. Third-party code is bundled at build time with pinned versions (no runtime CDN), with dependency updates through Dependabot.
 8. Content Security Policy on the hosted site.
-9. An audit log of sensitive actions (prices changed, invoice exported or deleted, member removed, business deleted).
+9. An audit log of sensitive actions, written only by the database and read by owners: prices, quotes and contract prices changed; invoices created, changed, exported or deleted, with their lines; subcontractors' charges; documents, cylinders and plan changes; members removed; accounts and card payments connected. A business's log is deleted with it, so `deleted_businesses` keeps the id, who and when for Air Ledger's admins.
