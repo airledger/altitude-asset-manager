@@ -3,6 +3,7 @@ import type { MaterialLine } from "@airledger/domain";
 import type { UnitRow } from "../../assets";
 import { ALL_CHECKS, toLine, type JobRecord, type JobRow } from "../../jobs";
 import { unitTitle } from "../../units";
+import { londonStamp } from "@airledger/domain";
 
 export function PartsTable({ parts }: { parts: MaterialLine[] }) {
   if (!parts.length) return null;
@@ -108,7 +109,7 @@ export function RecordView({ job, record, units }: { job: JobRow; record: JobRec
           {job.completed_at && (
             <>
               <dt>Completed</dt>
-              <dd>{new Date(job.completed_at).toLocaleString("en-GB")}</dd>
+              <dd>{londonStamp(job.completed_at)}</dd>
             </>
           )}
         </dl>

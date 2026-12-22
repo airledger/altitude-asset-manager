@@ -31,6 +31,7 @@ import { useJobContext, partsFor } from "./useJobContext";
 import { PartsTable, RecordView } from "./RecordView";
 import { BookJob } from "./BookJob";
 import { CompleteJob } from "./CompleteJob";
+import { londonTime } from "@airledger/domain";
 
 export function JobPage(p: {
   assets: Assets;
@@ -241,7 +242,7 @@ export function JobPage(p: {
         <p className="banner">
           {waiting.error
             ? `Completed on this phone but not saved: ${waiting.error}`
-            : `Completed on this phone at ${new Date(waiting.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}. It sends by itself when there's signal.`}
+            : `Completed on this phone at ${londonTime(new Date(waiting.createdAt).toISOString())}. It sends by itself when there's signal.`}
         </p>
       )}
       <section className="card">

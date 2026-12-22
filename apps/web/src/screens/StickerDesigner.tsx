@@ -25,6 +25,7 @@ import { ErrorLine, useAction } from "../useAction";
 import { todayIso } from "../dates";
 import { useLoad } from "../useLoad";
 import { download } from "../files";
+import { formatDate, londonDate } from "@airledger/domain";
 
 const LIVE_APP = "https://app.airledger.co.uk";
 const SAMPLE = "AC-7KQ2M";
@@ -373,11 +374,7 @@ function OrderBatch(p: {
                         {b.quantity.toLocaleString("en-GB")} labels · {STICKER_SIZES[bd.size].label}
                       </span>
                       <span className="m">
-                        {new Date(b.created_at).toLocaleDateString("en-GB", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                        })}
+                        {formatDate(londonDate(b.created_at))}
                         {b.note && ` · ${b.note}`}
                       </span>
                     </span>
