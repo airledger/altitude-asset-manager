@@ -12,7 +12,7 @@ import {
   sendOrSave,
 } from "./outbox";
 import { fakeSupabase } from "./test/fakeSupabase";
-import type { Completion } from "./jobs";
+import type { Completion } from "./data/jobs";
 import { todayIso } from "./dates";
 
 // jsdom can't decode images, so the shrinker is replaced by one that returns a small stand-in.

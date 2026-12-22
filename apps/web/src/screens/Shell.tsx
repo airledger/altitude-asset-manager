@@ -1,9 +1,9 @@
 import type { Session } from "@supabase/supabase-js";
 import { useEffect, useMemo, useState } from "react";
 import type { Api, Business } from "../api";
-import { assets as makeAssets, type Assets } from "../assets";
-import { jobsApi, type JobsApi } from "../jobs";
-import { Icon, type IconName } from "../icons";
+import { assets as makeAssets, type Assets } from "../data/assets";
+import { jobsApi, type JobsApi } from "../data/jobs";
+import { Icon } from "../icons";
 import { Frame } from "../ui";
 import { ClientList, ClientPage } from "./clients/Clients";
 import { SystemPage } from "./clients/SystemPage";
@@ -30,7 +30,7 @@ import { contractsApi } from "../contracts";
 import { portalApi } from "../portal";
 import { paymentsApi } from "../payments";
 import { PortalCard } from "./PortalAdmin";
-import { invoicesApi } from "../invoices";
+import { invoicesApi } from "../data/invoices";
 import { reportsApi } from "../reports";
 import { SchedulePage } from "./Schedule";
 import { StickerDesigner } from "./StickerDesigner";
@@ -46,6 +46,7 @@ import { FormsPage } from "./Forms";
 import { formsApi } from "../forms";
 import { subsApi } from "../subs";
 import { plansApi } from "../plans";
+import { PAGES, SUB_TABS, TABS, type Tab } from "./pages";
 import { PlanBanner } from "./plans/PlanBanner";
 import { PlanPage } from "./plans/PlanPage";
 import { PlatformPage } from "./plans/PlatformPage";
@@ -53,22 +54,6 @@ import { SubPapersCard, SubcontractorsPage } from "./Subs";
 import type { SubsApi } from "../subs";
 import { useLoad } from "../useLoad";
 
-// A subcontractor only has their jobs, their diary and their account.
-const subTabs: Record<string, { label: string; icon: IconName }> = {
-  jobs: { label: "Your jobs", icon: "jobs" },
-  schedule: { label: "Diary", icon: "calendar" },
-  account: { label: "Your account", icon: "team" },
-};
-const SUB_PAGES = ["jobs", "job", "schedule", "account", "system", "u"];
-const tabs: Record<string, { label: string; icon: IconName }> = {
-  "": { label: "Home", icon: "home" },
-  clients: { label: "Clients", icon: "clients" },
-  jobs: { label: "Jobs", icon: "jobs" },
-  labels: { label: "Asset labels", icon: "sticker" },
-  invoices: { label: "Invoices", icon: "report" },
-  business: { label: "Business", icon: "business" },
-};
-type Tab = string;
 export interface Route {
   page: string;
   arg: string;
@@ -84,27 +69,10 @@ export function readHash(hash = window.location.hash): Route {
   return { page, arg: decodeURIComponent(arg), query: new URLSearchParams(qs) };
 }
 
-/** Which tab a page belongs under. */
-const tabOf = (page: string): Tab =>
-  ["client", "system", "register", "import"].includes(page)
-    ? "clients"
-    : ["job", "schedule", "orders", "reports", "refrigerant", "timesheets"].includes(page)
-      ? "jobs"
-      : page === "u" || page === "stickers"
-        ? "labels"
-        : page === "invoice" || page === "pricing"
-          ? "invoices"
-          : page === "team" ||
-              page === "materials" ||
-              page === "account" ||
-              page === "forms" ||
-              page === "subcontractors" ||
-              page === "plan" ||
-              page === "platform"
-            ? "business"
-            : page in tabs
-              ? page
-              : "";
+/** Which tab a page belongs under; an address the app doesn't know shows Home. */
+const tabOf = (page: string): Tab => PAGES.get(page)?.tab ?? "";
+
+const entries = <T extends object>(o: T) => Object.entries(o) as [keyof T, T[keyof T]][];
 
 /** Signed in with a business: header with the business switcher, navigation, and the page. */
 export function Shell(props: {
@@ -153,7 +121,7 @@ export function Shell(props: {
       nav={
         <nav className="tabs" aria-label="Sections">
           {sub
-            ? Object.entries(subTabs).map(([t, x]) => (
+            ? entries(SUB_TABS).map(([t, x]) => (
                 <a
                   key={t}
                   href={`#/${t}`}
@@ -167,12 +135,12 @@ export function Shell(props: {
                   <span>{x.label}</span>
                 </a>
               ))
-            : Object.keys(tabs)
-                .filter((t) => t !== "invoices" || owner)
-                .map((t) => (
+            : entries(TABS)
+                .filter(([t]) => t !== "invoices" || owner)
+                .map(([t, x]) => (
                   <a key={t} href={`#/${t}`} aria-current={t === tabOf(route.page) ? "page" : undefined}>
-                    <Icon name={tabs[t]?.icon ?? "home"} size={22} />
-                    <span>{tabs[t]?.label}</span>
+                    <Icon name={x.icon} size={22} />
+                    <span>{x.label}</span>
                   </a>
                 ))}
         </nav>
@@ -187,8 +155,10 @@ export function Shell(props: {
   );
 
   function page(r: Route) {
-    if (sub && (!SUB_PAGES.includes(r.page) || (r.page === "job" && r.arg === "new")))
+    const info = PAGES.get(r.page);
+    if (sub && (!info?.sub || (r.page === "job" && r.arg === "new")))
       return <JobsPage jobs={jobs} show={null} sub />;
+    if (info?.owners && !owner) return <OwnersOnly why={info.owners} />;
     switch (r.page) {
       case "clients":
         return <ClientList assets={assets} owner={owner} />;
@@ -214,7 +184,7 @@ export function Shell(props: {
             sticker={r.query.get("sticker")}
             businessName={current.name}
             author={session.user.email ?? ""}
-            owner={current.role === "owner"}
+            owner={owner}
           />
         );
       case "u":
@@ -225,58 +195,23 @@ export function Shell(props: {
             code={r.arg}
             businessName={current.name}
             author={session.user.email ?? ""}
-            owner={current.role === "owner"}
+            owner={owner}
           />
         );
       case "jobs":
         return <JobsPage jobs={jobs} show={r.query.get("show")} owner={owner} sub={sub} />;
       case "import":
-        return owner ? (
-          <ImportPage imports={imports} />
-        ) : (
-          <section className="card">
-            <h1>Owners only</h1>
-            <p>Only the business's owners can import.</p>
-          </section>
-        );
+        return <ImportPage imports={imports} />;
       case "plan":
-        return owner ? (
-          <PlanPage plans={plans} orgId={current.id} businessName={current.name} />
-        ) : (
-          <section className="card">
-            <h1>Owners only</h1>
-            <p>Only the business's owners can see the plan and billing.</p>
-          </section>
-        );
+        return <PlanPage plans={plans} orgId={current.id} businessName={current.name} />;
       case "platform":
         return <PlatformPage plans={plans} />;
       case "subcontractors":
-        return owner ? (
-          <SubcontractorsPage subs={subs} jobs={jobs} assets={assets} />
-        ) : (
-          <section className="card">
-            <h1>Owners only</h1>
-            <p>Only the business's owners can see subcontractors' charges.</p>
-          </section>
-        );
+        return <SubcontractorsPage subs={subs} jobs={jobs} assets={assets} />;
       case "forms":
-        return owner ? (
-          <FormsPage forms={forms} />
-        ) : (
-          <section className="card">
-            <h1>Owners only</h1>
-            <p>Only the business's owners can set up forms.</p>
-          </section>
-        );
+        return <FormsPage forms={forms} />;
       case "timesheets":
-        return owner ? (
-          <TimesheetsPage times={times} week={r.query.get("week")} />
-        ) : (
-          <section className="card">
-            <h1>Owners only</h1>
-            <p>Timesheets are only shown to the business's owners.</p>
-          </section>
-        );
+        return <TimesheetsPage times={times} week={r.query.get("week")} />;
       case "job":
         return (
           <JobPage
@@ -297,13 +232,6 @@ export function Shell(props: {
       case "invoices":
       case "invoice":
       case "pricing":
-        if (!owner)
-          return (
-            <section className="card">
-              <h1>Owners only</h1>
-              <p>Prices and invoices are only shown to the business's owners.</p>
-            </section>
-          );
         return r.page === "invoices" ? (
           <InvoicesPage invoices={invoices} jobs={jobs} query={r.query} />
         ) : r.page === "invoice" ? (
@@ -408,5 +336,14 @@ function MyPapers(p: {
       )}
       {me.value && <SubPapersCard subs={p.subs} assets={p.assets} personId={me.value.id} />}
     </>
+  );
+}
+
+function OwnersOnly({ why }: { why: string }) {
+  return (
+    <section className="card">
+      <h1>Owners only</h1>
+      <p>{why}</p>
+    </section>
   );
 }

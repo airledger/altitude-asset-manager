@@ -1,6 +1,7 @@
 // Connecting to Xero or QuickBooks. Owners only.
 import { formatDate } from "@airledger/domain";
-import { type InvoicesApi, SYSTEM_LABEL } from "../../invoices";
+import { type InvoicesApi } from "../../data/invoices";
+import { SYSTEM_LABEL } from "../../data/accountsLink";
 import { Loading } from "../../ui";
 import { ErrorLine, useAction } from "../../useAction";
 import { useLoad } from "../../useLoad";

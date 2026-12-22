@@ -1,5 +1,5 @@
 // The business details printed on labels.
-import type { Assets } from "./assets";
+import type { Assets } from "./data/assets";
 import type { PrintBrand } from "./print";
 
 export async function brandFor(assets: Assets, businessName: string): Promise<PrintBrand> {

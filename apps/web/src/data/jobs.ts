@@ -1,39 +1,12 @@
 // Jobs, the materials catalogue and completion records (stage 5). Rows keep the database's column names;
 // the to*() helpers turn them into the shapes packages/domain's rules read.
-import type { CataloguePart } from "./catalogue";
-import type { Db, Row, Write } from "./supabase";
-import type { Job, Material, MaterialLine, Unit } from "@airledger/domain";
-import type { New, UnitRow } from "./assets";
-import { appOrigin } from "./native";
-import { all, changed, fail, maybe, one as only, rows } from "./db";
-
-export const CHECKS = {
-  filters: "Filters cleaned or replaced",
-  coil: "Coils cleaned and sanitised",
-  drain: "Condensate drain tested",
-  fan: "Fans and louvres checked",
-  electrical: "Electrical checks",
-  operation: "Heat and cool operation tested",
-} as const;
-export const INSTALL_CHECKS = {
-  mounted: "Mounted level and secure",
-  pipework: "Pipework insulated and clipped",
-  drain: "Condensate fall and drain tested",
-  electrical: "Electrical tests and isolation",
-  operation: "Heat and cool operation tested",
-  sticker: "Asset label fitted",
-  handoverU: "Controls shown to customer",
-} as const;
-export const ALL_CHECKS: Record<string, string> = { ...CHECKS, ...INSTALL_CHECKS };
-/** Checks that only make sense on an indoor unit. */
-export const INDOOR_ONLY = ["filters", "drain", "handoverU"];
-
-export const LEAK_METHODS = [
-  "Direct – electronic detector",
-  "Direct – bubble solution",
-  "Indirect – pressure/temperature analysis",
-  "Automatic leak detection system",
-] as const;
+import type { Db, Row, Write } from "../supabase";
+import type { Job, MaterialLine, Unit } from "@airledger/domain";
+import type { UnitRow } from "./units";
+import { all, changed, fail, maybe, one as only } from "../db";
+import { materialsApi } from "./materials";
+import { cylinderOptions } from "./cylinders";
+import { teamApi } from "./team";
 
 /**
  * `engineer_id`: Whose diary the job is in. engineer stays as the name printed on reports.
@@ -82,39 +55,6 @@ export type PartRow = Pick<
   "material_id" | "name" | "sku" | "supplier" | "qty" | "raw_qty" | "extra"
 >;
 
-export type MaterialRow = Pick<
-  Row<"materials">,
-  "id" | "name" | "supplier" | "sku" | "applies_to" | "qty_per" | "needed_when" | "active"
->;
-
-/** Someone who can be booked on jobs. user_id is empty until they've joined with their invite. */
-/**
- * `sub`: A subcontractor: sees only the jobs booked to them.
- */
-export type PersonRow = Pick<
-  Row<"people">,
-  "id" | "user_id" | "name" | "email" | "phone" | "fgas_cert" | "active" | "sub" | "company"
->;
-
-/** Everyone, or the people a feed is for: the calendar app links for a calendar feed. */
-export function calendarUrls(
-  token: string,
-  name: string,
-  origin = appOrigin(),
-  server = (import.meta.env.VITE_CALENDAR_URL as string | undefined)?.trim(),
-) {
-  // The live app is static files, so its links go to the calendar server function; beta's Worker answers /cal/.
-  const https = server ? `${server.replace(/\/$/, "")}/${token}.ics` : `${origin}/cal/${token}.ics`;
-  const webcal = https.replace(/^https?:/, "webcal:");
-  return {
-    https,
-    apple: webcal,
-    google: `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`,
-    outlook: `https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(https)}&name=${encodeURIComponent(name)}`,
-    outlookWork: `https://outlook.office.com/calendar/0/addfromweb?url=${encodeURIComponent(https)}&name=${encodeURIComponent(name)}`,
-  };
-}
-
 export type UnitCheckRow = Pick<
   Row<"job_unit_checks">,
   "unit_id" | "checks" | "off_coil" | "on_coil" | "amps" | "pressure" | "notes"
@@ -148,8 +88,6 @@ export type CommissioningRow = Pick<
   | "handover"
   | "added_cylinder"
 >;
-
-export type CylinderOption = Pick<Row<"cylinders">, "id" | "code" | "refrigerant" | "kind" | "status">;
 
 export type Completion = {
   date: string;
@@ -201,17 +139,6 @@ export const toUnit = (u: UnitRow): Unit => ({
   condensatePump: u.condensate_pump,
 });
 
-export const toMaterial = (m: MaterialRow): Material => ({
-  id: m.id,
-  name: m.name,
-  supplier: m.supplier,
-  sku: m.sku,
-  appliesTo: m.applies_to,
-  qtyPer: m.qty_per,
-  when: m.needed_when,
-  active: m.active,
-});
-
 export const toLine = (p: PartRow): MaterialLine => ({
   id: p.material_id ?? "",
   name: p.name,
@@ -253,6 +180,9 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
       .catch((e: unknown) => console.warn("Customer email not sent", e));
   }
   return {
+    ...materialsApi(sb, orgId),
+    ...teamApi(sb, orgId, userId),
+    ...cylinderOptions(sb, orgId),
     userId,
     orgId,
     /** Every job in the business, soonest first, with its install and client. */
@@ -393,137 +323,6 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     async markPartsOrdered(jobId: string, parts: PartRow[]): Promise<void> {
       const { error } = await sb.rpc("mark_parts_ordered", { p_job: jobId, p_parts: parts });
       fail(error);
-    },
-
-    /** Common AC parts, to pick from when adding to the materials list or a job. */
-    async partCatalogue(): Promise<CataloguePart[]> {
-      const parts = await all((from, to) =>
-        sb
-          .from("part_catalogue")
-          .select("name, applies_to, qty_per, needed_when")
-          .order("name")
-          .range(from, to),
-      );
-      return parts.map((x) => ({ ...x, qty_per: Number(x.qty_per) }));
-    },
-    /** The business's cylinders, to pick which one gas came from or went into. */
-    async cylinders(): Promise<CylinderOption[]> {
-      return rows(
-        await sb
-          .from("cylinders")
-          .select("id, code, refrigerant, kind, status")
-          .eq("org_id", orgId)
-          .order("code"),
-      );
-    },
-    async materials(): Promise<MaterialRow[]> {
-      return all((from, to) =>
-        sb
-          .from("materials")
-          .select("id, name, supplier, sku, applies_to, qty_per, needed_when, active")
-          .eq("org_id", orgId)
-          .is("deleted_at", null)
-          .order("name")
-          .order("id")
-          .range(from, to),
-      );
-    },
-
-    /** Owner only. */
-    async saveMaterial(row: Write<"materials">): Promise<void> {
-      const { id, ...fields } = row;
-      const q = id
-        ? sb.from("materials").update(fields).eq("id", id).eq("org_id", orgId).select("id")
-        : sb
-            .from("materials")
-            .insert({ ...fields, org_id: orgId })
-            .select("id");
-      const { data, error } = await q;
-      fail(error);
-      if (Array.isArray(data) && data.length === 0) throw new Error("Only an owner can change materials.");
-    },
-
-    async deleteMaterial(id: string): Promise<void> {
-      changed(
-        await sb
-          .from("materials")
-          .update({ deleted_at: new Date().toISOString() })
-          .eq("id", id)
-          .eq("org_id", orgId)
-          .select("id"),
-      );
-    },
-
-    /** The team: everyone who can be booked on a job, active first, then by name. */
-    async people(): Promise<PersonRow[]> {
-      return rows(
-        await sb
-          .from("people")
-          .select("id, user_id, name, email, phone, fgas_cert, active, sub, company")
-          .eq("org_id", orgId)
-          .order("active", { ascending: false })
-          .order("name"),
-      );
-    },
-
-    /** The signed-in user's own row in the team, if they have one. */
-    async me(): Promise<PersonRow | null> {
-      return (await this.people()).find((x) => x.active && x.user_id === userId) ?? null;
-    },
-
-    /** Owners add and edit anyone; people can edit their own phone and F-gas certificate. */
-    async savePerson(
-      row: New<Omit<PersonRow, "user_id" | "sub" | "company">> & Partial<Pick<PersonRow, "sub" | "company">>,
-    ): Promise<string> {
-      const { id, name, email, phone, fgas_cert, active, sub, company } = row;
-      const fields = {
-        name,
-        email,
-        phone,
-        fgas_cert,
-        active,
-        ...(sub === undefined ? {} : { sub }),
-        ...(company === undefined ? {} : { company }),
-      };
-      const q = id
-        ? sb.from("people").update(fields).eq("id", id).eq("org_id", orgId).select("id")
-        : sb
-            .from("people")
-            .insert({ ...fields, org_id: orgId })
-            .select("id");
-      const { data, error } = await q;
-      if (error?.message.includes("people_org_email"))
-        throw new Error("Someone in the team already has that email address.");
-      fail(error);
-      const rows = (Array.isArray(data) ? data : data ? [data] : []) as { id: string }[];
-      if (!rows[0]) throw new Error("Only an owner can change someone else's details.");
-      return rows[0].id;
-    },
-
-    /** Owner: an invite link locked to the person's email. A new one replaces any unused one. */
-    async invitePerson(personId: string): Promise<string> {
-      return only(await sb.rpc("invite_person", { p_person: personId }));
-    },
-
-    /** The private calendar feed token for a person, or for every job (null, owners only). */
-    async calendarToken(personId: string | null, renew = false): Promise<string> {
-      return only(
-        await sb.rpc("calendar_link", {
-          p_org: orgId,
-          p_person: personId,
-          p_new: renew,
-        }),
-      );
-    },
-
-    async defaultEngineer(): Promise<string> {
-      const { data, error } = await sb
-        .from("org_settings")
-        .select("default_engineer")
-        .eq("org_id", orgId)
-        .maybeSingle();
-      fail(error);
-      return data?.default_engineer ?? "";
     },
   };
 }

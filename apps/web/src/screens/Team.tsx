@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Api, Business, Invite, Member } from "../api";
 import { Text, readForm } from "../fields";
-import type { JobsApi, PersonRow } from "../jobs";
+import type { JobsApi } from "../data/jobs";
+import type { PersonRow } from "../data/team";
 import { PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
 import { appOrigin } from "../native";

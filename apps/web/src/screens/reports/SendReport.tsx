@@ -2,7 +2,7 @@
 import { londonStampShort } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
 import type { Business } from "../../api";
-import type { Assets } from "../../assets";
+import type { Assets } from "../../data/assets";
 import { Area, readForm, Text } from "../../fields";
 import { Icon } from "../../icons";
 import {

@@ -1,11 +1,12 @@
 // The client list, a client's page and the form to add or change one.
 import { dueStatus, systemInfo } from "@airledger/domain";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { PREFERRED_CONTACT, toDomain, toSettings, type Assets, type ClientRow } from "../../assets";
+import { PREFERRED_CONTACT, toDomain, type Assets, type ClientRow } from "../../data/assets";
+import { toSettings } from "../../data/orgSettings";
 import { Area, Check, Pick, readForm, Text } from "../../fields";
 import { Icon } from "../../icons";
 import { Empty, initials, Loading, PageHead } from "../../ui";
-import { toJob, type JobsApi } from "../../jobs";
+import { toJob, type JobsApi } from "../../data/jobs";
 import { ErrorLine, useAction } from "../../useAction";
 import { go } from "../../nav";
 import { todayIso } from "../../dates";

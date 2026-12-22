@@ -1,14 +1,15 @@
 // An install's page: its units, jobs, documents and records.
 import { dueStatus, formatDate, systemInfo } from "@airledger/domain";
 import { useState } from "react";
-import { toDomain, toSettings, type Assets } from "../../assets";
+import { toDomain, type Assets } from "../../data/assets";
+import { toSettings } from "../../data/orgSettings";
 import { labelSheetHtml, openPrintWindow } from "../../print";
 import { Icon } from "../../icons";
 import { Empty, Loading, PageHead } from "../../ui";
 import { DocumentsCard } from "../Documents";
 import { SiteRecords } from "../SiteRecords";
 import { SystemJobs } from "../jobs/SystemJobs";
-import { toJob, type JobsApi } from "../../jobs";
+import { toJob, type JobsApi } from "../../data/jobs";
 import { ErrorLine, useAction } from "../../useAction";
 import { go } from "../../nav";
 import { todayIso } from "../../dates";

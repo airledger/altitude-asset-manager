@@ -2,7 +2,7 @@
 // private address, so the times they're busy show next to their jobs. Owners see who has one connected.
 import { useState, type FormEvent } from "react";
 import { diaryProvider, diaryUrl, type DiaryApi } from "../diary";
-import type { PersonRow } from "../jobs";
+import type { PersonRow } from "../data/team";
 import { ErrorLine, useAction } from "../useAction";
 import { useLoad } from "../useLoad";
 

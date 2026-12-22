@@ -1,6 +1,6 @@
 // An install's jobs, on its page.
 import { Icon } from "../../icons";
-import type { JobsApi } from "../../jobs";
+import type { JobsApi } from "../../data/jobs";
 import { Empty, Loading } from "../../ui";
 import { ErrorLine, useAction } from "../../useAction";
 import { go } from "../../nav";

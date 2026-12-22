@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { SystemRow, UnitRow } from "./assets";
+import type { SystemRow } from "./data/assets";
+import type { UnitRow } from "./data/units";
 import { DEFAULT_DESIGN } from "./sticker";
 import { labelSheetHtml, qrSvg, stickerOrderCsv, stickerSheetHtml, unitLink } from "./print";
 

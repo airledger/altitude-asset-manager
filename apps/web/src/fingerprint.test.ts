@@ -1,8 +1,9 @@
 // The report fingerprint follows what the report prints (review B12): printed edits change it, re-saving
 // the same facts doesn't.
 import { describe, expect, it } from "vitest";
-import type { ClientRow, SystemRow, UnitRow } from "./assets";
-import type { JobListRow, JobRecord, PartRow, UnitCheckRow } from "./jobs";
+import type { ClientRow, SystemRow } from "./data/assets";
+import type { UnitRow } from "./data/units";
+import type { JobListRow, JobRecord, PartRow, UnitCheckRow } from "./data/jobs";
 import { fingerprint, snapshot } from "./reports";
 
 const check = (unit: string, checks: string[]): UnitCheckRow => ({

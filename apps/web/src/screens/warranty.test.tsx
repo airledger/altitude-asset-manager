@@ -2,7 +2,7 @@ import { addDays } from "@airledger/domain";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
-import type { UnitRow } from "../assets";
+import type { UnitRow } from "../data/units";
 import { warrantyAlerts, type SiteView } from "../overview";
 import { fakeSupabase } from "../test/fakeSupabase";
 import { registerCsvRows } from "./Register";

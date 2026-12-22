@@ -4,249 +4,37 @@
 // Completing a job marks it "waiting to be invoiced". The next time an owner opens Invoices, each such job is
 // priced by the rules in packages/domain and drafted through create_invoice, which numbers it under a lock
 // and only ever gives a job one invoice, however many devices try at once.
-import type { Db, Insert, Row } from "./supabase";
+import type { Db, Insert } from "../supabase";
 import {
   addDays,
   exportInvoicesCsv,
-  fgas,
   formatDate,
-  invoiceLines,
   invoiceReference,
-  invoiceTotals,
-  linePrice,
   type AccountsApp,
-  type Client,
-  type Invoice,
   type InvoiceLine,
-  type PriceList,
-  type Settings,
 } from "@airledger/domain";
-import { toDomain, type ClientRow, type SystemRow, type UnitRow } from "./assets";
-import { toJob, toLine, toUnit, type JobRecord, type JobRow, type MaterialRow } from "./jobs";
-import { appOrigin } from "./native";
-import { all, changed, fail, invoke, one } from "./db";
+import type { JobRecord, JobRow } from "./jobs";
+import { all, changed, fail, one } from "../db";
+import {
+  type PriceListRow,
+  type MaterialPriceRow,
+  type ClientBillingRow,
+  type AccountsSettings,
+  type InvoiceRow,
+  n,
+  toInvoice,
+  toClient,
+  toPriceList,
+  toAccountsSettings,
+  type PricingData,
+  linesForJob,
+} from "../billing";
+import { accountsLinkApi } from "./accountsLink";
 
-/** The live link to Xero or QuickBooks, as owners see it (never the tokens). */
-export type AccountsConnection = {
-  system: "xero" | "quickbooks";
-  tenant_name: string;
-  connected_at: string;
-  last_sync_at: string | null;
-  last_error: string;
-};
-export type SyncResult = {
-  system: "xero" | "quickbooks";
-  sent: number;
-  paid: number;
-  errors: { number: string; error: string }[];
-};
-export const SYSTEM_LABEL = { xero: "Xero", quickbooks: "QuickBooks" } as const;
-
-export type PriceListRow = Pick<
-  Row<"price_list">,
-  | "labour_first"
-  | "labour_additional"
-  | "labour_hourly"
-  | "leak_check_charge"
-  | "refrigerant_per_kg"
-  | "callout_charge"
->;
-export const PRICE_FIELDS: [keyof PriceListRow, string][] = [
-  ["labour_first", "Service: first indoor unit and the outdoor"],
-  ["labour_additional", "Service: each extra indoor unit"],
-  ["labour_hourly", "Labour per hour"],
-  ["leak_check_charge", "F-gas leak check"],
-  ["refrigerant_per_kg", "Refrigerant per kg"],
-  ["callout_charge", "Call-out (first hour)"],
-];
-
-export type MaterialPriceRow = Pick<Row<"material_prices">, "material_id" | "cost" | "sell" | "chargeable">;
-
-export type ClientBillingRow = Pick<
-  Row<"client_billing">,
-  "client_id" | "plan_price" | "plan_billing" | "accounts_name" | "sage_ref"
->;
-
-export type AccountsSettings = Pick<
-  Row<"org_settings">,
-  | "accounts_app"
-  | "vat_registered"
-  | "payment_days"
-  | "xero_account_code"
-  | "xero_tax_type"
-  | "xero_tracking_name"
-  | "xero_tracking_option"
-  | "qb_item"
-  | "qb_tax_code"
-  | "sage_nominal"
-  | "sage_tax_code"
-  | "sage_no_vat_code"
-> & {
-  /** From the invoice counter. */
-  prefix: string;
-  next_number: number;
-};
 const ACCOUNT_COLUMNS =
   "accounts_app, vat_registered, payment_days, xero_account_code, xero_tax_type, xero_tracking_name, xero_tracking_option, qb_item, qb_tax_code, sage_nominal, sage_tax_code, sage_no_vat_code";
 
-export type LineRow = Pick<Row<"invoice_lines">, "id" | "position" | "description" | "qty" | "unit_price">;
-
-/**
- * `pay_token`: The secret part of the invoice's card pay link.
- */
-export type InvoiceRow = Pick<
-  Row<"invoices">,
-  | "id"
-  | "number"
-  | "client_id"
-  | "job_id"
-  | "date"
-  | "due_date"
-  | "reference"
-  | "vat_rate"
-  | "status"
-  | "exported_at"
-  | "auto"
-  | "external_system"
-  | "external_id"
-  | "sync_status"
-  | "sync_error"
-  | "amount_paid"
-  | "paid_at"
-  | "pay_token"
-> & {
-  invoice_lines: LineRow[];
-  clients: { name: string; email?: string } | null;
-  jobs: { id: string; type: string; date: string | null } | null;
-};
-
-const n = (v: unknown) => (v == null || v === "" ? null : Number(v));
-
-export const toLines = (rows: LineRow[]): InvoiceLine[] =>
-  [...rows]
-    .sort((a, b) => a.position - b.position)
-    .map((l) => ({ desc: l.description, qty: Number(l.qty), unit: Number(l.unit_price) }));
-
-export const toInvoice = (r: InvoiceRow): Invoice => ({
-  id: r.id,
-  clientId: r.client_id,
-  jobId: r.job_id ?? "",
-  number: r.number,
-  date: r.date,
-  dueDate: r.due_date ?? r.date,
-  reference: r.reference,
-  lines: toLines(r.invoice_lines ?? []),
-  vat: Number(r.vat_rate) > 0,
-  status: r.status,
-});
-
-export const totals = (r: InvoiceRow) => invoiceTotals(toInvoice(r));
-
-export const toClient = (c: ClientRow, b: ClientBillingRow | null | undefined): Client => ({
-  id: c.id,
-  name: c.name,
-  contactName: c.contact_name,
-  phone: c.phone,
-  email: c.email,
-  billingAddress: c.billing_address,
-  postcode: c.postcode,
-  servicePlan: c.on_service_plan ? "Annual service plan" : "",
-  planBilling: b?.plan_billing ?? "",
-  xeroContactName: b?.accounts_name ?? "",
-  sageRef: b?.sage_ref ?? "",
-});
-
-export const toPriceList = (p: PriceListRow | null): PriceList => ({
-  labourFirst: p?.labour_first ?? "",
-  labourAdditional: p?.labour_additional ?? "",
-  labourHourly: p?.labour_hourly ?? "",
-  leakCheckCharge: p?.leak_check_charge ?? "",
-  refrigerantPerKg: p?.refrigerant_per_kg ?? "",
-  calloutCharge: p?.callout_charge ?? "",
-});
-
-export const toAccountsSettings = (a: AccountsSettings): Settings => ({
-  vatRegistered: a.vat_registered,
-  paymentDays: a.payment_days,
-  accountsApp: a.accounts_app,
-  accountCode: a.xero_account_code,
-  taxType: a.xero_tax_type,
-  trackingName: a.xero_tracking_name,
-  trackingOption: a.xero_tracking_option,
-  qbItem: a.qb_item,
-  qbTaxCode: a.qb_tax_code,
-  sageNominal: a.sage_nominal,
-  sageTaxCode: a.sage_tax_code,
-  sageNoVatCode: a.sage_no_vat_code,
-  invoicePrefix: a.prefix,
-  nextInvoiceNo: a.next_number,
-});
-
-/** Everything pricing a job needs, loaded once for a batch of jobs. */
-export type PricingData = {
-  prices: PriceList;
-  materials: MaterialRow[];
-  materialPrices: MaterialPriceRow[];
-  accounts: AccountsSettings;
-};
-
-/** A completed job's invoice lines, by the domain rules. `ignorePlan` is "Invoice anyway" on a plan visit. */
-export function linesForJob(a: {
-  job: JobRow;
-  record: JobRecord;
-  system: SystemRow;
-  client: ClientRow | null;
-  billing: ClientBillingRow | null;
-  units: UnitRow[];
-  quote: number | null;
-  pricing: PricingData;
-  ignorePlan?: boolean;
-}): InvoiceLine[] {
-  const sys = toDomain(a.system);
-  const client = a.client ? toClient(a.client, a.billing) : undefined;
-  const lc = a.record.leak;
-  const job = {
-    ...toJob(a.job),
-    leakCheck: { performed: !!lc?.performed, addedKg: lc?.added_kg ?? "" },
-    materialsUsed: a.record.used.map(toLine),
-  };
-  const byId = new Map(a.pricing.materials.map((m) => [m.id, m]));
-  const priceById = new Map(a.pricing.materialPrices.map((p) => [p.material_id, p]));
-  return invoiceLines({
-    job,
-    system: sys,
-    client: a.ignorePlan && client ? { ...client, servicePlan: "" } : client,
-    units: a.units.map(toUnit),
-    info: {
-      fgas: fgas({
-        refrigerant: a.system.refrigerant,
-        gwp: a.system.gwp,
-        factoryChargeKg: a.system.factory_charge_kg,
-        addedChargeKg: a.system.added_charge_kg,
-        hermetic: a.system.hermetic,
-        leakDetection: a.system.leak_detection,
-      }),
-    },
-    prices: a.pricing.prices,
-    planPrice: a.billing?.plan_price ?? "",
-    quote: a.quote ?? "",
-    kit: () => [],
-    priceOf: (line) => {
-      const m = byId.get(line.id ?? "");
-      const p = priceById.get(line.id ?? "");
-      return linePrice(
-        m ? { id: m.id, name: m.name } : undefined,
-        line,
-        p ? { cost: p.cost ?? "", sell: p.sell ?? "", chargeable: p.chargeable } : undefined,
-      );
-    },
-  });
-}
-
 export function invoicesApi(sb: Db, orgId: string) {
-  async function accountsCall<T>(body: Record<string, unknown>): Promise<T> {
-    return one({ data: await invoke<T>(sb, "accounts", { ...body, orgId }), error: null });
-  }
   type Upserted = "price_list" | "material_prices" | "client_billing" | "job_quotes";
   /** Adds or replaces this business's row, matched on `key` (with the business). */
   async function upsert<T extends Upserted>(table: T, row: Omit<Insert<T>, "org_id">, key: string) {
@@ -259,6 +47,7 @@ export function invoicesApi(sb: Db, orgId: string) {
   }
 
   const api = {
+    ...accountsLinkApi(sb, orgId),
     orgId,
 
     async priceList(): Promise<PriceListRow | null> {
@@ -585,34 +374,6 @@ export function invoicesApi(sb: Db, orgId: string) {
         return 0;
       }
     },
-
-    /** The live connection to Xero or QuickBooks, if there is one. */
-    async connection(): Promise<AccountsConnection | null> {
-      const { data, error } = await sb.rpc("accounts_connection", { p_org: orgId });
-      fail(error);
-      const c = (data ?? [])[0];
-      return c && (c.system === "xero" || c.system === "quickbooks") ? { ...c, system: c.system } : null;
-    },
-
-    /** Asks the server where to send the owner to approve the connection. */
-    async connectUrl(system: "xero" | "quickbooks"): Promise<string> {
-      const out = await accountsCall<{ url: string }>({
-        action: "connect",
-        system,
-        returnTo: `${appOrigin()}/`,
-      });
-      return out.url;
-    },
-    /**
-     * Finishes a connection this owner started: Xero or Intuit sent them back with a state, and only the owner who
-     * pressed Connect, signed in, can turn it into a connection. Returns "connected" or why it didn't.
-     */
-    async finishConnect(state: string): Promise<string> {
-      return (await accountsCall<{ result: string }>({ action: "finish", state })).result;
-    },
-    disconnect: () => accountsCall<{ ok: boolean }>({ action: "disconnect" }),
-    /** Sends these invoices (and their customers) across, then brings back what's been paid. */
-    sync: (ids: string[]) => accountsCall<SyncResult>({ action: "sync", invoices: ids }),
 
     /** Renews contracts set to renew by themselves and drafts any contract bills that have come round. */
     async billContracts(): Promise<number> {

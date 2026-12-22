@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
-import { calendarUrls } from "../jobs";
+import { calendarUrls } from "../data/team";
 import { fakeSupabase } from "../test/fakeSupabase";
 import { monthStart, weeksOf } from "./Schedule";
 import { inviteLink, inviteMessage } from "./Team";

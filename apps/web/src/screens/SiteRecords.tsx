@@ -1,7 +1,9 @@
 import { formatDate } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
 import { enqueue, enqueuePhotos, sendOrSave } from "../outbox";
-import { SITE_RECORD_KINDS, type Assets, type SiteRecordRow, type UnitRow } from "../assets";
+import { SITE_RECORD_KINDS, type SiteRecordRow } from "../data/siteRecords";
+import { type Assets } from "../data/assets";
+import { type UnitRow } from "../data/units";
 import { Area, Pick, readForm, Text } from "../fields";
 import { shrinkPhoto } from "../photos";
 import { ErrorLine, useAction } from "../useAction";

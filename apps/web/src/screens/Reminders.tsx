@@ -4,9 +4,9 @@
 import { formatDate } from "@airledger/domain";
 import { useState } from "react";
 import type { Business } from "../api";
-import type { Assets } from "../assets";
+import type { Assets } from "../data/assets";
 import { Icon } from "../icons";
-import type { JobsApi } from "../jobs";
+import type { JobsApi } from "../data/jobs";
 import { enqueue, sendOrSave } from "../outbox";
 import type { SmsApi } from "../sms";
 import { loadOverview, reminderMessages, type Overview, type SiteView } from "../overview";

@@ -2,9 +2,9 @@
 // the owners' Subcontractors page (#/subcontractors) with charges to approve and papers running out.
 import { toCsv, formatMoney, londonDay } from "@airledger/domain";
 import { useState } from "react";
-import type { Assets } from "../assets";
+import type { Assets } from "../data/assets";
 import { Area, Text } from "../fields";
-import type { JobsApi } from "../jobs";
+import type { JobsApi } from "../data/jobs";
 import {
   CHARGE_LABEL,
   PAPER_KINDS,

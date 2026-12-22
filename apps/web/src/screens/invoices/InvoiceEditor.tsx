@@ -10,7 +10,8 @@ import {
 import { useState, type FormEvent } from "react";
 import { readForm, Text } from "../../fields";
 import { Icon } from "../../icons";
-import { toLines, totals, type InvoiceRow, type InvoicesApi } from "../../invoices";
+import { toLines, totals, type InvoiceRow } from "../../billing";
+import { type InvoicesApi } from "../../data/invoices";
 import { Loading, PageHead } from "../../ui";
 import { ErrorLine, useAction } from "../../useAction";
 import type { PaymentsApi } from "../../payments";

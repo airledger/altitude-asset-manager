@@ -2,7 +2,7 @@
 import { addDays, formatDate } from "@airledger/domain";
 import { useState, type ReactNode } from "react";
 import { Icon } from "../../icons";
-import type { JobListRow, JobsApi } from "../../jobs";
+import type { JobListRow, JobsApi } from "../../data/jobs";
 import { Empty, Loading, PageHead } from "../../ui";
 import { ErrorLine } from "../../useAction";
 import { go } from "../../nav";

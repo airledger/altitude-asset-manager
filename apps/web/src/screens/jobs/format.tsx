@@ -1,7 +1,7 @@
 // Small pieces every job screen shows: when a job is, how long, and its status.
 import { formatDate } from "@airledger/domain";
 import { Pick } from "../../fields";
-import type { JobRow } from "../../jobs";
+import type { JobRow } from "../../data/jobs";
 import { todayIso } from "../../dates";
 
 export const when = (j: Pick<JobRow, "date" | "time">) =>

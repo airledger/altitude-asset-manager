@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { keys, local } from "../local";
-import { jobsApi } from "../jobs";
+import { jobsApi } from "../data/jobs";
 import { DEALT_WITH, portalApi } from "../portal";
 import { fakeSupabase } from "../test/fakeSupabase";
 

@@ -1,0 +1,144 @@
+/* Account, cylinders, forms and plans. */
+
+/* Your account and deleting things */
+.card.dangerzone {
+  border-color: color-mix(in srgb, var(--red) 35%, var(--line, #e1e8ef));
+}
+.card.dangerzone h2 {
+  color: var(--red);
+}
+ul.plain {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 14px;
+  display: grid;
+  gap: 8px;
+}
+
+/* ---------- cylinder level ---------- */
+.meter {
+  display: block;
+  height: 6px;
+  max-width: 240px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--brand);
+}
+fieldset.plain {
+  display: grid;
+  gap: 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 4px 0 0;
+  padding: 12px 0 0;
+  min-width: 0;
+}
+fieldset.plain legend {
+  font-weight: 600;
+  padding: 0 6px 0 0;
+}
+.busy-list {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+.mapping {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px 16px;
+}
+.mapping label span {
+  font-weight: 500;
+}
+.mapping small {
+  display: block;
+  min-height: 1.2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.problems {
+  max-height: 260px;
+  overflow: auto;
+  font-size: 14px;
+}
+/* Forms and checklists */
+.chip[aria-checked="true"] {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #fff;
+}
+.chip.bad[aria-checked="true"] {
+  background: var(--red);
+  border-color: var(--red);
+}
+.fill {
+  display: grid;
+  gap: 14px;
+}
+.fill .answer legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.form-heading {
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid #e3e9f0;
+  font-family: var(--f-head, inherit);
+}
+.with-unit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.with-unit input {
+  max-width: 10em;
+}
+.form-fields {
+  display: grid;
+  gap: 10px;
+  padding-left: 1.4em;
+}
+.form-fields > li {
+  border: 1px solid #e3e9f0;
+  border-radius: 10px;
+  padding: 10px;
+}
+/* Plans */
+.banner.bad {
+  background: var(--red-l);
+  color: var(--red);
+}
+.plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.plancard {
+  display: grid;
+  gap: 4px;
+  border: 1px solid #d5dee8;
+  border-radius: 12px;
+  padding: 14px;
+  cursor: pointer;
+}
+.plancard.on {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 2px var(--navy) inset;
+}
+.plancard input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.plancard .price {
+  font: 700 18px var(--f-head, inherit);
+}

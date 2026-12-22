@@ -2,7 +2,7 @@
 import { parseScan } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
 import type { Business } from "../api";
-import type { Assets } from "../assets";
+import type { Assets } from "../data/assets";
 import { Icon } from "../icons";
 import { openPrintWindow, stickerSheetHtml } from "../print";
 import { isNative, scanCode } from "../native";

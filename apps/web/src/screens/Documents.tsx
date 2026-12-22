@@ -3,7 +3,9 @@
 // on site before starting a job. PDFs or photos.
 import { formatDate, londonDate, londonStamp } from "@airledger/domain";
 import { useEffect, useRef, useState } from "react";
-import { DOCUMENT_KINDS, type Assets, type DocumentRow, type UnitRow } from "../assets";
+import { DOCUMENT_KINDS, type DocumentRow } from "../data/documents";
+import { type Assets } from "../data/assets";
+import { type UnitRow } from "../data/units";
 import { Icon } from "../icons";
 import { ErrorLine, useAction } from "../useAction";
 import { enqueue, sendOrSave } from "../outbox";

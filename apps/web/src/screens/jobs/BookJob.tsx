@@ -1,9 +1,10 @@
 // Booking a job, or changing a booking.
 import { addDays, JOB_TYPES } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
-import type { Assets, SystemRow } from "../../assets";
+import type { Assets, SystemRow } from "../../data/assets";
 import { Area, Pick, readForm, Text } from "../../fields";
-import type { JobListRow, JobsApi, PersonRow } from "../../jobs";
+import type { JobListRow, JobsApi } from "../../data/jobs";
+import type { PersonRow } from "../../data/team";
 import { Loading } from "../../ui";
 import { ErrorLine, useAction } from "../../useAction";
 import { go } from "../../nav";

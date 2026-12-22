@@ -4,7 +4,7 @@ import { App } from "./App";
 import { readLinkParams } from "./local";
 import { startNative } from "./native";
 import { registerAppCache } from "./offline";
-import "./styles.css";
+import "./styles/index.css";
 
 readLinkParams();
 registerAppCache();
