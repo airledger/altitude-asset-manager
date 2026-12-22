@@ -44,10 +44,10 @@ select throws_ok($$ select public.replace_busy_blocks(gen_random_uuid(), '[]') $
 select throws_ok($$ select * from public.file_purges $$, '42501', null, 'files left to remove aren''t shown to anyone');
 
 -- ---------- calendars ----------
-insert into public.diary_links (id, org_id, url) values
-  ('d0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000000', 'https://calendar.google.com/a');
+insert into public.diary_links (org_id, url) values
+  ('a0000000-0000-0000-0000-000000000000', 'https://calendar.google.com/a');
 reset role;
-update public.diary_links set synced_at = now(), error = 'old';
+update public.diary_links set id = 'd0000000-0000-0000-0000-000000000001', synced_at = now(), error = 'old';
 select public.replace_busy_blocks('d0000000-0000-0000-0000-000000000001',
   '[{"starts_at":"2026-12-22T09:00:00Z","ends_at":"2026-12-22T10:00:00Z","all_day":false,"title":"Dentist"}]');
 select is((select string_agg(title, ',') from public.busy_blocks), 'Busy', 'titles stay private unless shared');
