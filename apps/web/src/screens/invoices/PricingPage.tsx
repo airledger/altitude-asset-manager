@@ -1,9 +1,9 @@
 // The price list, part prices and accounts settings. Owners only.
 import { parseMoney } from "@airledger/domain";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import type { Assets } from "../../data/assets";
 import { Check, Pick, readForm, Text } from "../../fields";
-import { PRICE_FIELDS, type AccountsSettings, type PriceListRow } from "../../billing";
+import { PRICE_FIELDS, type AccountsSettings } from "../../billing";
 import { type InvoicesApi } from "../../data/invoices";
 import type { JobsApi } from "../../data/jobs";
 import { Loading, PageHead } from "../../ui";
@@ -33,20 +33,15 @@ export function PricingPage(p: {
   const act = useAction();
   const [saved, setSaved] = useState("");
   // Stripe's set-up pages send the owner back to /?stripe=back#/pricing.
-  const [stripeCame] = useState(() => {
+  const [stripeCame] = useState(() => new URLSearchParams(window.location.search).get("stripe") ?? "");
+  useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    const came = q.get("stripe") ?? "";
-    if (came) {
-      q.delete("stripe");
-      const rest = q.toString();
-      window.history.replaceState(
-        null,
-        "",
-        window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash,
-      );
-    }
-    return came;
-  });
+    if (!q.has("stripe")) return;
+    q.delete("stripe");
+    const rest = q.toString();
+    const { pathname, hash } = window.location;
+    window.history.replaceState(null, "", pathname + (rest ? `?${rest}` : "") + hash);
+  }, []);
   if (!data.value) return data.error ? <ErrorLine error={data.error} /> : <Loading />;
   const { prices, accounts: a, materials, materialPrices } = data.value;
   const priceOf = new Map(materialPrices.map((m) => [m.material_id, m]));
@@ -56,9 +51,14 @@ export function PricingPage(p: {
     const f = readForm(e.currentTarget);
     setSaved("");
     void act.run(async () => {
-      await p.invoices.savePriceList(
-        Object.fromEntries(PRICE_FIELDS.map(([k]) => [k, f.num(k)])) as unknown as PriceListRow,
-      );
+      await p.invoices.savePriceList({
+        labour_first: f.num("labour_first"),
+        labour_additional: f.num("labour_additional"),
+        labour_hourly: f.num("labour_hourly"),
+        leak_check_charge: f.num("leak_check_charge"),
+        refrigerant_per_kg: f.num("refrigerant_per_kg"),
+        callout_charge: f.num("callout_charge"),
+      });
       setSaved("prices");
     });
   }
@@ -107,14 +107,13 @@ export function PricingPage(p: {
         sell: amount(`sell_${m.id}`, "price", m.name),
         chargeable: f.bool(`charge_${m.id}`),
       }));
-      for (const row of rows) {
-        const m = { id: row.material_id };
-        const old = priceOf.get(m.id);
-        if (old && old.cost === row.cost && old.sell === row.sell && old.chargeable === row.chargeable)
-          continue;
-        if (!old && row.cost == null && row.sell == null && !row.chargeable) continue;
-        await p.invoices.saveMaterialPrice(row);
-      }
+      const edited = rows.filter((row) => {
+        const old = priceOf.get(row.material_id);
+        return old
+          ? old.cost !== row.cost || old.sell !== row.sell || old.chargeable !== row.chargeable
+          : row.cost != null || row.sell != null || row.chargeable;
+      });
+      await p.invoices.saveMaterialPrices(edited);
       setSaved("parts");
       data.reload();
     });

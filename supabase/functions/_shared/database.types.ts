@@ -1943,6 +1943,9 @@ isOneToOne: false
 "can_use_doc":
 { Args: { "p_col": string,"p_org": string }; Returns: boolean
                            },
+"cancel_contract":
+{ Args: { "p_contract": string }; Returns: string[]
+                           },
 "cancel_plan":
 { Args: { "p_org": string }; Returns: undefined
                            },

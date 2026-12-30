@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { contractState, priceText, visitDates } from "../contracts";
+import { contractsApi } from "../contracts";
 import { fakeSupabase } from "../test/fakeSupabase";
 
 const olivia = { id: "u-o", email: "olivia@a.test" };
@@ -145,6 +146,25 @@ describe("contracts on a client", () => {
     fireEvent.click(within(form).getByRole("button", { name: "Save contract" }));
     await waitFor(() => expect(calls.some((c) => c.name === "save_contract")).toBe(true));
     expect(calls.find((c) => c.name === "save_contract")?.args).toMatchObject({ p_systems: ["s1"] });
+  });
+
+  it("renews a contract from the reminder on Home", async () => {
+    window.location.hash = "#/";
+    const calls = app("owner", {
+      contracts: [{ ...contract, end_date: "2020-01-01", clients: { name: "Harbour Dental" } }],
+    });
+    const card = await screen.findByRole("region", { name: "Contracts up for renewal" });
+    expect(within(card).getByText(/ended 1 Jan 2020/)).toBeTruthy();
+    fireEvent.click(within(card).getByRole("button", { name: "Renew" }));
+    await waitFor(() => expect(calls.some((c) => c.name === "renew_contract")).toBe(true));
+    expect(calls.find((c) => c.name === "renew_contract")?.args).toEqual({ p_contract: contract.id });
+  });
+
+  it("cancels in one step, and takes the visits given out off those engineers' calendars", async () => {
+    const { client, calls } = fakeSupabase({ rpc: { cancel_contract: ["j7"] } });
+    await contractsApi(client, "org-a").cancel("k1");
+    expect(calls.map((c) => c.name)).toEqual(["cancel_contract", "fn.job-invite"]);
+    expect(calls[1]?.args).toEqual({ body: { job: "j7" } });
   });
 
   it("shows engineers what's covered and the next visit, but not the price", async () => {

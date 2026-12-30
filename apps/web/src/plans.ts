@@ -108,12 +108,23 @@ export function planState(o: Pick<OrgPlan, "status" | "trial_ends" | "dd_status"
   return { live, daysLeft: o.status === "trial" ? left : null, message };
 }
 
-/** Who to bill this month: paying businesses, monthly ones every month, yearly ones when they're due. */
+const day1 = (month: string) => `${month}-01`;
+
+/** A trial becomes a paying plan if they've picked one and set up the Direct Debit. */
+const joining = (r: PlatformBusiness) =>
+  r.status === "trial" && !!r.chosen_at && (r.dd_status === "requested" || r.dd_status === "active");
+
+/**
+ * Who to bill this month: paying businesses, monthly ones every month, yearly ones when they're due, and trials
+ * that end this month and carry on.
+ */
 export function dueThisMonth(rows: PlatformBusiness[], month: string): PlatformBusiness[] {
   const end = `${month}-31`;
   return rows.filter(
     (r) =>
-      (r.status === "active" || r.status === "past_due" || (r.status === "trial" && r.trial_ends <= end)) &&
+      (r.status === "active" ||
+        r.status === "past_due" ||
+        (joining(r) && r.trial_ends >= day1(month) && r.trial_ends <= end)) &&
       r.dd_status !== "cancelled" &&
       (r.billing === "monthly" || !r.paid_until || r.paid_until <= end),
   );
@@ -122,7 +133,6 @@ export function dueThisMonth(rows: PlatformBusiness[], month: string): PlatformB
 /** This month's invoices as a Xero sales invoice import, one per business. */
 export function billingCsv(rows: PlatformBusiness[], month: string, vat: boolean): string {
   const [y = "", m = ""] = month.split("-");
-  const first = `01/${m}/${y}`;
   const header = [
     "*ContactName",
     "EmailAddress",
@@ -138,15 +148,18 @@ export function billingCsv(rows: PlatformBusiness[], month: string, vat: boolean
     "Currency",
   ];
   const out: Cell[][] = [header];
-  rows.forEach((r, i) => {
+  rows.forEach((r) => {
+    // A trial's first invoice is dated the day it ends, not before.
+    const date = (r.status === "trial" ? r.trial_ends : day1(month)).split("-").reverse().join("/");
     const what = `Air Ledger ${r.plan_name} plan, ${r.billing === "yearly" ? "12 months" : new Date(`${month}-01T12:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}${r.extra_engineers ? `, with ${r.extra_engineers} extra engineer${r.extra_engineers === 1 ? "" : "s"}` : ""}`;
     out.push([
       r.billing_name || r.name,
       r.billing_email || r.owner_email || "",
-      `AL-${y}${m}-${String(i + 1).padStart(3, "0")}`,
+      // From the business's own id, so making the file again gives everyone the same number.
+      `AL-${y}${m}-${r.org_id.slice(0, 8).toUpperCase()}`,
       r.dd_ref ? `Direct Debit ${r.dd_ref}` : "Direct Debit",
-      first,
-      first,
+      date,
+      date,
       what,
       1,
       Number(r.amount).toFixed(2),

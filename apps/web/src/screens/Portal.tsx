@@ -15,6 +15,7 @@ import {
 } from "../portal";
 import { Empty, Frame, Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
+import { useOpen } from "../useOpen";
 import { todayIso } from "../dates";
 import { useLoad } from "../useLoad";
 
@@ -463,20 +464,18 @@ function WithdrawButton(p: { api: PortalApi; id: string; done: () => void }) {
 }
 
 function ReportButton(p: { api: PortalApi; path: string }) {
-  const act = useAction();
+  const opener = useOpen();
   return (
-    <button
-      className="btn"
-      disabled={act.busy}
-      title={act.error || undefined}
-      onClick={() =>
-        void act.run(async () => {
-          window.open(await p.api.reportUrl(p.path), "_blank", "noopener");
-        })
-      }
-    >
-      <Icon name="download" size={18} />
-      PDF
-    </button>
+    <>
+      <button
+        className="btn"
+        disabled={opener.busy}
+        onClick={() => opener.open(() => p.api.reportUrl(p.path))}
+      >
+        <Icon name="download" size={18} />
+        PDF
+      </button>
+      <ErrorLine error={opener.error} />
+    </>
   );
 }

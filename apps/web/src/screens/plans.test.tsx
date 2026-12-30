@@ -140,13 +140,26 @@ describe("plan rules", () => {
       b({ org_id: "o2", name: "Yearly paid", billing: "yearly", paid_until: "2027-06-30" }),
       b({ org_id: "o3", name: "Free one", status: "free" }),
       b({ org_id: "o4", name: "Trial ending", status: "trial", trial_ends: "2026-12-10" }),
+      b({ org_id: "o5", name: "Never chose", status: "trial", trial_ends: "2026-12-10", chosen_at: null }),
+      b({
+        org_id: "o6",
+        name: "No Direct Debit",
+        status: "trial",
+        trial_ends: "2026-12-10",
+        dd_status: "none",
+      }),
+      b({ org_id: "o7", name: "Ended in September", status: "trial", trial_ends: "2026-09-10" }),
     ];
     const due = dueThisMonth(rows, "2026-12");
     expect(due.map((r) => r.name)).toEqual(["Cool Co", "Trial ending"]);
     const csv = billingCsv(due, "2026-12", false).split("\r\n");
     expect(csv[1]).toBe(
-      'Cool Co Ltd,accounts@cool.test,AL-202612-001,Direct Debit ADF-1,01/12/2026,01/12/2026,"Air Ledger Starter plan, December 2026, with 1 extra engineer",1,38.00,200,No VAT,GBP',
+      'Cool Co Ltd,accounts@cool.test,AL-202612-ORG-A,Direct Debit ADF-1,01/12/2026,01/12/2026,"Air Ledger Starter plan, December 2026, with 1 extra engineer",1,38.00,200,No VAT,GBP',
     );
+    // A trial's first invoice is dated the day it ends.
+    expect(csv[2]).toContain(",AL-202612-O4,Direct Debit ADF-1,10/12/2026,10/12/2026,");
+    // Made again without the first business, nobody's number moves.
+    expect(billingCsv(due.slice(1), "2026-12", false).split("\r\n")[1]).toBe(csv[2]);
   });
 });
 

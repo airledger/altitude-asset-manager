@@ -20,6 +20,7 @@ import { Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
 import { todayIso } from "../dates";
 import { useLoad } from "../useLoad";
+import { useOpen } from "../useOpen";
 import { download } from "../files";
 
 /** A subcontractor's answer to a job sent to them. */
@@ -115,7 +116,7 @@ export function SubChargeCard(p: {
   const [why, setWhy] = useState("");
   const act = useAction();
   const c = charge.value;
-  if (charge.value === undefined) return null;
+  if (charge.value === undefined) return charge.error ? <ErrorLine error={charge.error} /> : null;
   if (p.owner && !c)
     return (
       <section className="card" aria-label="Subcontractor's charge">
@@ -161,7 +162,7 @@ export function SubChargeCard(p: {
               disabled={act.busy}
               onClick={() =>
                 void act.run(async () => {
-                  await p.subs.decide(c.id, true);
+                  await p.subs.decide(c, true);
                   charge.reload();
                 })
               }
@@ -174,7 +175,7 @@ export function SubChargeCard(p: {
               disabled={act.busy || !why.trim()}
               onClick={() =>
                 void act.run(async () => {
-                  await p.subs.decide(c.id, false, why);
+                  await p.subs.decide(c, false, why);
                   setWhy("");
                   charge.reload();
                 })
@@ -276,7 +277,7 @@ function PaperList(p: {
   error?: string | undefined;
   who: boolean;
 }) {
-  const act = useAction();
+  const opener = useOpen();
   const today = todayIso();
   if (p.error) return <ErrorLine error={p.error} />;
   if (!p.papers) return <Loading />;
@@ -284,7 +285,7 @@ function PaperList(p: {
   const soon = new Set(expiringPapers(p.papers, today).map((x) => x.id));
   return (
     <>
-      <ErrorLine error={act.error} />
+      <ErrorLine error={opener.error} />
       <ul className="rows">
         {p.papers.map((d) => (
           <li key={d.id} className="item">
@@ -301,12 +302,8 @@ function PaperList(p: {
             <button
               type="button"
               className="btn"
-              disabled={act.busy}
-              onClick={() =>
-                void act.run(async () => {
-                  window.open(await p.assets.documentUrl(d.file_id), "_blank", "noopener");
-                })
-              }
+              disabled={opener.busy}
+              onClick={() => opener.open(() => p.assets.documentUrl(d.file_id))}
             >
               Open
             </button>

@@ -23,7 +23,10 @@ const STATUSES: PlanStatus[] = ["trial", "active", "past_due", "cancelled", "fre
 
 /** Air Ledger Ltd only: every business, this month's billing, and how sign-up works. */
 export function PlatformPage({ plans }: { plans: PlansApi }) {
-  const data = useLoad(() => Promise.all([plans.businesses(), plans.settings(), plans.plans()]), [plans]);
+  const data = useLoad(async () => {
+    if (!(await plans.isAdmin())) throw new Error("This page is only for Air Ledger's own team.");
+    return Promise.all([plans.businesses(), plans.settings(), plans.plans()]);
+  }, [plans]);
   const [rows, settings, list] = data.value ?? [];
   const [month, setMonth] = useState(todayIso().slice(0, 7));
   const [editing, setEditing] = useState<string | null>(null);
@@ -61,7 +64,9 @@ export function PlatformPage({ plans }: { plans: PlansApi }) {
             </p>
             <p className="note">
               Import the file into Xero (Business → Invoices → Import), approve the invoices, and Adfin
-              collects them by Direct Debit. Paying businesses, and trials that end this month, are included.
+              collects them by Direct Debit. Paying businesses are included, and trials that end this month if
+              they've chosen a plan and set up the Direct Debit. Change a trial to Active once it's paying, or
+              it won't be billed the month after.
             </p>
             <button
               type="button"
@@ -353,15 +358,15 @@ function PlansEditor(p: { plans: PlansApi; list: Plan[]; saved: () => void }) {
             </label>
             <label>
               Monthly (£)
-              <input name="monthly" type="number" step="0.01" min={0} defaultValue={x.monthly} />
+              <input name="monthly" type="number" step="0.01" min={0} required defaultValue={x.monthly} />
             </label>
             <label>
               Yearly (£)
-              <input name="yearly" type="number" step="0.01" min={0} defaultValue={x.yearly} />
+              <input name="yearly" type="number" step="0.01" min={0} required defaultValue={x.yearly} />
             </label>
             <label>
               Engineers included
-              <input name="engineers" type="number" min={1} defaultValue={x.engineers} />
+              <input name="engineers" type="number" min={1} required defaultValue={x.engineers} />
             </label>
             <label>
               Assets included (blank: unlimited)
@@ -374,6 +379,7 @@ function PlansEditor(p: { plans: PlansApi; list: Plan[]; saved: () => void }) {
                 type="number"
                 step="0.01"
                 min={0}
+                required
                 defaultValue={x.extra_engineer}
               />
             </label>

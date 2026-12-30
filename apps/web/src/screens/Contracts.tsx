@@ -146,7 +146,7 @@ export function ContractsCard(p: {
                       )
                         return;
                       void act.run(async () => {
-                        await p.contracts.cancel(c.id, today);
+                        await p.contracts.cancel(c.id);
                         setSaid("Contract cancelled.");
                         data.reload();
                       });

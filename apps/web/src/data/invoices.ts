@@ -35,7 +35,7 @@ const ACCOUNT_COLUMNS =
   "accounts_app, vat_registered, payment_days, xero_account_code, xero_tax_type, xero_tracking_name, xero_tracking_option, qb_item, qb_tax_code, sage_nominal, sage_tax_code, sage_no_vat_code";
 
 export function invoicesApi(sb: Db, orgId: string) {
-  type Upserted = "price_list" | "material_prices" | "client_billing" | "job_quotes";
+  type Upserted = "price_list" | "client_billing" | "job_quotes";
   /** Adds or replaces this business's row, matched on `key` (with the business). */
   async function upsert<T extends Upserted>(table: T, row: Omit<Insert<T>, "org_id">, key: string) {
     // postgrest-js can't type a query on a table chosen by a type parameter, so it's typed as one of them here;
@@ -67,7 +67,15 @@ export function invoicesApi(sb: Db, orgId: string) {
           .range(from, to),
       );
     },
-    saveMaterialPrice: (row: MaterialPriceRow) => upsert("material_prices", { ...row }, "material_id"),
+    /** All of them or none, in one request. */
+    async saveMaterialPrices(list: MaterialPriceRow[]): Promise<void> {
+      if (!list.length) return;
+      const { error } = await sb.from("material_prices").upsert(
+        list.map((row) => ({ ...row, org_id: orgId })),
+        { onConflict: "material_id" },
+      );
+      fail(error);
+    },
 
     async clientBilling(clientId: string): Promise<ClientBillingRow | null> {
       const { data, error } = await sb
@@ -78,12 +86,13 @@ export function invoicesApi(sb: Db, orgId: string) {
       fail(error);
       return data ?? null;
     },
-    async allClientBilling(): Promise<ClientBillingRow[]> {
+    async billingFor(clientIds: string[]): Promise<ClientBillingRow[]> {
       return all((from, to) =>
         sb
           .from("client_billing")
           .select("client_id, plan_price, plan_billing, accounts_name, sage_ref")
           .eq("org_id", orgId)
+          .in("client_id", clientIds)
           .order("client_id")
           .range(from, to),
       );
@@ -386,10 +395,7 @@ export function invoicesApi(sb: Db, orgId: string) {
     async exportCsv(list: InvoiceRow[]): Promise<{ csv: string; app: AccountsApp }> {
       const accounts = await api.accounts();
       const ids = [...new Set(list.map((i) => i.client_id))];
-      const [cl, bl] = await Promise.all([
-        sb.from("clients").select("*").in("id", ids),
-        api.allClientBilling(),
-      ]);
+      const [cl, bl] = await Promise.all([sb.from("clients").select("*").in("id", ids), api.billingFor(ids)]);
       fail(cl.error);
       const billing = new Map(bl.map((b) => [b.client_id, b]));
       const clients = new Map((cl.data ?? []).map((c) => [c.id, toClient(c, billing.get(c.id))]));

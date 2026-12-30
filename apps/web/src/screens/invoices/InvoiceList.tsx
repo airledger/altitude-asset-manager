@@ -20,8 +20,9 @@ const FILTERS = { draft: "To export", exported: "Exported", all: "All" } as cons
 type Filter = keyof typeof FILTERS;
 
 export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: URLSearchParams }) {
-  const filter: Filter =
-    (p.query.get("show") as Filter) in FILTERS ? (p.query.get("show") as Filter) : "draft";
+  const filter: Filter = Object.hasOwn(FILTERS, p.query.get("show") ?? "")
+    ? (p.query.get("show") as Filter)
+    : "draft";
   // Draft any completed jobs first, then load the list.
   const data = useLoad(async () => {
     // Contract billing or drafting going wrong is reported, never in place of the invoice list (review B17).
@@ -70,11 +71,12 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
   function exportNow() {
     void act.run(async () => {
       const { csv, app: a } = await p.invoices.exportCsv(batch);
-      download(new Blob([csv], { type: "text/csv" }), `invoices-${a}-${todayIso()}.csv`);
+      // Marked first: if that fails there's no file, so the same invoices can't go into the accounts twice.
       await p.invoices.setExported(
         batch.map((i) => i.id),
         true,
       );
+      download(new Blob([csv], { type: "text/csv" }), `invoices-${a}-${todayIso()}.csv`);
       setPicked(new Set());
       data.reload();
     });
@@ -177,8 +179,8 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
                     Export {batch.length} to {app}
                   </button>
                   <span className="note">
-                    {chosen.length ? "The ones ticked." : "All waiting."} They're marked exported once
-                    downloaded.
+                    {chosen.length ? "The ones ticked." : "All waiting."} They're marked exported at the same
+                    time.
                   </span>
                 </div>
               ))}

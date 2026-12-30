@@ -112,7 +112,7 @@ Let `covered` = client is on a service plan **and** the job is a service type or
 
 Unit prices are rounded to pence. Totals: net = Σ round(qty × unit); VAT = round(net × 0.2) if VAT registered; gross = net + VAT.
 
-If there are no lines, the job is marked **Covered by service plan** and no invoice is made. Otherwise a draft invoice gets the next number, date today, due date + paymentDays, reference `<job type> <site postcode>`.
+If there are no lines, the job is marked **Covered by service plan** and no invoice is made. Otherwise a draft invoice gets the next number, the job's date (today if it has none), due date + paymentDays, reference `<job type> <site postcode>`.
 
 ### Service report
 - Reference `SR-YYMMDD-XXXX` (installs `CR-`), revision starts at 1; re-issuing keeps the reference and adds a revision.
