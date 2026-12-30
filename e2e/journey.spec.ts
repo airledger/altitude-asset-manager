@@ -48,8 +48,8 @@ const idFrom = (page: Page, kind: string) => {
 
 test("a business's week in Air Ledger", async ({ page, browser }, info) => {
   test.skip(
-    !PW || !process.env.E2E_OWNER || !ENGINEER,
-    "E2E_PASSWORD, E2E_OWNER and E2E_ENGINEER are needed",
+    !PW || !process.env.E2E_OWNER || !ENGINEER || !CUSTOMER,
+    "E2E_PASSWORD, E2E_OWNER, E2E_ENGINEER and E2E_CUSTOMER are needed",
   );
   const phone = info.project.name === "iphone";
   const OWNER = ownerFor(info.project.name);
@@ -174,7 +174,10 @@ test("a business's week in Air Ledger", async ({ page, browser }, info) => {
   await step("Book a service for the engineer (they're emailed a calendar invite)", async () => {
     await open(page, `#/job/new?system=${systemId}`);
     await page.locator('select[name="engineer_id"]').selectOption({ label: "Eddie Engineer" });
-    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    // The date in the UK, as the app shows it.
+    const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString("en-CA", {
+      timeZone: "Europe/London",
+    });
     await page.getByLabel("Date", { exact: true }).fill(tomorrow);
     await page.getByLabel("Time (optional)", { exact: true }).fill("09:30");
     const invited = page.waitForResponse((r) => r.url().includes("/functions/v1/job-invite"));
@@ -220,11 +223,16 @@ test("a business's week in Air Ledger", async ({ page, browser }, info) => {
     const card = page.locator("section", { has: page.getByRole("heading", { name: "Text the customer" }) });
     // The message box is labelled "Message"; its accessible name also includes the text inside it.
     await expect(card.locator("textarea")).toHaveValue(/^Hi Pat, it's .* on my way/);
+    const answered = page.waitForResponse(
+      (r) => r.url().includes("/functions/v1/send-sms") && r.request().method() === "POST",
+    );
     await page.getByRole("button", { name: /Send “On my way”/ }).click();
-    // Until the business's text account is set up the server says so; after that, the drama number is refused.
-    await expect(page.getByText(/aren't set up yet|Sent to|didn't take/).first()).toBeVisible({
-      timeout: 30_000,
-    });
+    // The number is one kept for TV drama, so it's never sent: 503 until a text account is set up, then 502 when
+    // the text service refuses it. The page has to show the server's own words either way.
+    const res = await answered;
+    expect([502, 503]).toContain(res.status());
+    const { error } = (await res.json()) as { error: string };
+    await expect(page.getByText(error).first()).toBeVisible({ timeout: 30_000 });
   });
 
   await step("Add a refrigerant cylinder", async () => {

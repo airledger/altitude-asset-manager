@@ -1,7 +1,7 @@
 -- Late card payments after disconnecting Stripe, busy times swapped and cleared, and files left to remove.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(18);
+select plan(20);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'olivia@a.test'),
@@ -39,7 +39,7 @@ select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 set local role authenticated;
 select is((select count(*)::int from public.payment_status('a0000000-0000-0000-0000-000000000000')), 0,
   'the owner sees card payments as not connected');
-select throws_ok($$ select public.replace_busy_blocks(gen_random_uuid(), '[]') $$, '42501', null,
+select throws_ok($$ select public.replace_busy_blocks(gen_random_uuid(), now(), '[]') $$, '42501', null,
   'busy times can''t be swapped from the app');
 select throws_ok($$ select * from public.file_purges $$, '42501', null, 'files left to remove aren''t shown to anyone');
 
@@ -47,21 +47,24 @@ select throws_ok($$ select * from public.file_purges $$, '42501', null, 'files l
 insert into public.diary_links (org_id, url) values
   ('a0000000-0000-0000-0000-000000000000', 'https://calendar.google.com/a');
 reset role;
-update public.diary_links set id = 'd0000000-0000-0000-0000-000000000001', synced_at = now(), error = 'old';
-select public.replace_busy_blocks('d0000000-0000-0000-0000-000000000001',
+update public.diary_links set id = 'd0000000-0000-0000-0000-000000000001', claimed_at = now(), error = 'old';
+select public.replace_busy_blocks('d0000000-0000-0000-0000-000000000001', now(),
   '[{"starts_at":"2026-12-22T09:00:00Z","ends_at":"2026-12-22T10:00:00Z","all_day":false,"title":"Dentist"}]');
 select is((select string_agg(title, ',') from public.busy_blocks), 'Busy', 'titles stay private unless shared');
 select is((select error from public.diary_links), '', 'a good read clears the last error');
-select throws_ok($$ select public.replace_busy_blocks('d0000000-0000-0000-0000-000000000001',
+select ok((select synced_at >= claimed_at from public.diary_links), 'and says when it was read');
+select public.replace_busy_blocks('d0000000-0000-0000-0000-000000000001', now() - interval '1 minute', '[]');
+select is((select count(*)::int from public.busy_blocks), 1, 'a read that was overtaken by a newer one is dropped');
+select throws_ok($$ select public.replace_busy_blocks('d0000000-0000-0000-0000-000000000001', now(),
   '[{"starts_at":"2026-12-22T09:00:00Z","ends_at":"2026-12-22T08:00:00Z","all_day":false,"title":"x"}]') $$,
   '23514', null, 'a bad entry is refused');
 select is((select count(*)::int from public.busy_blocks), 1, 'and the times already saved are kept');
-select lives_ok($$ select public.replace_busy_blocks(gen_random_uuid(), '[]') $$, 'a calendar disconnected mid-read is skipped');
+select lives_ok($$ select public.replace_busy_blocks(gen_random_uuid(), now(), '[]') $$, 'a calendar disconnected mid-read is skipped');
 
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000a');
 set local role authenticated;
 update public.diary_links set show_titles = true;
-select is((select synced_at from public.diary_links), null, 'a changed calendar is read again straight away');
+select is((select coalesce(synced_at, claimed_at) from public.diary_links), null, 'a changed calendar is read again straight away');
 delete from public.diary_links;
 reset role;
 select is((select count(*)::int from public.busy_blocks), 0, 'disconnecting a calendar clears its busy times');

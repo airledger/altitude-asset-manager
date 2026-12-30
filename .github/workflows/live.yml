@@ -5,7 +5,8 @@ name: Update the live app
 # - database: applies new migrations to the live Supabase project and deploys its server functions.
 # - site: builds the app against the live project and publishes it to GitHub Pages (needs Settings → Pages →
 #   Source set to "GitHub Actions", which replaces the old app served from the repository's root).
-# Needs repository secrets SUPABASE_ACCESS_TOKEN and SUPABASE_PROD_DB_PASSWORD. Server function secrets (Resend,
+# Needs secrets SUPABASE_PROD_ACCESS_TOKEN (made in the Supabase login that owns the live project; beta's
+# SUPABASE_ACCESS_TOKEN belongs to another login and can't see it) and SUPABASE_PROD_DB_PASSWORD. Server function secrets (Resend,
 # Twilio, Xero, QuickBooks, Stripe) are set in the live project's dashboard, never here.
 on:
   workflow_dispatch:
@@ -53,13 +54,16 @@ jobs:
         with:
           version: 2.122.0
       - env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_PROD_DB_PASSWORD }}
         run: |
+          for v in SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
+            [ -n "${!v}" ] || { echo "::error::Missing the live project's secret for $v (see the top of live.yml)"; exit 1; }
+          done
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
           supabase db push --include-all
       - env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_PROD_ACCESS_TOKEN }}
         run: |
           supabase functions deploy send-report --project-ref "$SUPABASE_PROJECT_REF" --use-api
           supabase functions deploy delete-account --project-ref "$SUPABASE_PROJECT_REF" --use-api

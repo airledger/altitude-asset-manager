@@ -93,8 +93,6 @@ export function diaryApi(sb: Db, orgId: string) {
     },
     async disconnect(id: string): Promise<void> {
       changed(await sb.from("diary_links").delete().eq("id", id).eq("org_id", orgId).select("id"));
-      // Clears the busy times the sync saved for this person.
-      await this.sync({ mine: true }).catch(() => undefined);
     },
     async status(): Promise<DiaryStatus[]> {
       const { data, error } = await sb.rpc("diary_status", { p_org: orgId });

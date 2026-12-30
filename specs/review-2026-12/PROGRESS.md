@@ -108,7 +108,12 @@ StickerOrders, nearestBooked) are not done: take them in the findings pass below
 (form offered before the team had loaded); fixed in the next PR.
 
 Findings pass: one area at a time. Each finding in an area file gets a **Status:** line when it is done or decided.
-- functions.md: all 24 have a status (#87, claude/findings-functions).
-- To do: database, money, jobs, reports, assets, ops, shell, domain.
+- functions.md: all 24 have a status (#87, merged 2026-12-22, 8dea0c5).
+  The end-to-end test then failed on desktop: #87's calendar claim marked a new calendar as read when the read
+  started, so connecting while the Schedule was refreshing showed nothing. Fixed in #88 (claimed_at / synced_at,
+  calendar-sync/wait.ts).
+- database.md: all 31 have a status (#88, claude/findings-database). Before going live: add the
+  SUPABASE_PROD_ACCESS_TOKEN secret and make the `production` environment on GitHub (see live.yml).
+- To do: money, jobs, reports, assets, ops, shell, domain.
 Then PR 5 (lint, missing tests), PR 6 (performance, offline), PR 7 (specs match code), Codex handover.
 Lewis confirmed 2026-12-22: Codex checks the whole app at the end, before any live update.

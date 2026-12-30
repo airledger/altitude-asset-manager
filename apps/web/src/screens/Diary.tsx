@@ -6,10 +6,10 @@ import type { PersonRow } from "../data/team";
 import { ErrorLine, useAction } from "../useAction";
 import { useLoad } from "../useLoad";
 
-const ago = (t: string | null) => {
+const read = (t: string | null) => {
   if (!t) return "not read yet";
   const min = Math.round((Date.now() - Date.parse(t)) / 60_000);
-  return min < 1 ? "just now" : min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`;
+  return `updated ${min < 1 ? "just now" : min < 60 ? `${min} min ago` : `${Math.round(min / 60)} h ago`}`;
 };
 
 export function DiaryCard(p: {
@@ -68,7 +68,7 @@ export function DiaryCard(p: {
       {mine.value === undefined ? null : link && !editing ? (
         <>
           <p>
-            <b>{diaryProvider(link.url)}</b> connected · updated {ago(link.synced_at)}
+            <b>{diaryProvider(link.url)}</b> connected · {read(link.synced_at)}
             {link.show_titles ? " · the team sees what each entry is called" : " · the team just sees “Busy”"}
           </p>
           {link.error && <p className="banner">{link.error}</p>}
@@ -139,8 +139,7 @@ export function DiaryCard(p: {
           <ul className="plain">
             {others.map((s) => (
               <li key={s.user_id}>
-                {s.person?.name || s.person?.email}:{" "}
-                {s.error ? `problem: ${s.error}` : `updated ${ago(s.synced_at)}`}
+                {s.person?.name || s.person?.email}: {s.error ? `problem: ${s.error}` : read(s.synced_at)}
               </li>
             ))}
           </ul>

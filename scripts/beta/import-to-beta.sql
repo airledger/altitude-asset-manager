@@ -26,6 +26,8 @@ update auth.users set
   reauthentication_token = coalesce(reauthentication_token, '');
 \copy auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at) from 'identities.csv' with (format csv, header);
 \copy public.orgs (id, name, slug, logo_url, created_by, created_at) from 'orgs.csv' with (format csv, header);
+-- Adding a business starts its 14-day trial; copied ones are left free, as the live app's are when paid plans arrive.
+update public.org_plans set status = 'free';
 \copy public.members (org_id, user_id, email, role, created_at) from 'members.csv' with (format csv, header);
 \copy public.platform_admins (user_id) from 'platform_admins.csv' with (format csv, header);
 create temp table platform_in (require_invite boolean, legacy_org uuid);
