@@ -20,8 +20,18 @@ export function JobBillingCard(p: { invoices: InvoicesApi; jobs: JobsApi; job: J
   }, [p.invoices, j.id, j.billing]);
   const act = useAction();
   const install = j.type === "Installation" || j.type === "Commissioning";
-  if (!data.value) return null;
+  if (!data.value) return data.error ? <ErrorLine error={data.error} /> : null;
   const { inv, quote } = data.value;
+  const draft = (ignorePlan: boolean) =>
+    void act.run(async () => {
+      const id = await p.invoices.draftJob(j, (id) => p.jobs.record(id), todayIso(), {
+        pricing: await p.invoices.pricing(),
+        auto: false,
+        ignorePlan,
+      });
+      if (!id) throw new Error("Nothing on this job has a price yet. Set your prices first.");
+      go(`#/invoice/${id}`);
+    });
   return (
     <section className="card">
       <h2>Invoice</h2>
@@ -39,22 +49,16 @@ export function JobBillingCard(p: { invoices: InvoicesApi; jobs: JobsApi; job: J
       ) : j.billing === "plan" ? (
         <div className="row spread">
           <span className="note">Covered by the client's service plan.</span>
-          <button
-            className="btn"
-            disabled={act.busy}
-            onClick={() =>
-              void act.run(async () => {
-                const id = await p.invoices.draftJob(j, (id) => p.jobs.record(id), todayIso(), {
-                  pricing: await p.invoices.pricing(),
-                  auto: false,
-                  ignorePlan: true,
-                });
-                if (!id) throw new Error("Nothing on this job has a price yet. Set your prices first.");
-                go(`#/invoice/${id}`);
-              })
-            }
-          >
+          <button className="btn" disabled={act.busy} onClick={() => draft(true)}>
             Invoice anyway
+          </button>
+        </div>
+      ) : j.status === "completed" && j.billing !== "pending" ? (
+        // Its invoice was deleted, or it was brought in already finished: it isn't drafted again by itself.
+        <div className="row spread">
+          <span className="note">No invoice for this job.</span>
+          <button className="btn" disabled={act.busy} onClick={() => draft(false)}>
+            Draft an invoice
           </button>
         </div>
       ) : j.status === "completed" ? (
@@ -88,7 +92,7 @@ export function ClientBillingCard(p: { invoices: InvoicesApi; clientId: string }
   const data = useLoad(() => p.invoices.clientBilling(p.clientId), [p.invoices, p.clientId]);
   const [saved, setSaved] = useState(false);
   const act = useAction();
-  if (data.value === undefined) return null;
+  if (data.value === undefined) return data.error ? <ErrorLine error={data.error} /> : null;
   const b = data.value;
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

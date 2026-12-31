@@ -8,7 +8,11 @@ export function useLoad<T>(load: () => Promise<T>, deps: unknown[]) {
   useEffect(() => {
     let live = true;
     load().then(
-      (v) => live && setValue(v),
+      (v) => {
+        if (!live) return;
+        setValue(v);
+        setError("");
+      },
       (e: Error) => live && setError(e.message),
     );
     return () => {

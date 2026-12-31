@@ -112,8 +112,9 @@ Findings pass: one area at a time. Each finding in an area file gets a **Status:
   The end-to-end test then failed on desktop: #87's calendar claim marked a new calendar as read when the read
   started, so connecting while the Schedule was refreshing showed nothing. Fixed in #88 (claimed_at / synced_at,
   calendar-sync/wait.ts).
-- database.md: all 31 have a status (#88, claude/findings-database). Before going live: add the
+- database.md: all 31 have a status (#88, merged 2026-12-30, 29f751e). Before going live: add the
   SUPABASE_PROD_ACCESS_TOKEN secret and make the `production` environment on GitHub (see live.yml).
-- To do: money, jobs, reports, assets, ops, shell, domain.
+- money.md: all 22 have a status (claude/findings-money).
+- To do: jobs, reports, assets, ops, shell, domain.
 Then PR 5 (lint, missing tests), PR 6 (performance, offline), PR 7 (specs match code), Codex handover.
 Lewis confirmed 2026-12-22: Codex checks the whole app at the end, before any live update.

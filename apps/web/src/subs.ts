@@ -2,7 +2,7 @@
 // sure of it), accept or decline them, send their charge once a job is done, and keep their insurance and
 // certificates on file. Owners approve charges and see whose papers are running out.
 import type { Db, Row } from "./supabase";
-import { all, changed, fail, one } from "./db";
+import { all, changed, fail, one, rows } from "./db";
 import { formatDate } from "@airledger/domain";
 
 export type ChargeStatus = "submitted" | "approved" | "rejected";
@@ -156,16 +156,23 @@ export function subsApi(sb: Db, orgId: string) {
               .select("id"),
       );
     },
-    /** Owners: approve, or turn down with a reason. */
-    async decide(id: string, approve: boolean, reply = ""): Promise<void> {
-      changed(
+    /**
+     * Owners: approve, or turn down with a reason. Only the charge as it was shown: a subcontractor can change
+     * theirs until it's approved, so a new amount has to be seen first.
+     */
+    async decide(shown: Pick<SubCharge, "id" | "amount">, approve: boolean, reply = ""): Promise<void> {
+      const done = rows(
         await sb
           .from("sub_charges")
           .update({ status: approve ? "approved" : "rejected", reply: reply.trim() })
-          .eq("id", id)
+          .eq("id", shown.id)
           .eq("org_id", orgId)
+          .eq("status", "submitted")
+          .eq("amount", shown.amount)
           .select("id"),
       );
+      if (!done.length)
+        throw new Error("This charge has changed since you opened it. Reload the page and check it again.");
     },
     /** Owners: every charge, newest first. */
     async charges(): Promise<SubChargeRow[]> {
@@ -201,6 +208,15 @@ export function subsApi(sb: Db, orgId: string) {
         .from("photos")
         .upload(path, file, { contentType: file.type || "application/octet-stream" });
       fail(up.error);
+      // If a later step fails, take back what was stored so nothing is left that no screen shows. The first
+      // error is the one to report, so a failure here is ignored.
+      const undo = async (fileId?: string) => {
+        if (fileId) await sb.from("files").delete().eq("id", fileId).eq("org_id", orgId);
+        await sb.storage
+          .from("photos")
+          .remove([path])
+          .catch(() => undefined);
+      };
       const f = await sb
         .from("files")
         .insert({
@@ -213,16 +229,19 @@ export function subsApi(sb: Db, orgId: string) {
         })
         .select("id")
         .single();
+      if (f.error) await undo();
       fail(f.error);
+      const fileId = one(f).id;
       const { error } = await sb.from("documents").insert({
         org_id: orgId,
         person_id: personId,
         system_id: null,
         kind,
         name: name.trim() || file.name.trim() || PAPER_KINDS[kind],
-        file_id: one(f).id,
+        file_id: fileId,
         expires_on: expires || null,
       });
+      if (error) await undo(fileId);
       fail(error);
     },
   };

@@ -260,6 +260,36 @@ describe("invoices", () => {
     ]);
   });
 
+  it("won't drop a priced line that has no description", async () => {
+    window.location.hash = "#/invoice/i1";
+    const calls = app("owner", { jobs: [] });
+    fireEvent.click(await screen.findByRole("button", { name: "Add a line" }));
+    fireEvent.change(screen.getByLabelText("Line 3 unit price"), { target: { value: "45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Say what line 3 is for, or remove it.")).toBeTruthy();
+    expect(calls.some((c) => c.name === "save_invoice")).toBe(false);
+  });
+
+  it("a job whose invoice was deleted says so, and can be invoiced again", async () => {
+    window.location.hash = "#/job/j1";
+    const calls = app("owner", {
+      jobs: [
+        {
+          ...job,
+          billing: "charged",
+          systems: { ...system, clients: { name: "Harbour Dental" } },
+          job_leak_checks: null,
+        },
+      ],
+      invoices: [],
+    });
+    expect(await screen.findByText("No invoice for this job.")).toBeTruthy();
+    expect(screen.queryByText(/Waiting to be invoiced/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Draft an invoice" }));
+    await waitFor(() => expect(window.location.hash).toBe("#/invoice/i-new"));
+    expect(calls.some((c) => c.name === "create_invoice")).toBe(true);
+  });
+
   it("keeps invoices from engineers", async () => {
     window.location.hash = "#/invoices";
     const calls = app("member");
@@ -360,6 +390,55 @@ describe("deleting an invoice", () => {
       { job: "Annual service, 3 Nov 2026", reason: "Install not found" },
       { job: "Repair, 4 Nov 2026", reason: "Client not found" },
     ]);
+  });
+
+  it("marks a job covered by the plan when there's nothing to charge", async () => {
+    const { client: db, calls } = fakeSupabase({
+      tables: {
+        jobs: [job],
+        systems: [system],
+        clients: [{ ...client, on_service_plan: true }],
+        units,
+        client_billing: [{ client_id: "c1", plan_price: null, plan_billing: "separate" }],
+        org_settings: [{ accounts_app: "xero", vat_registered: true, payment_days: 14 }],
+      },
+    });
+    const made = await invoicesApi(db, "org-a").draftPending(
+      () => Promise.resolve({ ...record, used: [] } as never),
+      "2026-11-04",
+    );
+    expect(made).toEqual({ drafted: 0, covered: 1, failed: [] });
+    expect(calls.find((c) => c.name === "jobs.update")?.args).toEqual([{ billing: "plan" }]);
+    expect(calls.some((c) => c.name === "create_invoice")).toBe(false);
+  });
+
+  it("gives no file if the invoices can't be marked exported, so they can't go across twice", async () => {
+    window.location.hash = "#/invoices";
+    const fake = fakeSupabase({
+      signedInAs: olivia,
+      noRows: ["invoices.update"],
+      tables: {
+        members: [membership("owner")],
+        org_settings: [{ accounts_app: "xero", vat_registered: true, payment_days: 14 }],
+        clients: [client],
+        invoices: [invoice],
+      },
+    });
+    render(<App client={fake.client} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Export 1 to Xero" }));
+    expect(await screen.findByText(/That wasn't saved/)).toBeTruthy();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("saves changed part prices in one request", async () => {
+    const { client, calls } = fakeSupabase({});
+    await invoicesApi(client, "org-a").saveMaterialPrices([
+      { material_id: "m1", cost: 1, sell: 2, chargeable: true },
+      { material_id: "m2", cost: null, sell: 3, chargeable: false },
+    ]);
+    const sent = calls.filter((c) => c.name === "material_prices.upsert");
+    expect(sent).toHaveLength(1);
+    expect((sent[0]?.args as unknown[])[0]).toHaveLength(2);
   });
 
   it("explains that an invoice paid by card can't be deleted", async () => {

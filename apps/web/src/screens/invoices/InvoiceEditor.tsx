@@ -102,6 +102,9 @@ function InvoiceEditor({
     void act.run(async () => {
       const bad = lines.findIndex((l) => l.desc.trim() && price(l) === "bad");
       if (bad >= 0) throw new Error(`Line ${bad + 1}'s price "${lines[bad]?.unit ?? ""}" isn't an amount.`);
+      // A priced line with no description counts in the total on screen, so it can't quietly disappear.
+      const unnamed = parsed.findIndex((l) => !l.desc && l.qty && l.unit);
+      if (unnamed >= 0) throw new Error(`Say what line ${unnamed + 1} is for, or remove it.`);
       const keep = parsed.filter((l) => l.desc);
       if (!keep.length) throw new Error("An invoice needs at least one line.");
       await invoices.save(

@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
 import { chargeCsvRows, expiringPapers, expiryText, type SubChargeRow, type SubPaper } from "../subs";
+import { subsApi } from "../subs";
 import { fakeSupabase } from "../test/fakeSupabase";
 import { todayIso } from "../dates";
 
@@ -280,6 +281,39 @@ describe("owners", () => {
       status: "approved",
       reply: "",
     });
+  });
+
+  it("turns down a charge with a reason, only as it was shown", async () => {
+    const { client, calls } = fakeSupabase({});
+    await subsApi(client, "org-a").decide({ id: "ch1", amount: 180 }, false, " Agreed £150 ");
+    expect(calls.find((c) => c.name === "sub_charges.update")?.args).toEqual([
+      { status: "rejected", reply: "Agreed £150" },
+    ]);
+    const matched = calls.filter((c) => c.name === "sub_charges.eq").map((c) => c.args);
+    expect(matched).toContainEqual(["amount", 180]);
+    expect(matched).toContainEqual(["status", "submitted"]);
+  });
+
+  it("leaves nothing behind when a paper's record can't be saved", async () => {
+    const { client, calls } = fakeSupabase({
+      tableErrors: { "documents.insert": { message: "No room", code: "X" } },
+    });
+    const file = new File(["x"], "cert.pdf", { type: "application/pdf" });
+    await expect(
+      subsApi(client, "org-a").addPaper("p-sam", "insurance", "Cover", null, file),
+    ).rejects.toThrow("No room");
+    const names = calls.map((c) => c.name);
+    expect(names).toContain("files.delete");
+    expect(names).toContain("storage.photos.remove");
+  });
+
+  it("won't approve a charge that changed after the owner opened it (money review)", async () => {
+    const update = { noRows: ["sub_charges.update"] };
+    const { client, calls } = fakeSupabase(update);
+    await expect(subsApi(client, "org-a").decide({ id: "ch1", amount: 180 }, true)).rejects.toThrow(
+      "This charge has changed since you opened it.",
+    );
+    expect(calls.some((c) => c.name === "sub_charges.update")).toBe(true);
   });
 
   it("add a subcontractor on the Team page", async () => {

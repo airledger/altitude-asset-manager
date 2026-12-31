@@ -4,7 +4,7 @@
 // (book_contract_visits, renew_contract, bill_due_contracts) so two devices can't double up.
 import type { Db, Row } from "./supabase";
 import { addDays, addMonths, formatMoney } from "@airledger/domain";
-import { changed, fail, rows } from "./db";
+import { all, fail, rows } from "./db";
 
 export const VISITS_PER_YEAR = [1, 2, 3, 4, 6, 12] as const;
 export const VISIT_TYPES = ["Annual service", "Leak check"] as const;
@@ -96,18 +96,20 @@ export function contractsApi(sb: Db, orgId: string) {
     async nextVisits(ids: string[], today: string): Promise<Map<string, string>> {
       const out = new Map<string, string>();
       if (!ids.length) return out;
-      const { data, error } = await sb
-        .from("jobs")
-        .select("contract_id, date")
-        .in("contract_id", ids)
-        .is("deleted_at", null)
-        .neq("status", "cancelled")
-        .gte("date", today)
-        .order("date")
-        .limit(200);
-      fail(error);
-      for (const j of (data ?? []) as { contract_id: string; date: string }[])
-        if (!out.has(j.contract_id)) out.set(j.contract_id, j.date);
+      const visits = await all((from, to) =>
+        sb
+          .from("jobs")
+          .select("contract_id, date")
+          .in("contract_id", ids)
+          .is("deleted_at", null)
+          .neq("status", "cancelled")
+          .gte("date", today)
+          .order("date")
+          .order("id")
+          .range(from, to),
+      );
+      for (const j of visits)
+        if (j.contract_id && j.date && !out.has(j.contract_id)) out.set(j.contract_id, j.date);
       return out;
     },
 
@@ -146,29 +148,11 @@ export function contractsApi(sb: Db, orgId: string) {
     },
 
     /** Cancels the contract and takes its visits that haven't happened yet out of the diary. */
-    async cancel(id: string, today: string): Promise<void> {
-      changed(
-        await sb
-          .from("contracts")
-          .update({ status: "cancelled" })
-          .eq("id", id)
-          .eq("org_id", orgId)
-          .select("id"),
-      );
-      const j = await sb
-        .from("jobs")
-        .update({ status: "cancelled" })
-        .eq("contract_id", id)
-        .eq("status", "booked")
-        .gte("date", today)
-        .select("id, engineer_id");
-      fail(j.error);
+    async cancel(id: string): Promise<void> {
+      const given = rows(await sb.rpc("cancel_contract", { p_contract: id }));
       // Take any that were given to an engineer out of their calendar.
-      for (const r of (j.data ?? []) as { id: string; engineer_id: string | null }[])
-        if (r.engineer_id)
-          void Promise.resolve(sb.functions.invoke("job-invite", { body: { job: r.id } })).catch(
-            () => undefined,
-          );
+      for (const job of given)
+        void Promise.resolve(sb.functions.invoke("job-invite", { body: { job } })).catch(() => undefined);
     },
 
     /** Active contracts ending within `days`, or already ended, for the renewal reminder on Home. */

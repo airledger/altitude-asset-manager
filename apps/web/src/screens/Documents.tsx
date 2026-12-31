@@ -11,21 +11,8 @@ import { ErrorLine, useAction } from "../useAction";
 import { enqueue, sendOrSave } from "../outbox";
 import { useOutbox } from "./Outbox";
 import { useLoad } from "../useLoad";
+import { useOpen } from "../useOpen";
 import { unitName } from "../units";
-
-/** Opens a stored document in a new tab: the tab opens straight away (phones block one opened after waiting). */
-function useOpen(assets: Assets) {
-  const act = useAction();
-  const open = (d: DocumentRow) => {
-    const win = window.open("", "_blank");
-    void act.run(async () => {
-      const url = await assets.documentUrl(d.file_id);
-      if (win) win.location.href = url;
-      else window.location.assign(url);
-    });
-  };
-  return { open, error: act.error };
-}
 
 function UploadButton(p: { busy: boolean; label: string; onFiles: (files: File[]) => Promise<unknown> }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -60,7 +47,7 @@ export function DocumentsCard(p: {
 }) {
   const docs = useLoad(() => p.assets.documents(p.systemId), [p.assets, p.systemId]);
   const act = useAction();
-  const opener = useOpen(p.assets);
+  const opener = useOpen();
   const [forUnit, setForUnit] = useState(p.unitId ?? "");
   const [kind, setKind] = useState<DocumentRow["kind"]>("warranty");
   // A job's own risk assessments are shown on the job.
@@ -80,7 +67,11 @@ export function DocumentsCard(p: {
             const u = d.unit_id ? units.get(d.unit_id) : undefined;
             return (
               <li key={d.id}>
-                <button type="button" className="item" onClick={() => opener.open(d)}>
+                <button
+                  type="button"
+                  className="item"
+                  onClick={() => opener.open(() => p.assets.documentUrl(d.file_id))}
+                >
                   <Icon name="note" size={18} />
                   <span className="main">
                     <span className="t">{d.name}</span>
@@ -184,7 +175,7 @@ export function RamsCard(p: {
 }) {
   const data = useLoad(() => p.assets.jobRams(p.jobId, p.systemId), [p.assets, p.jobId, p.systemId]);
   const act = useAction();
-  const opener = useOpen(p.assets);
+  const opener = useOpen();
   const { items: outbox } = useOutbox();
   // Signed on this phone with no signal, waiting to send: shown as signed straight away.
   const waiting = outbox.filter(
@@ -243,7 +234,11 @@ export function RamsCard(p: {
             const mine = signed.some((s) => s.user_id === p.userId);
             return (
               <li key={doc.id}>
-                <button type="button" className="item" onClick={() => opener.open(doc)}>
+                <button
+                  type="button"
+                  className="item"
+                  onClick={() => opener.open(() => p.assets.documentUrl(doc.file_id))}
+                >
                   <Icon name="note" size={18} />
                   <span className="main">
                     <span className="t">{doc.name}</span>

@@ -114,8 +114,8 @@ export function InvoicePayCard(p: {
       <h2>Card payment</h2>
       {received.length > 0 && (
         <ul className="rows">
-          {received.map((r, i) => (
-            <li key={i}>
+          {received.map((r) => (
+            <li key={`${r.paid_at} ${r.amount}`}>
               <div className="item">
                 <span className="main">
                   <span className="t">{formatMoney(r.amount)} paid by card</span>
