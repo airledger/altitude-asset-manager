@@ -116,6 +116,8 @@ Findings pass: one area at a time. Each finding in an area file gets a **Status:
   SUPABASE_PROD_ACCESS_TOKEN secret and make the `production` environment on GitHub (see live.yml).
 - money.md: all 22 have a status (#89, merged 2026-12-31, dd0bced).
 - jobs.md: all 28 have a status (claude/findings-jobs).
+  #89's end-to-end test failed on 31 December: it books for tomorrow and completes at once, so the visit was dated
+  1 January and fell outside this year's refrigerant log. A job finished early is now dated today.
 - To do: reports, assets, ops, shell, domain.
 Then PR 5 (lint, missing tests), PR 6 (performance, offline), PR 7 (specs match code), Codex handover.
 Lewis confirmed 2026-12-22: Codex checks the whole app at the end, before any live update.

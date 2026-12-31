@@ -359,6 +359,19 @@ describe("jobs", () => {
     expect(checks[1]?.checks).not.toContain("filters");
   });
 
+  it("a job finished before its booked day is dated today, but editing an old record keeps its date", async () => {
+    window.location.hash = "#/job/j1?do=complete";
+    app(member, { jobs: [{ ...job, date: addDays(todayIso(), 3) }] });
+    expect(((await screen.findByLabelText("Date")) as HTMLInputElement).value).toBe(todayIso());
+    cleanup();
+    app(member, { jobs: [{ ...job, status: "completed", date: "2026-11-03" }] });
+    expect(((await screen.findByLabelText("Date")) as HTMLInputElement).value).toBe("2026-11-03");
+    cleanup();
+    // Written up late: the day it was booked for.
+    app(member, { jobs: [{ ...job, date: "2026-11-03" }] });
+    expect(((await screen.findByLabelText("Date")) as HTMLInputElement).value).toBe("2026-11-03");
+  });
+
   it("switches to commissioning for an install", async () => {
     window.location.hash = "#/job/j1?do=complete";
     const calls = app(member, { jobs: [{ ...job, type: "Installation" }] });
