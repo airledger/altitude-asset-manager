@@ -5,6 +5,7 @@ import type { CataloguePart } from "../../catalogue";
 import type { JobsApi } from "../../data/jobs";
 import type { MaterialRow } from "../../data/materials";
 import { useLoad } from "../../useLoad";
+import { partMeta } from "./format";
 
 /** A part that isn't on the materials list: type it (or pick a common one) and add it to the job. */
 function OtherPart(p: { names: string[]; add: (name: string) => void }) {
@@ -44,6 +45,26 @@ function OtherPart(p: { names: string[]; add: (name: string) => void }) {
   );
 }
 
+/** Keeps what's typed as text, so the box can be emptied to type a new number. Left empty, it's none. */
+function Quantity(p: { name: string; qty: number; set: (qty: number) => void }) {
+  const [text, setText] = useState(String(p.qty));
+  return (
+    <input
+      className="qtyin"
+      type="number"
+      min="0"
+      step="any"
+      aria-label={`Quantity of ${p.name}`}
+      value={text}
+      onChange={(e) => {
+        setText(e.currentTarget.value);
+        p.set(Number(e.currentTarget.value));
+      }}
+      onBlur={() => setText(String(p.qty))}
+    />
+  );
+}
+
 export function PartsUsed({
   jobs,
   materials,
@@ -69,21 +90,12 @@ export function PartsUsed({
                 <span className="t">
                   {m.name} {m.extra && <span className="pill">Added</span>}
                 </span>
-                <span className="m">
-                  {[m.supplier === "Unassigned" ? "" : m.supplier, m.sku].filter(Boolean).join(" · ")}
-                </span>
+                <span className="m">{partMeta(m)}</span>
               </span>
-              <input
-                className="qtyin"
-                type="number"
-                min="0"
-                step="any"
-                aria-label={`Quantity of ${m.name}`}
-                value={m.qty}
-                onChange={(e) => {
-                  const qty = Number(e.currentTarget.value);
-                  setParts((ps) => ps.map((x, k) => (k === i ? { ...x, qty, raw: qty } : x)));
-                }}
+              <Quantity
+                name={m.name}
+                qty={m.qty}
+                set={(qty) => setParts((ps) => ps.map((x, k) => (k === i ? { ...x, qty, raw: qty } : x)))}
               />
             </div>
           </li>

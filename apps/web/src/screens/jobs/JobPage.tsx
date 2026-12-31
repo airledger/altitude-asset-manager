@@ -1,5 +1,5 @@
 // A job's page (#/job/...): the job itself, or booking, completing, signing off or sending its report.
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { Business } from "../../api";
 import type { Assets } from "../../data/assets";
 import { type JobsApi } from "../../data/jobs";
@@ -61,6 +61,17 @@ export function JobPage(p: {
   const sub = p.business.role === "sub";
   const { items: outbox } = useOutbox();
   const waiting = outbox.find((i) => i.kind === "complete" && i.jobId === p.id);
+  // Once a completion saved on this phone has gone, show the job as the server now has it.
+  const wasWaiting = useRef(false);
+  const { reload: reloadJob } = job;
+  const { reload: reloadRecord } = record;
+  useEffect(() => {
+    if (wasWaiting.current && !waiting) {
+      reloadJob();
+      reloadRecord();
+    }
+    wasWaiting.current = !!waiting;
+  }, [waiting, reloadJob, reloadRecord]);
   const me = useLoad(() => p.jobs.me().catch(() => null), [p.jobs]);
   // Forms for this job; with no signal and nothing cached, the job still works without them.
   const formData = useLoad(
@@ -118,13 +129,32 @@ export function JobPage(p: {
         </p>
       </section>
     );
+  const where = [j.systems?.clients?.name, j.systems?.name].filter(Boolean).join(" · ");
   const back = { href: `#/job/${j.id}`, label: j.type };
-  const reload = () => {
-    go(`#/job/${j.id}`);
+  const reloadAll = () => {
     job.reload();
     record.reload();
     ctx.reload();
   };
+  const reload = () => {
+    go(`#/job/${j.id}`);
+    reloadAll();
+  };
+  if (waiting && (mode === "edit" || mode === "complete"))
+    return (
+      <>
+        <PageHead back={back} title={j.type} sub={where} />
+        <section className="card">
+          <p className="banner">
+            This job is already completed on this phone and waiting to send. It can be changed once it's sent,
+            or after you discard it from the unsent changes at the top of the page.
+          </p>
+          <a className="btn pri" href={back.href}>
+            Back to the job
+          </a>
+        </section>
+      </>
+    );
   if (mode === "edit")
     return (
       <>
@@ -148,15 +178,11 @@ export function JobPage(p: {
     );
   }
   const templates = formData.value?.templates ?? [];
-  const toDo = j && j.status !== "completed" ? formsToDo(j.type, templates, savedForms) : [];
+  const toDo = j.status !== "completed" ? formsToDo(j.type, templates, savedForms) : [];
   if (mode === "complete" && toDo.length)
     return (
       <>
-        <PageHead
-          back={back}
-          title="Complete job"
-          sub={`${j.systems?.clients?.name ?? ""} · ${j.systems?.name ?? ""}`}
-        />
+        <PageHead back={back} title="Complete job" sub={where} />
         <section className="card">
           <p className="banner">Before completing this job, fill in: {toDo.join(", ")}.</p>
           <a className="btn pri" href={`#/job/${j.id}`}>
@@ -169,11 +195,7 @@ export function JobPage(p: {
     if (!ctx.value || !record.value) return <Loading />;
     return (
       <>
-        <PageHead
-          back={back}
-          title={j.status === "completed" ? "Edit record" : "Complete job"}
-          sub={`${j.systems?.clients?.name ?? ""} · ${j.systems?.name ?? ""}`}
-        />
+        <PageHead back={back} title={j.status === "completed" ? "Edit record" : "Complete job"} sub={where} />
         <CompleteJob
           assets={p.assets}
           jobs={p.jobs}
@@ -185,9 +207,7 @@ export function JobPage(p: {
             // where the report card says if the report needs re-issuing.
             if (how === "sent" && j.status !== "completed") {
               go(`#/job/${j.id}?do=signoff`);
-              job.reload();
-              record.reload();
-              ctx.reload();
+              reloadAll();
             } else reload();
           }}
         />
@@ -223,7 +243,16 @@ export function JobPage(p: {
         reload={reload}
       />
       <section className="card">
-        <JobActions jobs={p.jobs} job={j} parts={parts} owner={owner} sub={sub} act={act} reload={reload} />
+        <JobActions
+          jobs={p.jobs}
+          job={j}
+          parts={parts}
+          owner={owner}
+          sub={sub}
+          waiting={!!waiting}
+          act={act}
+          reload={reload}
+        />
         <JobFacts job={j} />
       </section>
       {p.subs && j.status === "completed" && j.engineer_id && (sub || (owner && j.people?.sub)) && (

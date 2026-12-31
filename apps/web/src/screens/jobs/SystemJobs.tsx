@@ -1,12 +1,18 @@
 // An install's jobs, on its page.
 import { Icon } from "../../icons";
-import type { JobsApi } from "../../data/jobs";
+import type { JobListRow, JobsApi } from "../../data/jobs";
 import { Empty, Loading } from "../../ui";
 import { ErrorLine, useAction } from "../../useAction";
 import { go } from "../../nav";
 import { todayIso } from "../../dates";
 import { useLoad } from "../../useLoad";
 import { JobRows } from "./JobList";
+
+/** The booked job a service started today is for: the nearest within a week either way, if there is one. */
+export function nearestBooked<J extends Pick<JobListRow, "date">>(booked: J[], today: string): J | undefined {
+  const away = (j: J) => (j.date ? Math.abs(Date.parse(j.date) - Date.parse(today)) / 864e5 : Infinity);
+  return booked.filter((j) => away(j) <= 7).sort((a, b) => away(a) - away(b))[0];
+}
 
 /** An install's jobs, with Book a job and Start service. */
 export function SystemJobs({ jobs, systemId }: { jobs: JobsApi; systemId: string }) {
@@ -16,15 +22,8 @@ export function SystemJobs({ jobs, systemId }: { jobs: JobsApi; systemId: string
   const booked = all.filter((j) => j.status === "booked").reverse();
   const done = all.filter((j) => j.status === "completed");
   function startService() {
-    // The nearest booked job within a week, or a new service for today.
     const today = todayIso();
-    const near = booked
-      .filter((j) => j.date && Math.abs(Date.parse(j.date) - Date.parse(today)) <= 7 * 864e5)
-      .sort(
-        (a, b) =>
-          Math.abs(Date.parse(a.date ?? "") - Date.parse(today)) -
-          Math.abs(Date.parse(b.date ?? "") - Date.parse(today)),
-      )[0];
+    const near = nearestBooked(booked, today);
     void act.run(async () => {
       const me = near ? null : await jobs.me();
       const id =

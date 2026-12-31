@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { fakeSupabase } from "../test/fakeSupabase";
 import { todayIso } from "../dates";
+import { jobsApi } from "../data/jobs";
+import { defaultPerson, type PersonRow } from "../data/team";
+import { nearestBooked } from "./jobs/SystemJobs";
 
 const ed = { id: "u-ed", email: "ed@a.test" };
 const member = { role: "member", orgs: { id: "org-a", name: "Business A", slug: "a", logo_url: null } };
@@ -176,6 +179,101 @@ describe("jobs", () => {
     expect(await screen.findByText("Coil cleaner")).toBeTruthy();
     expect(screen.queryByText("Fuse")).toBeNull();
     expect(screen.getAllByText("#1").length).toBeGreaterThan(0);
+  });
+
+  it("choosing another install keeps the customer's request and the notes typed so far", async () => {
+    window.location.hash = "#/job/new?system=s1&request=r1&date=2027-01-05";
+    app(owner, { systems: [system, { ...system, id: "s2", name: "Office" }] });
+    fireEvent.change(await screen.findByLabelText("Notes for the engineer"), {
+      target: { value: "Ring first" },
+    });
+    fireEvent.change(screen.getByLabelText("Install"), { target: { value: "s2" } });
+    const q = new URLSearchParams(window.location.hash.split("?")[1]);
+    expect(Object.fromEntries(q)).toEqual({
+      system: "s2",
+      request: "r1",
+      date: "2027-01-05",
+      notes: "Ring first",
+    });
+  });
+
+  it("a part's quantity can be emptied to type a new one", async () => {
+    window.location.hash = "#/job/j1?do=complete";
+    app(member);
+    const qty = (await screen.findByLabelText("Quantity of Coil cleaner")) as HTMLInputElement;
+    fireEvent.change(qty, { target: { value: "" } });
+    expect(qty.value).toBe("");
+    fireEvent.change(qty, { target: { value: "2" } });
+    expect(qty.value).toBe("2");
+    fireEvent.change(qty, { target: { value: "" } });
+    fireEvent.blur(qty);
+    expect(qty.value).toBe("0");
+  });
+
+  it("needs a job's required forms before it can be completed", async () => {
+    window.location.hash = "#/job/j1?do=complete";
+    app(member, {
+      form_templates: [
+        {
+          id: "f1",
+          name: "Site safety",
+          active: true,
+          required: true,
+          job_types: [],
+          fields: [],
+          version: 1,
+        },
+      ],
+      job_forms: [],
+    });
+    expect(await screen.findByText(/Before completing this job, fill in: Site safety/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Complete job/ })).toBeNull();
+  });
+
+  it("an owner adds and removes materials", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    window.location.hash = "#/materials";
+    const calls = app(owner);
+    fireEvent.click(await screen.findByRole("button", { name: /Add material/ }));
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Drain tablets" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.name === "materials.insert")).toBe(true));
+    expect(calls.find((c) => c.name === "materials.insert")?.args).toMatchObject([
+      { name: "Drain tablets", qty_per: 1, active: true, org_id: "org-a" },
+    ]);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0] as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(calls.some((c) => c.name === "materials.update")).toBe(true));
+    vi.restoreAllMocks();
+  });
+
+  it("only reads jobs of the business that's open", async () => {
+    const { client, calls } = fakeSupabase({});
+    const api = jobsApi(client, "org-a", "u-ed");
+    await Promise.all([api.job("j1"), api.systemJobs("s1"), api.jobsForSystems(["s1"]), api.record("j1")]);
+    const reads = calls.filter((c) => c.name.endsWith(".select")).length;
+    const scoped = calls.filter(
+      (c) => c.name.endsWith(".eq") && JSON.stringify(c.args) === '["org_id","org-a"]',
+    ).length;
+    expect(reads).toBe(8);
+    expect(scoped).toBe(reads);
+  });
+
+  it("starts today's service on the nearest booking within a week", () => {
+    const on = (date: string | null) => ({ date });
+    expect(nearestBooked([on("2026-12-20"), on("2026-12-29"), on(null)], "2026-12-27")?.date).toBe(
+      "2026-12-29",
+    );
+    expect(nearestBooked([on("2027-01-04")], "2026-12-27")).toBeUndefined();
+  });
+
+  it("books new jobs to the default engineer if they're in the team, otherwise to you", () => {
+    const person = (id: string, name: string, active = true) =>
+      ({ id, name, active, user_id: `u-${id}` }) as unknown as PersonRow;
+    const team = [person("ed", "Ed Jones"), person("sam", "Sam"), person("old", "Pat", false)];
+    expect(defaultPerson(team, " ed jones ", "u-sam")?.id).toBe("ed");
+    expect(defaultPerson(team, "Pat", "u-sam")?.id).toBe("sam");
+    expect(defaultPerson(team, "", "u-nobody")).toBeNull();
   });
 
   it("moving a booking keeps an engineer who is only named, not linked (review B11)", async () => {

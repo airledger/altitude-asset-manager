@@ -7,6 +7,7 @@ export async function shrinkPhoto(file: File, max = 1600): Promise<Blob> {
     canvas.width = Math.round(bmp.width * scale);
     canvas.height = Math.round(bmp.height * scale);
     canvas.getContext("2d")?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    bmp.close(); // A decoded phone photo is about 50 MB; don't wait for the browser to tidy it up.
     const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/jpeg", 0.85));
     return blob ?? file;
   } catch {

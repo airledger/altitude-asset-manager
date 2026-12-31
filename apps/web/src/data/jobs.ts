@@ -160,7 +160,7 @@ export const toPart = (l: MaterialLine): PartRow => ({
 });
 
 const JOB_LIST =
-  "*, job_leak_checks(performed), systems(id, name, site_address, site_postcode, access_notes, client_id, clients(name, contact_name, phone)), people(name, sub)";
+  "id, system_id, type, status, date, time, duration_hrs, engineer, engineer_id, notes, materials_ordered, completed_at, completion_notes, billing, customer_response, customer_note, sub_reply, sub_reply_note, job_leak_checks(performed), systems(id, name, site_address, site_postcode, access_notes, client_id, clients(name, contact_name, phone)), people(name, sub)";
 
 /** userId is the signed-in user, for "my" jobs and calendar. */
 export function jobsApi(sb: Db, orgId: string, userId = "") {
@@ -205,6 +205,7 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
         sb
           .from("jobs")
           .select(JOB_LIST)
+          .eq("org_id", orgId)
           .eq("system_id", systemId)
           .is("deleted_at", null)
           .order("date", { ascending: false })
@@ -220,6 +221,7 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
         sb
           .from("jobs")
           .select(JOB_LIST)
+          .eq("org_id", orgId)
           .in("system_id", systemIds)
           .is("deleted_at", null)
           .order("date", { ascending: false })
@@ -229,7 +231,7 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     },
 
     async job(id: string): Promise<JobListRow | null> {
-      return maybe(await sb.from("jobs").select(JOB_LIST).eq("id", id).maybeSingle());
+      return maybe(await sb.from("jobs").select(JOB_LIST).eq("org_id", orgId).eq("id", id).maybeSingle());
     },
 
     async saveJob(row: Write<"jobs">) {
@@ -246,8 +248,7 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
       return saved;
     },
 
-    /** A customer's portal request that this job was booked from. */
-    /** Marks a waiting request booked; one withdrawn or dealt with meanwhile is left as it is (review B16). */
+    /** Marks the customer's portal request this job was booked from as booked; one withdrawn or dealt with meanwhile is left as it is (review B16). */
     async linkRequest(requestId: string, jobId: string): Promise<void> {
       const { data, error } = await sb
         .from("service_requests")
@@ -291,13 +292,14 @@ export function jobsApi(sb: Db, orgId: string, userId = "") {
     /** What was recorded on a job: unit checks, leak check or commissioning, and parts. */
     async record(jobId: string): Promise<JobRecord> {
       const [checks, leak, comm, parts, report] = await Promise.all([
-        sb.from("job_unit_checks").select("*").eq("job_id", jobId),
-        sb.from("job_leak_checks").select("*").eq("job_id", jobId).maybeSingle(),
-        sb.from("job_commissioning").select("*").eq("job_id", jobId).maybeSingle(),
-        sb.from("job_parts").select("*").eq("job_id", jobId).order("position"),
+        sb.from("job_unit_checks").select("*").eq("org_id", orgId).eq("job_id", jobId),
+        sb.from("job_leak_checks").select("*").eq("org_id", orgId).eq("job_id", jobId).maybeSingle(),
+        sb.from("job_commissioning").select("*").eq("org_id", orgId).eq("job_id", jobId).maybeSingle(),
+        sb.from("job_parts").select("*").eq("org_id", orgId).eq("job_id", jobId).order("position"),
         sb
           .from("site_records")
           .select("text, photo_file_ids")
+          .eq("org_id", orgId)
           .eq("job_id", jobId)
           .in("kind", ["Service report", "Install / commissioning report"])
           .order("created_at")

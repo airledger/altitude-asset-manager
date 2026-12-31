@@ -7,6 +7,10 @@ import { todayIso } from "../../dates";
 export const when = (j: Pick<JobRow, "date" | "time">) =>
   j.date ? `${formatDate(j.date)}${j.time ? ` at ${j.time.slice(0, 5)}` : ""}` : "No date";
 
+/** A part's supplier and code; the rules call a part with no supplier "Unassigned". */
+export const partMeta = (m: { supplier?: string | undefined; sku?: string | undefined }) =>
+  [m.supplier === "Unassigned" ? "" : m.supplier, m.sku].filter(Boolean).join(" · ");
+
 export const hrs = (n: number | null) => (n ? `${n} h` : "");
 
 export const statusPill = (j: JobRow) =>
