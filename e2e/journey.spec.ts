@@ -402,6 +402,14 @@ test("a business's week in Air Ledger", async ({ page, browser }, info) => {
   await step("The refrigerant log shows the top-up and the cylinder's level", async () => {
     await open(page, "#/refrigerant");
     await expect(page.getByText(/8.6 of 9 kg left/)).toBeVisible();
+    // The log shows this year by default, but the job was booked for tomorrow: on 31 December that's next
+    // year, so widen the range to the end of tomorrow's year.
+    const tomorrowsYear = new Date(Date.now() + 86_400_000)
+      .toLocaleDateString("en-CA", {
+        timeZone: "Europe/London",
+      })
+      .slice(0, 4);
+    await page.getByLabel("To", { exact: true }).fill(`${tomorrowsYear}-12-31`);
     await expect(page.getByText(/Charged 0.4 kg/)).toBeVisible();
     const dl = page.waitForEvent("download");
     await page.getByRole("button", { name: /CSV/ }).click();
