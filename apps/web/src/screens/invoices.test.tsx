@@ -270,6 +270,17 @@ describe("invoices", () => {
     expect(calls.some((c) => c.name === "save_invoice")).toBe(false);
   });
 
+  it("flags a mistyped quantity instead of saving it as 0", async () => {
+    window.location.hash = "#/invoice/i1";
+    const calls = app("owner", { jobs: [] });
+    const qty = await screen.findByLabelText("Line 1 quantity");
+    fireEvent.change(qty, { target: { value: "2x" } });
+    expect(qty.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Line 1's quantity \"2x\" isn't a number.")).toBeTruthy();
+    expect(calls.some((c) => c.name === "save_invoice")).toBe(false);
+  });
+
   it("a job whose invoice was deleted says so, and can be invoiced again", async () => {
     window.location.hash = "#/job/j1";
     const calls = app("owner", {

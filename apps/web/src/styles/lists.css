@@ -61,3 +61,76 @@
 .table th.qty {
   font-family: inherit;
 }
+
+/* Lists that become tables on a wide screen (Codex review: use the room on desktop). A phone shows each row's
+   details on one line under its name; a wide screen puts them in columns under a header row. */
+.widetable .thead,
+.widetable .cell.wide {
+  display: none;
+}
+.widetable .w-status {
+  display: flex;
+  justify-content: flex-end;
+}
+@media (min-width: 1000px) {
+  .widetable .thead {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 4px 18px 8px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .widetable .thead .main {
+    font-weight: 600;
+  }
+  /* Room where a row has its date box or initials, and its arrow. */
+  .widetable .thead .datebox-gap {
+    flex: 0 0 44px;
+  }
+  .widetable .thead .avatar-gap {
+    flex: 0 0 40px;
+  }
+  .widetable .thead::after {
+    content: "";
+    flex: 0 0 18px;
+  }
+  .widetable .cell.wide {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ink-2, inherit);
+  }
+  .widetable .m.narrow {
+    display: none;
+  }
+  .widetable .w-time {
+    flex: 0 0 60px;
+    font-variant-numeric: tabular-nums;
+  }
+  .widetable .w-site {
+    flex: 0 0 180px;
+  }
+  .widetable .w-pc {
+    flex: 0 0 90px;
+  }
+  .widetable .w-name {
+    flex: 0 0 150px;
+  }
+  .widetable .w-phone {
+    flex: 0 0 130px;
+    font-variant-numeric: tabular-nums;
+  }
+  .widetable .w-num {
+    flex: 0 0 70px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .widetable .w-status {
+    flex: 0 0 96px;
+  }
+}

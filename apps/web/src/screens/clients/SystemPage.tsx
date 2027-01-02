@@ -100,48 +100,6 @@ export function SystemPage({
           Edit
         </button>
       </PageHead>
-      <section className="card">
-        {s.refrigerant && f.kg > 0 && (
-          <div className="fgas">
-            <div>
-              <span className="fgas-n">{s.refrigerant}</span>
-              <span className="fgas-l">Refrigerant</span>
-            </div>
-            <div>
-              <span className="fgas-n">{f.kg} kg</span>
-              <span className="fgas-l">Charge</span>
-            </div>
-            <div>
-              <span className="fgas-n">{f.tonnesCo2e.toFixed(2)} t</span>
-              <span className="fgas-l">CO₂e</span>
-            </div>
-          </div>
-        )}
-        <dl className="facts">
-          <Fact k="Site" v={[s.site_address, s.site_postcode].filter(Boolean).join(", ")} />
-          <Fact k="Installed" v={s.install_date ? formatDate(s.install_date) : "Not set"} />
-          <Fact k="Service every" v={plural(info.intervalMonths, "month")} />
-          <Fact k="Last service" v={info.lastService ? formatDate(info.lastService) : ""} />
-          <Fact k="Next service" v={info.nextDue ? formatDate(info.nextDue) : "Needs an install date"} />
-          <Fact k="Warranty to" v={info.warrantyEnd ? formatDate(info.warrantyEnd) : ""} />
-          <Fact
-            k="Refrigerant"
-            v={s.refrigerant ? `${s.refrigerant}, ${f.kg} kg (${f.tonnesCo2e.toFixed(2)} t CO₂e)` : ""}
-          />
-          <Fact
-            k="F-gas leak checks"
-            v={
-              !fgasKnown(f)
-                ? "Can't tell yet: add the refrigerant and its charge"
-                : f.required
-                  ? `Every ${plural(f.months, "month")}, next ${info.nextLeakCheck ? formatDate(info.nextLeakCheck) : "needs an install date"}`
-                  : "Not required"
-            }
-          />
-          <Fact k="Access" v={s.access_notes} />
-          <Fact k="Notes" v={s.notes} />
-        </dl>
-      </section>
       {sticker && !adding && (
         <section className="card banner-card">
           <h2>
@@ -184,80 +142,129 @@ export function SystemPage({
           </button>
         </section>
       )}
-      <section className="card">
-        <div className="row spread">
-          <h2>Units</h2>
-          <div className="row">
-            {!!units.value?.length && (
-              <button
-                className="btn"
-                disabled={printing.busy}
-                onClick={() => {
-                  const win = openPrintWindow();
-                  void printing.run(async () => {
-                    win.show(
-                      labelSheetHtml(
-                        units.value ?? [],
-                        s,
-                        info.nextDue,
-                        await brandFor(assets, businessName),
-                      ),
-                    );
-                  });
+      {/* A wide screen shows the install and its units beside its papers, jobs and site notes. */}
+      <div className="twocol">
+        <div className="col">
+          <section className="card">
+            {s.refrigerant && f.kg > 0 && (
+              <div className="fgas">
+                <div>
+                  <span className="fgas-n">{s.refrigerant}</span>
+                  <span className="fgas-l">Refrigerant</span>
+                </div>
+                <div>
+                  <span className="fgas-n">{f.kg} kg</span>
+                  <span className="fgas-l">Charge</span>
+                </div>
+                <div>
+                  <span className="fgas-n">{f.tonnesCo2e.toFixed(2)} t</span>
+                  <span className="fgas-l">CO₂e</span>
+                </div>
+              </div>
+            )}
+            <dl className="facts">
+              <Fact k="Site" v={[s.site_address, s.site_postcode].filter(Boolean).join(", ")} />
+              <Fact k="Installed" v={s.install_date ? formatDate(s.install_date) : "Not set"} />
+              <Fact k="Service every" v={plural(info.intervalMonths, "month")} />
+              <Fact k="Last service" v={info.lastService ? formatDate(info.lastService) : ""} />
+              <Fact k="Next service" v={info.nextDue ? formatDate(info.nextDue) : "Needs an install date"} />
+              <Fact k="Warranty to" v={info.warrantyEnd ? formatDate(info.warrantyEnd) : ""} />
+              <Fact
+                k="Refrigerant"
+                v={s.refrigerant ? `${s.refrigerant}, ${f.kg} kg (${f.tonnesCo2e.toFixed(2)} t CO₂e)` : ""}
+              />
+              <Fact
+                k="F-gas leak checks"
+                v={
+                  !fgasKnown(f)
+                    ? "Can't tell yet: add the refrigerant and its charge"
+                    : f.required
+                      ? `Every ${plural(f.months, "month")}, next ${info.nextLeakCheck ? formatDate(info.nextLeakCheck) : "needs an install date"}`
+                      : "Not required"
+                }
+              />
+              <Fact k="Access" v={s.access_notes} />
+              <Fact k="Notes" v={s.notes} />
+            </dl>
+          </section>
+          <section className="card">
+            <div className="row spread">
+              <h2>Units</h2>
+              <div className="row">
+                {!!units.value?.length && (
+                  <button
+                    className="btn"
+                    disabled={printing.busy}
+                    onClick={() => {
+                      const win = openPrintWindow();
+                      void printing.run(async () => {
+                        win.show(
+                          labelSheetHtml(
+                            units.value ?? [],
+                            s,
+                            info.nextDue,
+                            await brandFor(assets, businessName),
+                          ),
+                        );
+                      });
+                    }}
+                  >
+                    <Icon name="print" size={18} />
+                    Print unit labels
+                  </button>
+                )}
+                {!adding && (
+                  <button className="btn pri" onClick={() => setAdding(true)}>
+                    <Icon name="plus" size={18} />
+                    Add unit
+                  </button>
+                )}
+              </div>
+            </div>
+            <ErrorLine error={printing.error} />
+            {adding && (
+              <UnitForm
+                assets={assets}
+                systemId={s.id}
+                system={s}
+                sticker={sticker}
+                unit={null}
+                done={() => {
+                  setAdding(false);
+                  units.reload();
                 }}
-              >
-                <Icon name="print" size={18} />
-                Print unit labels
-              </button>
+                cancel={() => setAdding(false)}
+              />
             )}
-            {!adding && (
-              <button className="btn pri" onClick={() => setAdding(true)}>
-                <Icon name="plus" size={18} />
-                Add unit
-              </button>
+            {units.value?.length === 0 && !adding && (
+              <Empty icon="sticker" title="No units yet">
+                Scan the asset label on the unit, or add it here and print one.
+              </Empty>
             )}
-          </div>
+            <ul className="rows">
+              {(units.value ?? []).map((u) => (
+                <li key={u.id}>
+                  <a href={`#/u/${u.sticker_code}`} className="item">
+                    <span className="assetno">#{u.asset_no}</span>
+                    <span className="main">
+                      <span className="t">{unitTitle(u)}</span>
+                      <span className="m">
+                        {u.sticker_code} · {u.location || (u.role === "indoor" ? "Indoor" : "Outdoor")}
+                      </span>
+                    </span>
+                    <Icon name="chevron" size={18} />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
-        <ErrorLine error={printing.error} />
-        {adding && (
-          <UnitForm
-            assets={assets}
-            systemId={s.id}
-            system={s}
-            sticker={sticker}
-            unit={null}
-            done={() => {
-              setAdding(false);
-              units.reload();
-            }}
-            cancel={() => setAdding(false)}
-          />
-        )}
-        {units.value?.length === 0 && !adding && (
-          <Empty icon="sticker" title="No units yet">
-            Scan the asset label on the unit, or add it here and print one.
-          </Empty>
-        )}
-        <ul className="rows">
-          {(units.value ?? []).map((u) => (
-            <li key={u.id}>
-              <a href={`#/u/${u.sticker_code}`} className="item">
-                <span className="assetno">#{u.asset_no}</span>
-                <span className="main">
-                  <span className="t">{unitTitle(u)}</span>
-                  <span className="m">
-                    {u.sticker_code} · {u.location || (u.role === "indoor" ? "Indoor" : "Outdoor")}
-                  </span>
-                </span>
-                <Icon name="chevron" size={18} />
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
-      <DocumentsCard assets={assets} systemId={s.id} units={units.value ?? []} owner={owner} />
-      <SystemJobs jobs={jobs} systemId={s.id} />
-      <SiteRecords assets={assets} systemId={s.id} units={units.value ?? []} author={author} />
+        <div className="col">
+          <DocumentsCard assets={assets} systemId={s.id} units={units.value ?? []} owner={owner} />
+          <SystemJobs jobs={jobs} systemId={s.id} />
+          <SiteRecords assets={assets} systemId={s.id} units={units.value ?? []} author={author} />
+        </div>
+      </div>
     </>
   );
 }

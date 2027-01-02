@@ -57,6 +57,8 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
   const toExport = shown.filter((i) => i.status === "draft");
   const chosen = toExport.filter((i) => picked.has(i.id));
   const batch = chosen.length ? chosen : toExport;
+  // Say which: "all 12" when none are ticked, "3 ticked" when some are, so nobody exports everything by surprise.
+  const which = chosen.length ? `${chosen.length} ticked` : batch.length === 1 ? "1" : `all ${batch.length}`;
   const app = d ? APP_LABEL[d.accounts.accounts_app] : "";
   // Connected on a bigger plan: nothing goes across now, so it's the CSV export like everyone else.
   const onPlan = useFeature("accounts_sync");
@@ -172,23 +174,25 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
                 <div className="row">
                   <button className="btn pri" disabled={act.busy} onClick={sendNow}>
                     <Icon name="send" size={18} />
-                    {act.busy ? "Sending…" : `Send ${batch.length} to ${live}`}
+                    {act.busy ? "Sending…" : `Send ${which} to ${live}`}
                   </button>
                   <button className="btn" disabled={act.busy} onClick={exportNow}>
                     <Icon name="download" size={18} />
                     CSV instead
                   </button>
-                  <span className="note">{chosen.length ? "The ones ticked." : "All waiting."}</span>
+                  <span className="note">
+                    {chosen.length ? "Only the ones ticked." : "Tick invoices to send only those."}
+                  </span>
                 </div>
               ) : (
                 <div className="row">
                   <button className="btn pri" disabled={act.busy} onClick={exportNow}>
                     <Icon name="download" size={18} />
-                    Export {batch.length} to {app}
+                    Export {which} to {app}
                   </button>
                   <span className="note">
-                    {chosen.length ? "The ones ticked." : "All waiting."} They're marked exported at the same
-                    time.
+                    {chosen.length ? "Only the ones ticked." : "Tick invoices to export only those."} They're
+                    marked exported at the same time.
                   </span>
                 </div>
               ))}

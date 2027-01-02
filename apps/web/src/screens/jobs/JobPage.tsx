@@ -29,7 +29,7 @@ import { useJobContext, partsFor } from "./useJobContext";
 import { RecordView } from "./RecordView";
 import { BookJob } from "./BookJob";
 import { CompleteJob } from "./CompleteJob";
-import { JobActions, JobBanners, JobFacts, PartsToTake, UnitsToVisit } from "./JobSections";
+import { GetThere, JobActions, JobBanners, JobFacts, PartsToTake, Slot, UnitsToVisit } from "./JobSections";
 
 export function JobPage(p: {
   assets: Assets;
@@ -242,94 +242,123 @@ export function JobPage(p: {
         waiting={waiting}
         reload={reload}
       />
-      <section className="card">
-        <JobActions
-          jobs={p.jobs}
-          job={j}
-          parts={parts}
-          owner={owner}
-          sub={sub}
-          waiting={!!waiting}
-          act={act}
-          reload={reload}
-        />
-        <JobFacts job={j} />
-      </section>
-      {p.subs && j.status === "completed" && j.engineer_id && (sub || (owner && j.people?.sub)) && (
-        <SubChargeCard
-          subs={p.subs}
-          jobId={j.id}
-          personId={j.engineer_id}
-          owner={owner}
-          name={j.people?.name || j.engineer || "The subcontractor"}
-        />
-      )}
-      {p.times && j.status !== "cancelled" && (
-        <TimesCard
-          times={p.times}
-          orgId={p.business.id}
-          jobId={j.id}
-          userId={p.userId}
-          me={myName}
-          owner={owner}
-          label={label}
-          open={j.status === "booked"}
-        />
-      )}
-      {p.sms && j.status === "booked" && s?.clients?.phone && (
-        <OnMyWayCard
-          sms={p.sms}
-          phone={s.clients.phone}
-          contact={s.clients.contact_name || s.clients.name}
-          engineer={me.value?.name || j.engineer || "your engineer"}
-          business={p.business.name}
-          jobId={j.id}
-          systemId={j.system_id}
-          clientId={s.client_id || null}
-        />
-      )}
-      {p.forms && j.status !== "cancelled" && formData.value && (
-        <FormsCard
-          forms={p.forms}
-          orgId={p.business.id}
-          label={label}
-          list={formsForJob(j.type, templates, savedForms, j.id)}
-          required={toDo}
-          me={myName}
-          saved={formData.reload}
-        />
-      )}
-      {j.status !== "cancelled" && (
-        <RamsCard
-          assets={p.assets}
-          jobId={j.id}
-          systemId={j.system_id}
-          me={myName}
-          userId={p.userId}
-          orgId={p.business.id}
-          label={label}
-          done={j.status === "completed"}
-        />
-      )}
-      {j.status === "completed" && reportCtx && !waiting && (
-        <ReportCard
-          assets={p.assets}
-          reports={p.reports}
-          ctx={reportCtx}
-          sentTo={p.query.get("sent")}
-          reviewAsked={p.query.has("review")}
-        />
-      )}
-      {p.invoices && j.status !== "cancelled" && (
-        <JobBillingCard invoices={p.invoices} jobs={p.jobs} job={j} />
-      )}
-      {j.status === "completed" && record.value && ctx.value && (
-        <RecordView job={j} record={record.value} units={ctx.value.units} />
-      )}
-      {j.status !== "completed" && <UnitsToVisit units={ctx.value?.units} />}
-      {j.status !== "completed" && (
-        <PartsToTake parts={parts} ordered={j.materials_ordered} loaded={!!ctx.value} owner={owner} />
-      )}
+      {/* The job page, in the order the work happens: get there, stay safe, do the work, then the paperwork. On
+          a wide screen the work sits on the left and the rest (time, texts, forms, money) on the right. */}
+      <div className="jobgrid">
+        <div className="col">
+          <Slot order={0}>
+            <section className="card">
+              <JobActions
+                jobs={p.jobs}
+                job={j}
+                parts={parts}
+                owner={owner}
+                sub={sub}
+                waiting={!!waiting}
+                act={act}
+                reload={reload}
+              />
+              <GetThere job={j} />
+              <JobFacts job={j} />
+            </section>
+          </Slot>
+          <Slot order={1}>
+            {j.status === "completed" && reportCtx && !waiting && (
+              <ReportCard
+                assets={p.assets}
+                reports={p.reports}
+                ctx={reportCtx}
+                sentTo={p.query.get("sent")}
+                reviewAsked={p.query.has("review")}
+              />
+            )}
+          </Slot>
+          <Slot order={2}>
+            {j.status === "completed" && record.value && ctx.value && (
+              <RecordView job={j} record={record.value} units={ctx.value.units} />
+            )}
+          </Slot>
+          <Slot order={6}>{j.status !== "completed" && <UnitsToVisit units={ctx.value?.units} />}</Slot>
+          <Slot order={7}>
+            {j.status !== "completed" && (
+              <PartsToTake parts={parts} ordered={j.materials_ordered} loaded={!!ctx.value} owner={owner} />
+            )}
+          </Slot>
+        </div>
+        <div className="col side">
+          <Slot order={3}>
+            {p.sms && j.status === "booked" && s?.clients?.phone && (
+              <OnMyWayCard
+                sms={p.sms}
+                phone={s.clients.phone}
+                contact={s.clients.contact_name || s.clients.name}
+                engineer={me.value?.name || j.engineer || "your engineer"}
+                business={p.business.name}
+                jobId={j.id}
+                systemId={j.system_id}
+                clientId={s.client_id || null}
+              />
+            )}
+          </Slot>
+          <Slot order={4}>
+            {p.times && j.status !== "cancelled" && (
+              <TimesCard
+                times={p.times}
+                orgId={p.business.id}
+                jobId={j.id}
+                userId={p.userId}
+                me={myName}
+                owner={owner}
+                label={label}
+                open={j.status === "booked"}
+              />
+            )}
+          </Slot>
+          <Slot order={5}>
+            {j.status !== "cancelled" && (
+              <RamsCard
+                assets={p.assets}
+                jobId={j.id}
+                systemId={j.system_id}
+                me={myName}
+                userId={p.userId}
+                orgId={p.business.id}
+                label={label}
+                done={j.status === "completed"}
+              />
+            )}
+          </Slot>
+          <Slot order={8}>
+            {p.forms && j.status !== "cancelled" && formData.value && (
+              <FormsCard
+                forms={p.forms}
+                orgId={p.business.id}
+                label={label}
+                list={formsForJob(j.type, templates, savedForms, j.id)}
+                required={toDo}
+                me={myName}
+                saved={formData.reload}
+              />
+            )}
+          </Slot>
+          <Slot order={9}>
+            {p.subs && j.status === "completed" && j.engineer_id && (sub || (owner && j.people?.sub)) && (
+              <SubChargeCard
+                subs={p.subs}
+                jobId={j.id}
+                personId={j.engineer_id}
+                owner={owner}
+                name={j.people?.name || j.engineer || "The subcontractor"}
+              />
+            )}
+          </Slot>
+          <Slot order={10}>
+            {p.invoices && j.status !== "cancelled" && (
+              <JobBillingCard invoices={p.invoices} jobs={p.jobs} job={j} />
+            )}
+          </Slot>
+        </div>
+      </div>
     </>
   );
 }

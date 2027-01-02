@@ -173,7 +173,7 @@ const VIA_LABEL: Record<SendRow["via"], string> = {
 export const viaLabel = (v: SendRow["via"]) => VIA_LABEL[v] ?? v;
 
 export function reportsApi(sb: Db, orgId: string) {
-  async function upload(blob: Blob, path: string, kind: "signature" | "report_pdf"): Promise<string> {
+  async function upload(blob: Blob, path: string, kind: "signature"): Promise<string> {
     const up = await sb.storage.from("photos").upload(path, blob, { contentType: blob.type });
     fail(up.error);
     const { data, error } = await sb
@@ -221,24 +221,30 @@ export function reportsApi(sb: Db, orgId: string) {
     uploadSignature: (png: Blob) =>
       upload(png, `${orgId}/signatures/${crypto.randomUUID()}.png`, "signature"),
 
-    /** Stores the PDF and records the report. Neither can be changed afterwards. */
+    /** Stores the PDF and records the report. Neither can be changed afterwards. If recording it fails, the
+     * uploaded PDF is removed again, so a failed attempt leaves nothing behind. */
     async issue(r: { jobId: string; ref: string; rev: number; hash: string; pdf: Blob }): Promise<ReportRow> {
       const path = `${orgId}/reports/${r.ref}-rev${r.rev}-${crypto.randomUUID().slice(0, 8)}.pdf`;
-      const fileId = await upload(r.pdf, path, "report_pdf");
-      return one(
-        await sb
-          .from("service_reports")
-          .insert({
-            org_id: orgId,
-            job_id: r.jobId,
-            ref: r.ref,
-            rev: r.rev,
-            hash: r.hash,
-            pdf_file_id: fileId,
-          })
-          .select("*, report_sends(*)")
-          .single(),
-      );
+      const up = await sb.storage.from("photos").upload(path, r.pdf, { contentType: "application/pdf" });
+      fail(up.error);
+      const made = await sb.rpc("issue_report", {
+        p_job: r.jobId,
+        p_ref: r.ref,
+        p_rev: r.rev,
+        p_hash: r.hash,
+        p_path: path,
+        p_size: r.pdf.size,
+      });
+      if (made.error) {
+        await sb.storage
+          .from("photos")
+          .remove([path])
+          .catch(() => undefined);
+        fail(made.error);
+      }
+      if (!made.data) throw new Error("The report wasn't saved. Try again.");
+      // A new report hasn't been sent anywhere yet.
+      return { ...made.data, report_sends: [] };
     },
 
     /** A job's reports, newest revision first, with their sends. */

@@ -85,7 +85,7 @@ export async function loadOverview(assets: Assets, jobs: JobsApi, today: string)
     jobs: jobRows,
     materials,
     templates,
-    leadDays: Number(settings.reminderLeadDays) || 30,
+    leadDays: Number.isFinite(Number(settings.reminderLeadDays)) ? Number(settings.reminderLeadDays) : 30,
     today,
   };
 }

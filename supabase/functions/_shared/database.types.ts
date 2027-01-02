@@ -2124,6 +2124,24 @@ isOneToOne: false
 "is_sub":
 { Args: { "p_org": string }; Returns: boolean
                            },
+"issue_report":
+{ Args: { "p_hash": string,"p_job": string,"p_path": string,"p_ref": string,"p_rev": number,"p_size": number }; Returns: {
+              "hash": string,
+"id": string,
+"issued_at": string,
+"issued_by": string | null,
+"job_id": string,
+"org_id": string,
+"pdf_file_id": string,
+"ref": string,
+"rev": number
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "service_reports"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "join_business":
 { Args: { "p_code": string }; Returns: string
                            },

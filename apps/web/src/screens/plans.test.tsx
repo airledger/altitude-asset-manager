@@ -288,7 +288,7 @@ describe("plan and billing", () => {
     expect(within(dd).getByRole("link", { name: "Set up the Direct Debit" }).getAttribute("href")).toBe(
       "https://pay.adfin.example/airledger",
     );
-    fireEvent.click(within(dd).getByRole("button", { name: "I've set it up" }));
+    fireEvent.click(within(dd).getByRole("button", { name: "I've finished on Adfin's page" }));
     await waitFor(() => expect(fake.calls.some((c) => c.name === "dd_requested")).toBe(true));
   });
 

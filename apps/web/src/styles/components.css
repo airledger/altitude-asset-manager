@@ -181,6 +181,10 @@ select:focus {
   border-color: var(--brand);
   box-shadow: 0 0 0 3px rgba(63, 193, 217, 0.25);
 }
+input[aria-invalid="true"] {
+  border-color: var(--red);
+  background: var(--red-l);
+}
 input[type="checkbox"],
 input[type="radio"] {
   width: 20px;

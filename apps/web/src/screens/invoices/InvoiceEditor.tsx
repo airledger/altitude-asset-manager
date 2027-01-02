@@ -36,6 +36,9 @@ const toEdit = (l: InvoiceLine): EditLine => ({
   unit: String(l.unit),
 });
 
+/** A quantity is a plain number, such as 1, 2.5 or 0.75 (blank counts as none). */
+const qtyOk = (q: string) => /^\s*(\d+(\.\d*)?|\.\d+)?\s*$/.test(q);
+
 export function InvoicePage(p: {
   invoices: InvoicesApi;
   id: string;
@@ -123,6 +126,10 @@ function InvoiceEditor({
     void act.run(async () => {
       const bad = lines.findIndex((l) => l.desc.trim() && price(l) === "bad");
       if (bad >= 0) throw new Error(`Line ${bad + 1}'s price "${lines[bad]?.unit ?? ""}" isn't an amount.`);
+      // A mistyped quantity ("2x", "1,5") would count as 0 and quietly drop the line's price.
+      const badQty = lines.findIndex((l) => l.desc.trim() && !qtyOk(l.qty));
+      if (badQty >= 0)
+        throw new Error(`Line ${badQty + 1}'s quantity "${lines[badQty]?.qty ?? ""}" isn't a number.`);
       // A priced line with no description counts in the total on screen, so it can't quietly disappear.
       const unnamed = parsed.findIndex((l) => !l.desc && l.qty && l.unit);
       if (unnamed >= 0) throw new Error(`Say what line ${unnamed + 1} is for, or remove it.`);
@@ -218,6 +225,7 @@ function InvoiceEditor({
                       <input
                         aria-label={`Line ${i + 1} quantity`}
                         inputMode="decimal"
+                        aria-invalid={!qtyOk(l.qty) || undefined}
                         value={l.qty}
                         onChange={(e) => set(l.key, { qty: e.currentTarget.value })}
                       />

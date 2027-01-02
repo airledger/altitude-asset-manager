@@ -49,3 +49,23 @@ Website and social items are done in airledger/airledger-website and the social 
 - **Sign-off** shows what the customer is signing for (work, units, leak check, refrigerant, parts) above the form.
 - **Open in Mail** downloads the PDF to attach (a mail link can't carry a file), says so, and is logged as
   "Drafted in Mail", not as sent.
+
+## Nice to have and design (third PR)
+
+- Schedule agenda on phones: the time has its own wider box, so it never runs into the job name.
+- Phone reminders set to 0 days' notice now mean 0, not 30.
+- Signature box: the ink lands under the finger after the phone is turned; a blank box re-fits to its new size.
+- Engineers aren't shown links to owner-only pages on Business (worked out from the owner-only pages list).
+- Invoice lines: a mistyped quantity ("2x") is flagged in red and stops the save, instead of being saved as 0.
+- Report PDFs: the file record and the report are saved in one step (`issue_report`,
+  `20270102180000_report_issue_atomic.sql`); if that fails the app removes the PDF it uploaded (allowed only while
+  nothing points at it).
+- Invoice export button says what it will do: "Export all 12" with none ticked, "Export 3 ticked" with some.
+- Direct Debit: two numbered steps (set it up on Adfin's page, then "I've finished on Adfin's page").
+- Calendar settings on the Schedule page fold away under one line.
+- "Update the live app": the site is only published after the database step succeeded (or wasn't asked for), never
+  after it was cancelled or failed.
+- Job page: Call and Directions buttons at the top; cards in the order the work happens; on a wide screen the work
+  on the left and time, texts, forms and money on the right.
+- Wide screens: Clients and Jobs lists become tables with a header row; a client and an install show side by side.
+- The review-and-sign step is the sign-off summary from the second PR ("What you're signing for").

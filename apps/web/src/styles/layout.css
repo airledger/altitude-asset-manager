@@ -187,3 +187,28 @@ main.narrow {
     gap: 12px;
   }
 }
+
+/* Two columns side by side on a wide screen (a client beside their contracts, an install beside its units);
+   one after the other on a phone. */
+.twocol,
+.twocol > .col {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+@media (min-width: 1000px) {
+  .twocol {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .twocol > .col {
+    gap: 14px;
+  }
+}
+/* Half a wide screen is too narrow for fields side by side. */
+.twocol .grid2,
+.jobgrid .grid2 {
+  grid-template-columns: minmax(0, 1fr);
+}

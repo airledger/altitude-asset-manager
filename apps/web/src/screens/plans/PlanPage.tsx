@@ -302,30 +302,47 @@ function PlanForm(p: {
                     on Adfin's secure page, never in Air Ledger, and you're covered by the Direct Debit
                     Guarantee.
                   </p>
-                  <div className="row">
-                    {p.settings.dd_setup_url ? (
-                      <a className="btn pri" href={p.settings.dd_setup_url} target="_blank" rel="noreferrer">
-                        Set up the Direct Debit
-                      </a>
-                    ) : (
-                      <span className="note">
-                        The Direct Debit link isn't ready yet. Air Ledger will email it to you.
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className="btn"
-                      disabled={act.busy}
-                      onClick={() =>
-                        void act.run(async () => {
-                          await p.plans.ddRequested(p.orgId);
-                          p.reload();
-                        })
-                      }
-                    >
-                      I've set it up
-                    </button>
-                  </div>
+                  {p.settings.dd_setup_url ? (
+                    <>
+                      <ol className="steps">
+                        <li>
+                          <a
+                            className="btn pri"
+                            href={p.settings.dd_setup_url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Set up the Direct Debit
+                          </a>{" "}
+                          <span className="note">opens Adfin's page in a new tab.</span>
+                        </li>
+                        <li>
+                          When Adfin says it's done, come back and tell us, so we can look out for it:{" "}
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={act.busy}
+                            onClick={() =>
+                              void act.run(async () => {
+                                await p.plans.ddRequested(p.orgId);
+                                p.reload();
+                              })
+                            }
+                          >
+                            I've finished on Adfin's page
+                          </button>
+                        </li>
+                      </ol>
+                      <p className="note">
+                        Nothing is taken until Air Ledger confirms the Direct Debit and your first payment is
+                        due.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="note">
+                      The Direct Debit link isn't ready yet. Air Ledger will email it to you.
+                    </p>
+                  )}
                 </>
               )}
             </section>

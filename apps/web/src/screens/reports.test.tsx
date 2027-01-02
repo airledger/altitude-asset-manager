@@ -297,7 +297,7 @@ describe("service reports", () => {
       cb(new Blob(["png"], { type: "image/png" }));
     };
     window.location.hash = "#/job/j1?do=signoff";
-    const calls = app();
+    const calls = app({}, { rpc: { issue_report: { ...report("h"), report_sends: undefined } } });
     const form = await screen.findByRole("form", { name: "Sign off" });
     // The job's engineer, with their own certificate from their details (never one left on the phone).
     expect((screen.getByLabelText("Engineer who did the job") as HTMLSelectElement).value).toBe("p-ed");
@@ -332,10 +332,11 @@ describe("service reports", () => {
       .map((c) => (c.args as string[])[0]);
     expect(uploads[0]).toMatch(/^org-a\/signatures\/.+\.png$/);
     expect(uploads[1]).toMatch(/^org-a\/reports\/SR-\d{6}-[A-Z0-9]{4}-rev1-.+\.pdf$/);
-    expect((calls.find((c) => c.name === "service_reports.insert")?.args as unknown[])[0]).toMatchObject({
-      job_id: "j1",
-      rev: 1,
-      org_id: "org-a",
+    // The file record and the report are saved together, in one step.
+    expect(calls.find((c) => c.name === "issue_report")?.args).toMatchObject({
+      p_job: "j1",
+      p_rev: 1,
+      p_path: uploads[1],
     });
   });
 

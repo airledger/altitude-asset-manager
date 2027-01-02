@@ -295,8 +295,18 @@ export function SchedulePage({
           <p className="note">Drag a job to another day{view === "week" ? " or engineer" : ""} to move it.</p>
         )}
       </section>
-      {diary && <DiaryCard diary={diary} owner={owner} team={team} me={me} changed={busy.reload} />}
-      <CalendarLinks jobs={jobs} owner={owner} me={me} team={team} business={business} />
+      {/* Set up once, so folded away: the schedule itself is what the page is for. */}
+      <details className="card calsettings">
+        <summary>
+          <Icon name="calendar" size={18} />
+          <span>
+            <b>Calendar settings</b>
+            <span className="note">Show your own calendar here, and put jobs in your phone's calendar</span>
+          </span>
+        </summary>
+        {diary && <DiaryCard diary={diary} owner={owner} team={team} me={me} changed={busy.reload} />}
+        <CalendarLinks jobs={jobs} owner={owner} me={me} team={team} business={business} />
+      </details>
     </>
   );
 }
@@ -397,7 +407,7 @@ function Agenda({
               {jobs.map((j) => (
                 <li key={j.id}>
                   <a className="item" href={`#/job/${j.id}`}>
-                    <span className="datebox" aria-hidden="true">
+                    <span className="datebox timebox" aria-hidden="true">
                       <b>{j.time ? j.time.slice(0, 5) : "Day"}</b>
                       {j.duration_hrs ? `${j.duration_hrs} h` : ""}
                     </span>

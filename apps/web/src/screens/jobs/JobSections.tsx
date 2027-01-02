@@ -1,4 +1,5 @@
 // The pieces of a job's page: notices at the top, what can be done with it, its details, and what to take.
+import type { ReactNode } from "react";
 import { londonTime, type MaterialLine } from "@airledger/domain";
 import { toPart, type JobListRow, type JobsApi } from "../../data/jobs";
 import type { UnitRow } from "../../data/units";
@@ -140,6 +141,45 @@ export function JobActions(p: {
             </button>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** A card's place on a phone, where the job page is one column in the order the work happens. */
+export function Slot({ order, children }: { order: number; children: ReactNode }) {
+  return (
+    <div className="jobslot" style={{ order }}>
+      {children}
+    </div>
+  );
+}
+
+/** Directions to a site, by address and postcode (opens the phone's maps app). */
+export const directionsUrl = (address: string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
+
+/** The first things an engineer needs on the way to a job: ring the customer and get directions. */
+export function GetThere({ job: j }: { job: JobListRow }) {
+  const s = j.systems;
+  if (j.status !== "booked" || !s) return null;
+  const address = [s.site_address, s.site_postcode].filter(Boolean).join(", ");
+  const phone = s.clients?.phone?.replace(/[^\d+]/g, "");
+  const who = s.clients?.contact_name || s.clients?.name || "the customer";
+  if (!address && !phone) return null;
+  return (
+    <div className="getthere">
+      {phone && (
+        <a className="btn" href={`tel:${phone}`}>
+          <Icon name="phone" size={18} />
+          Call {who.split(" ")[0]}
+        </a>
+      )}
+      {address && (
+        <a className="btn" href={directionsUrl(address)} target="_blank" rel="noreferrer">
+          <Icon name="pin" size={18} />
+          Directions
+        </a>
       )}
     </div>
   );

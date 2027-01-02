@@ -200,6 +200,10 @@ describe("signed in", () => {
     });
     render(<App client={client} />);
     expect(await screen.findByText("Only an owner can change the business details.")).toBeTruthy();
+    // Engineers aren't offered pages they can't open (Codex review).
+    expect(screen.queryByRole("link", { name: /^Subcontractors/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Forms and checklists/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Materials/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: /^Team/ }));
     expect(await screen.findByText(/olivia@a.test/)).toBeTruthy();
     expect(screen.queryByText("Add an engineer")).toBeNull();
