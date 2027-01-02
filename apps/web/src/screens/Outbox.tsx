@@ -23,11 +23,11 @@ export function useOutbox() {
   return { items, sending };
 }
 
-export function OutboxBar({ client }: { client: Db }) {
+export function OutboxBar({ client, userId }: { client: Db; userId: string }) {
   const { items, sending } = useOutbox();
   const isOnline = useSyncExternalStore(subscribeOnline, () => online() && !showingSavedCopy());
   const [open, setOpen] = useState(false);
-  useEffect(() => startOutbox(client), [client]);
+  useEffect(() => startOutbox(client, userId), [client, userId]);
 
   const failed = items.filter((i) => i.error);
   const waiting = items.length - failed.length;

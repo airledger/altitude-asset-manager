@@ -15,7 +15,6 @@ export function MaterialsPage({ jobs, business }: { jobs: JobsApi; business: Bus
   const list = useLoad(() => jobs.materials(), [jobs]);
   const owner = business.role === "owner";
   const [editing, setEditing] = useState<MaterialRow | "new" | null>(null);
-  const act = useAction();
   return (
     <>
       <PageHead
@@ -41,7 +40,7 @@ export function MaterialsPage({ jobs, business }: { jobs: JobsApi; business: Bus
         />
       )}
       <section className="card">
-        <ErrorLine error={list.error || act.error} />
+        <ErrorLine error={list.error} />
         {!list.value ? (
           <Loading />
         ) : list.value.length === 0 ? (

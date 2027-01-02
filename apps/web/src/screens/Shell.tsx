@@ -147,7 +147,7 @@ export function Shell(props: {
         </nav>
       }
     >
-      <OutboxBar client={api.client} />
+      <OutboxBar client={api.client} userId={session.user.id} />
       {!sub && <PlanBanner plans={plans} orgId={current.id} owner={owner} key={current.id} />}
       <PlanFeatures
         plans={plans}

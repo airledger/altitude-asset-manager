@@ -17,7 +17,14 @@ export const local = {
   },
 };
 
-export const keys = { invite: "al.invite", brand: "al.brand", business: "al.business", portal: "al.portal" };
+/** `user`: who last used this device, so their saved copies are cleared for the next person. */
+export const keys = {
+  user: "al.user",
+  invite: "al.invite",
+  brand: "al.brand",
+  business: "al.business",
+  portal: "al.portal",
+};
 
 /** Picks up ?invite= and ?b= from the address, remembers them, and tidies the address bar. */
 export function readLinkParams(loc: Location = window.location): void {

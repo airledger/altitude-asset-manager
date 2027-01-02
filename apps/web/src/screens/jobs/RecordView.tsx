@@ -4,6 +4,7 @@ import type { UnitRow } from "../../data/units";
 import { ALL_CHECKS } from "../../checks";
 import { toLine, type JobRecord, type JobRow } from "../../data/jobs";
 import { unitTitle } from "../../units";
+import { partMeta } from "./format";
 import { londonStamp } from "@airledger/domain";
 
 export function PartsTable({ parts }: { parts: MaterialLine[] }) {
@@ -18,9 +19,7 @@ export function PartsTable({ parts }: { parts: MaterialLine[] }) {
               <span className="t">
                 {m.name} {m.extra && <span className="pill">Added</span>}
               </span>
-              <span className="m">
-                {[m.supplier === "Unassigned" ? "" : m.supplier, m.sku].filter(Boolean).join(" · ")}
-              </span>
+              <span className="m">{partMeta(m)}</span>
             </span>
           </div>
         </li>

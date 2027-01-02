@@ -53,7 +53,7 @@ export function JobBanners(p: {
       {waiting && (
         <p className="banner">
           {waiting.error
-            ? `Completed on this phone but not saved: ${waiting.error}`
+            ? `Completed on this phone but not saved: ${waiting.error} Open the unsent changes at the top of the page to try again or discard it.`
             : `Completed on this phone at ${londonTime(new Date(waiting.createdAt).toISOString())}. It sends by itself when there's signal.`}
         </p>
       )}
@@ -67,10 +67,13 @@ export function JobActions(p: {
   parts: MaterialLine[];
   owner: boolean;
   sub: boolean;
+  /** Completed on this phone but not sent yet: changing the job now would be overwritten, or overwrite it. */
+  waiting: boolean;
   act: ReturnType<typeof useAction>;
   reload: () => void;
 }) {
   const { job: j, parts, owner, sub, act, reload } = p;
+  if (p.waiting) return null;
   const run = (f: () => Promise<void>) => void act.run(async () => (await f(), reload()));
   return (
     <div className="pgactions">

@@ -2,7 +2,8 @@
 // device, and when the network is down the last copy is used instead, so an engineer can still open
 // today's jobs, the install and its units in a plant room with no signal.
 //
-// The copy lives in the browser's Cache Storage under the signed-in user's id, and is cleared on sign-out.
+// The copy lives in the browser's Cache Storage. It's cleared on sign-out, and when a different person signs in
+// without the last one having signed out (App.tsx).
 
 import { isNative } from "./native";
 const CACHE = "airledger-data-v1";

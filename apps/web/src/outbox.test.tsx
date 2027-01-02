@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { App } from "./App";
+import { App, claimDevice } from "./App";
+import { keys, local } from "./local";
 import { cachingFetch, isNetworkError } from "./offline";
 import {
   discard,
@@ -10,6 +11,7 @@ import {
   outboxItems,
   resetOutboxForTests,
   sendOrSave,
+  startOutbox,
 } from "./outbox";
 import { fakeSupabase } from "./test/fakeSupabase";
 import type { Completion } from "./data/jobs";
@@ -131,10 +133,64 @@ describe("outbox", () => {
     expect(outboxItems()[0]?.error).toBe("This job is cancelled. Re-open it first.");
   });
 
+  it("one person's unsent work is never shown to, or sent as, the next person on the phone", async () => {
+    setOnline(false);
+    const down = fakeSupabase({ rpcErrors: { complete_job: "Failed to fetch" } });
+    startOutbox(down.client, "u-ed")();
+    await enqueue({ kind: "complete", orgId: "org-a", label: "Ed's job", jobId: "j1", completion });
+    expect(outboxItems()).toHaveLength(1);
+
+    // Ed's sign-in runs out and Sam signs in.
+    setOnline(true);
+    const sam = fakeSupabase({});
+    startOutbox(sam.client, "u-sam")();
+    await flush(sam.client);
+    await waitFor(() => expect(outboxItems()).toHaveLength(0));
+    expect(sam.calls.some((c) => c.name === "complete_job")).toBe(false);
+
+    // Ed's is still there when Ed is back.
+    const ed = fakeSupabase({});
+    startOutbox(ed.client, "u-ed")();
+    await waitFor(() => expect(ed.calls.some((c) => c.name === "complete_job")).toBe(true));
+  });
+
+  it("leaves sending to the other window if one is already sending", async () => {
+    await enqueue({ kind: "complete", orgId: "org-a", label: "Annual service", jobId: "j1", completion });
+    const request = vi.fn((_name: string, _opts: unknown, run: (lock: unknown) => Promise<void>) =>
+      run(null),
+    );
+    Object.defineProperty(navigator, "locks", { value: { request }, configurable: true });
+    try {
+      const fake = fakeSupabase({});
+      await flush(fake.client);
+      expect(fake.calls).toHaveLength(0);
+      expect(outboxItems()).toHaveLength(1);
+      request.mockImplementation((_name, _opts, run) => run({}));
+      await flush(fake.client);
+      expect(fake.calls.some((c) => c.name === "complete_job")).toBe(true);
+    } finally {
+      Reflect.deleteProperty(navigator, "locks");
+    }
+  });
+
   it("tells network failures from refusals", () => {
     expect(isNetworkError(new TypeError("Failed to fetch"))).toBe(true);
     expect(isNetworkError({ message: "TypeError: Load failed" })).toBe(true);
     expect(isNetworkError(new Error("permission denied for table jobs"))).toBe(false);
+  });
+});
+
+describe("a phone passed to someone else", () => {
+  it("clears the last person's saved copies, and leaves your own alone", async () => {
+    const wipe = vi.fn(() => Promise.resolve(true));
+    vi.stubGlobal("caches", { delete: wipe });
+    await claimDevice("u-ed");
+    await claimDevice("u-ed");
+    expect(wipe).not.toHaveBeenCalled();
+    await claimDevice("u-sam");
+    expect(wipe).toHaveBeenCalledTimes(1);
+    expect(local.get(keys.user)).toBe("u-sam");
+    vi.unstubAllGlobals();
   });
 });
 
@@ -234,6 +290,11 @@ describe("completing a job with no signal", () => {
       jobId: "j1",
       completion: { completion_notes: "Done offline" },
     });
+    // It can't be completed a second time over the top while it waits.
+    expect(screen.queryByRole("link", { name: /Complete job/ })).toBeNull();
+    window.location.hash = "#/job/j1?do=complete";
+    expect(await screen.findByText(/already completed on this phone/)).toBeTruthy();
+    window.location.hash = "#/job/j1";
     // Back online: it goes.
     setOnline(true);
     window.dispatchEvent(new Event("online"));

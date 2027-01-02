@@ -168,7 +168,9 @@ describe("signed in", () => {
     render(<App client={client} />);
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     fireEvent.click(await screen.findByText("Sign out and use another account"));
-    expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/^1 change hasn't been sent yet/));
+    await waitFor(() =>
+      expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/^1 change hasn't been sent yet/)),
+    );
     expect(outboxItems()).toHaveLength(1);
     expect(calls.some((c) => c.name === "signOut")).toBe(false);
     fireEvent.click(screen.getByText("Sign out and use another account"));

@@ -4,16 +4,26 @@ import type { New } from "./assets";
 import { appOrigin } from "../native";
 import { fail, one as only, rows } from "../db";
 
-/** Someone who can be booked on jobs. user_id is empty until they've joined with their invite. */
 /**
- * `sub`: A subcontractor: sees only the jobs booked to them.
+ * Someone who can be booked on jobs. user_id is empty until they've joined with their invite.
+ * `sub`: a subcontractor, who sees only the jobs booked to them.
  */
 export type PersonRow = Pick<
   Row<"people">,
   "id" | "user_id" | "name" | "email" | "phone" | "fgas_cert" | "active" | "sub" | "company"
 >;
 
-/** Everyone, or the people a feed is for: the calendar app links for a calendar feed. */
+/** Who a new job goes to: the business's default engineer if they're in the team, otherwise you. */
+export function defaultPerson(people: PersonRow[], defaultName: string, userId: string) {
+  const name = defaultName.trim().toLowerCase();
+  return (
+    (name && people.find((x) => x.active && x.name.trim().toLowerCase() === name)) ||
+    people.find((x) => x.active && x.user_id === userId) ||
+    null
+  );
+}
+
+/** The links that add a calendar feed to each calendar app. `name` is what the calendar is called there. */
 export function calendarUrls(
   token: string,
   name: string,
@@ -32,6 +42,8 @@ export function calendarUrls(
   };
 }
 
+const PERSON = "id, user_id, name, email, phone, fgas_cert, active, sub, company";
+
 export function teamApi(sb: Db, orgId: string, userId: string) {
   return {
     /** The team: everyone who can be booked on a job, active first, then by name. */
@@ -39,7 +51,7 @@ export function teamApi(sb: Db, orgId: string, userId: string) {
       return rows(
         await sb
           .from("people")
-          .select("id, user_id, name, email, phone, fgas_cert, active, sub, company")
+          .select(PERSON)
           .eq("org_id", orgId)
           .order("active", { ascending: false })
           .order("name"),
@@ -47,7 +59,18 @@ export function teamApi(sb: Db, orgId: string, userId: string) {
     },
     /** The signed-in user's own row in the team, if they have one. */
     async me(): Promise<PersonRow | null> {
-      return (await this.people()).find((x) => x.active && x.user_id === userId) ?? null;
+      if (!userId) return null;
+      const mine = rows(
+        await sb
+          .from("people")
+          .select(PERSON)
+          .eq("org_id", orgId)
+          .eq("user_id", userId)
+          .eq("active", true)
+          .order("name")
+          .range(0, 0),
+      );
+      return mine[0] ?? null;
     },
     /** Owners add and edit anyone; people can edit their own phone and F-gas certificate. */
     async savePerson(

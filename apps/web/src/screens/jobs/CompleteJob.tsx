@@ -27,6 +27,10 @@ export function CompleteJob(p: {
   const { job: j, ctx, record } = p;
   const wasDone = j.status === "completed";
   const [type, setType] = useState(j.type);
+  // Finished before its booked day, the visit was today: a future date would go on the report, the invoice and
+  // the F-gas log.
+  const today = todayIso();
+  const visited = !j.date || (!wasDone && j.date > today) ? today : j.date;
   const install = isInstallType(type);
   const info = systemInfo(toDomain(ctx.system), ctx.history.map(toJob), ctx.settings, todayIso());
   const leakDue =
@@ -75,7 +79,7 @@ export function CompleteJob(p: {
       <section className="card">
         <h2>Visit</h2>
         <div className="grid2">
-          <Text name="date" label="Date" type="date" value={j.date ?? todayIso()} required />
+          <Text name="date" label="Date" type="date" value={visited} required />
           <Text name="engineer" label="Engineer" value={j.engineer || engineer.value} />
           <label>
             Job type

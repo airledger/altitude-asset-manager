@@ -18,4 +18,9 @@ export default tseslint.config(
     plugins: { "react-hooks": reactHooks },
     rules: reactHooks.configs.recommended.rules,
   },
+  {
+    // `const { error: _, ...rest } = item` is how a field is left out.
+    files: ["**/*.{ts,tsx}"],
+    rules: { "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }] },
+  },
 );
