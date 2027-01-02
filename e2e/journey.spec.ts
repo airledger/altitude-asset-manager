@@ -195,6 +195,8 @@ test("a business's week in Air Ledger", async ({ page, browser }, info) => {
   await step("See it on the schedule, and the calendar link works", async () => {
     await open(page, "#/schedule?view=agenda");
     await expect(page.getByText(/Annual service/).first()).toBeVisible();
+    // Calendar settings are folded away under the schedule: open them first.
+    await page.locator("summary", { hasText: "Calendar settings" }).click();
     await page.getByRole("button", { name: "Get calendar link" }).click();
     const link = await page.getByLabel("Calendar link", { exact: true }).inputValue();
     const ics = await (await page.request.get(link)).text();
@@ -367,7 +369,7 @@ test("a business's week in Air Ledger", async ({ page, browser }, info) => {
     await expect(page.getByText(/Saved/).first()).toBeVisible();
     await open(page, "#/invoices");
     const dl = page.waitForEvent("download");
-    await page.getByRole("button", { name: /^Export \d+ to/ }).click();
+    await page.getByRole("button", { name: /^Export (all )?\d+ to/ }).click();
     expect((await dl).suggestedFilename()).toMatch(/\.csv$/);
   });
 
