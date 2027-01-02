@@ -90,7 +90,7 @@ function app(role: string, tables: Record<string, unknown[]> = {}, rpc: Record<s
           require_invite: true,
           dd_setup_url: "https://pay.adfin.example/airledger",
           vat_registered: false,
-          trial_days: 14,
+          trial_days: 30,
         },
       ],
       platform_admins: [],

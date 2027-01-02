@@ -270,7 +270,7 @@ export function plansApi(sb: Db) {
           require_invite: true,
           dd_setup_url: "",
           vat_registered: false,
-          trial_days: 14,
+          trial_days: 30,
         }
       );
     },
