@@ -15,7 +15,7 @@
 import { adminClient, caller } from "../_shared/caller.ts";
 import { appUrl, json, serve, UUID } from "../_shared/http.ts";
 import { pence } from "../_shared/money.ts";
-import { Problem, stripe, StripeProblem, verifySignature } from "./stripe.ts";
+import { checkoutKey, nextStep, Problem, type Checkout, type Session, stripe, StripeProblem, verifySignature } from "./stripe.ts";
 
 const env = (k: string) => Deno.env.get(k) ?? "";
 const admin = adminClient();
@@ -43,12 +43,46 @@ async function payInfo(token: string): Promise<PayInfo | null> {
   return r ? { ...r, gross: Number(r.gross), paid: Number(r.paid), due: Number(r.due) } : null;
 }
 
+
+/**
+ * One open checkout per invoice (Codex review must-fix 2): opening the pay link again, in another tab or from the
+ * email, gives the same checkout, and Stripe only lets a checkout be paid once. If what's owed has changed, the
+ * old one is closed at Stripe first. A checkout that's been paid but not recorded yet stops a new one.
+ */
 async function checkout(token: string, returnTo: string) {
   const p = await payInfo(token);
   if (!p) throw new Problem("This pay link isn't valid. Ask the business for a new one.");
   if (p.due <= 0) throw new Problem("This invoice is already paid. Thank you.");
   if (!p.can_pay || !p.stripe_account) throw new Problem(`${p.business} isn't taking card payments yet.`);
-  const session = await stripe<{ url: string }>(
+  const due = Math.round(p.due * 100);
+
+  const { data: open, error: openError } = await admin
+    .from("invoice_checkouts")
+    .select("session_id, url, amount_pence, stripe_account")
+    .eq("invoice_id", p.invoice_id)
+    .maybeSingle();
+  if (openError) throw openError;
+  const prev = open as Checkout | null;
+  if (prev) {
+    // If Stripe can't say, nothing new is made (it could leave two to pay), unless the business has since
+    // connected a different Stripe account, whose old checkouts may no longer be readable.
+    const sameAccount = prev.stripe_account === p.stripe_account;
+    const s = await stripe<Session>("GET", `checkout/sessions/${encodeURIComponent(prev.session_id)}`, undefined, {
+      account: prev.stripe_account,
+    }).catch((e) => {
+      if (sameAccount) throw e;
+      return null;
+    });
+    const next = nextStep(s, prev, due, p.stripe_account);
+    if (next === "paid") throw new Problem(`${p.business} has just been paid for this invoice. Thank you.`);
+    if (next === "reuse" && s?.url) return s.url;
+    if (next === "replace") {
+      // Owed a different amount now: close this one so it can't be paid as well as the new one.
+      await stripe("POST", `checkout/sessions/${encodeURIComponent(prev.session_id)}/expire`, {}, { account: prev.stripe_account });
+    }
+  }
+
+  const session = await stripe<Session>(
     "POST",
     "checkout/sessions",
     {
@@ -58,7 +92,7 @@ async function checkout(token: string, returnTo: string) {
           quantity: 1,
           price_data: {
             currency: "gbp",
-            unit_amount: Math.round(p.due * 100),
+            unit_amount: due,
             product_data: { name: `Invoice ${p.number} from ${p.business}` },
           },
         },
@@ -69,8 +103,23 @@ async function checkout(token: string, returnTo: string) {
       success_url: `${returnTo}/?paid=${token}`,
       cancel_url: `${returnTo}/?pay=${token}`,
     },
-    { account: p.stripe_account },
+    // Two pay pages opened at the same moment get the same checkout back from Stripe, not one each.
+    { account: p.stripe_account, idempotencyKey: checkoutKey(p.invoice_id, due, p.paid, prev?.session_id) },
   );
+  const { error } = await admin.from("invoice_checkouts").upsert(
+    {
+      invoice_id: p.invoice_id,
+      org_id: p.org_id,
+      stripe_account: p.stripe_account,
+      session_id: session.id,
+      url: session.url ?? "",
+      amount_pence: due,
+      created_at: new Date().toISOString(),
+    },
+    { onConflict: "invoice_id" },
+  );
+  if (error) throw error;
+  if (!session.url) throw new Error("Stripe gave no checkout address");
   return session.url;
 }
 

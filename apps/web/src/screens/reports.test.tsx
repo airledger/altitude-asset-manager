@@ -299,9 +299,9 @@ describe("service reports", () => {
     window.location.hash = "#/job/j1?do=signoff";
     const calls = app();
     const form = await screen.findByRole("form", { name: "Sign off" });
-    expect((screen.getByLabelText("Engineer's F-gas certificate number") as HTMLInputElement).value).toBe(
-      "F123",
-    );
+    // The job's engineer, with their own certificate from their details (never one left on the phone).
+    expect((screen.getByLabelText("Engineer who did the job") as HTMLSelectElement).value).toBe("p-ed");
+    expect((screen.getByLabelText("Their F-gas certificate number") as HTMLInputElement).value).toBe("F123");
     fireEvent.click(screen.getByRole("button", { name: "Sign and make report" }));
     expect(await screen.findByText("The engineer needs to sign in the box.")).toBeTruthy();
     const pad = screen.getByRole("img", { name: "Engineer's signature" });
@@ -315,6 +315,7 @@ describe("service reports", () => {
     const signoff = calls.find((c) => c.name === "job_signoffs.upsert")?.args as unknown[];
     expect(signoff[0]).toMatchObject({
       job_id: "j1",
+      engineer_person_id: "p-ed",
       engineer_name: "Ed Jones",
       engineer_cert: "F123",
       customer_absent: true,
@@ -336,6 +337,40 @@ describe("service reports", () => {
       rev: 1,
       org_id: "org-a",
     });
+  });
+
+  it("names the job's engineer on sign-off, not whoever is signed in, and asks for a missing certificate", async () => {
+    localStorage.setItem("airledger.engineerCert", "LEFT-ON-PHONE");
+    window.location.hash = "#/job/j1?do=signoff";
+    app({
+      jobs: [{ ...job, engineer: "Dee New", engineer_id: "p-dee" }],
+      people: [
+        {
+          id: "p-ed",
+          user_id: "u-ed",
+          name: "Ed Jones",
+          email: "ed@a.test",
+          phone: "",
+          fgas_cert: "F123",
+          active: true,
+        },
+        {
+          id: "p-dee",
+          user_id: null,
+          name: "Dee New",
+          email: "dee@a.test",
+          phone: "",
+          fgas_cert: "",
+          active: true,
+        },
+      ],
+    });
+    await screen.findByRole("form", { name: "Sign off" });
+    expect((screen.getByLabelText("Engineer who did the job") as HTMLSelectElement).value).toBe("p-dee");
+    const cert = screen.getByLabelText(/Dee New's F-gas certificate number/) as HTMLInputElement;
+    expect(cert.value).toBe("");
+    expect(screen.getByText(/You're signed in as Ed Jones. The report names Dee New/)).toBeTruthy();
+    expect(localStorage.getItem("airledger.engineerCert")).toBeNull();
   });
 
   it("shows the issued report, who it went to, and when it's out of date", async () => {

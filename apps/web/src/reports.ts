@@ -14,6 +14,7 @@ export type SignoffRow = Pick<
   | "job_id"
   | "engineer_name"
   | "engineer_cert"
+  | "engineer_person_id"
   | "engineer_signature_file_id"
   | "customer_name"
   | "client_email"

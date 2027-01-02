@@ -40,6 +40,27 @@ export async function stripe<T>(method: "GET" | "POST", path: string, body?: Rec
   return b as T;
 }
 
+/**
+ * The idempotency key for making an invoice's checkout: the same while nothing about it has changed (same amount
+ * owed, same amount paid, same checkout replaced), so pay pages opened together share one checkout.
+ */
+export const checkoutKey = (invoice: string, duePence: number, paid: number, replacing?: string) =>
+  `checkout:${invoice}:${duePence}:${Math.round(paid * 100)}:${replacing ?? "first"}`;
+
+export type Session = { id: string; url: string | null; status: "open" | "complete" | "expired"; amount_total: number | null };
+export type Checkout = { session_id: string; url: string; amount_pence: number; stripe_account: string };
+
+/**
+ * What to do with an invoice's earlier checkout (null: Stripe couldn't say): "paid" (paid, not recorded yet, so no
+ * new one), "reuse" (still open for the same amount to the same account), "replace" (open for another amount or
+ * account: close it first) or "new" (expired or unknown).
+ */
+export function nextStep(s: Session | null, prev: Checkout, duePence: number, account: string) {
+  if (s?.status === "complete") return "paid";
+  if (s?.status !== "open") return "new";
+  return s.url && prev.amount_pence === duePence && prev.stripe_account === account ? "reuse" : "replace";
+}
+
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 /** Checks Stripe's signature on an event (and that it's recent), as Stripe's own libraries do. */

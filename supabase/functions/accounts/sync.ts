@@ -7,6 +7,7 @@ type InvoiceRow = SyncInvoice & {
   client_id: string;
   external_id: string | null;
   external_system: string | null;
+  external_tenant: string | null;
   invoice_lines: SyncInvoice["lines"];
 };
 
@@ -53,10 +54,11 @@ export async function sync(orgId: string, ids: string[]) {
   async function customerId(clientId: string): Promise<string> {
     const [{ data: cl }, { data: bill }] = await Promise.all([
       admin.from("clients").select("name, email, billing_address, postcode, contact_name, phone").eq("id", clientId).eq("org_id", orgId).single(),
-      admin.from("client_billing").select("accounts_name, external_system, external_id").eq("client_id", clientId).maybeSingle(),
+      admin.from("client_billing").select("accounts_name, external_system, external_id, external_tenant").eq("client_id", clientId).maybeSingle(),
     ]);
     if (!cl) throw new Problem("Client not found");
-    if (bill?.external_system === c.system && bill.external_id) return bill.external_id;
+    // Only an id from this very company: after switching company, the customer is found or made again there.
+    if (bill?.external_system === c.system && bill.external_tenant === c.tenant_id && bill.external_id) return bill.external_id;
     const client = { ...cl, accounts_name: bill?.accounts_name ?? "" } as SyncClient;
     const name = contactName(client);
     let id = "";
@@ -80,10 +82,13 @@ export async function sync(orgId: string, ids: string[]) {
       if (!id) id = (await call<{ Customer: { Id: string } }>("POST", "customer", body)).Customer.Id;
     }
     const { error } = bill
-      ? await admin.from("client_billing").update({ external_system: c.system, external_id: id }).eq("client_id", clientId)
+      ? await admin
+          .from("client_billing")
+          .update({ external_system: c.system, external_id: id, external_tenant: c.tenant_id })
+          .eq("client_id", clientId)
       : await admin
           .from("client_billing")
-          .insert({ client_id: clientId, org_id: orgId, external_system: c.system, external_id: id });
+          .insert({ client_id: clientId, org_id: orgId, external_system: c.system, external_id: id, external_tenant: c.tenant_id });
     if (error) throw error;
     return id;
   }
@@ -91,12 +96,13 @@ export async function sync(orgId: string, ids: string[]) {
   if (ids.length) {
     const { data: list, error: listError } = await admin
       .from("invoices")
-      .select("id, number, client_id, date, due_date, reference, vat_rate, external_id, external_system, invoice_lines(position, description, qty, unit_price)")
+      .select("id, number, client_id, date, due_date, reference, vat_rate, external_id, external_system, external_tenant, invoice_lines(position, description, qty, unit_price)")
       .eq("org_id", orgId)
       .in("id", ids);
     if (listError) throw listError;
     for (const inv of (list ?? []) as InvoiceRow[]) {
-      if (inv.external_id && inv.external_system === c.system) continue;
+      // Already in this company. One sent to a company connected before can be sent to this one.
+      if (inv.external_id && inv.external_system === c.system && inv.external_tenant === c.tenant_id) continue;
       const invoice = { ...inv, lines: inv.invoice_lines };
       try {
         const cid = await customerId(inv.client_id);
@@ -114,12 +120,12 @@ export async function sync(orgId: string, ids: string[]) {
         const now = new Date().toISOString();
         const mark = await admin
           .from("invoices")
-          .update({ external_system: c.system, external_id: externalId, sync_status: "synced", synced_at: now, sync_error: "", status: "exported", exported_at: now })
+          .update({ external_system: c.system, external_id: externalId, external_tenant: c.tenant_id, sync_status: "synced", synced_at: now, sync_error: "", status: "exported", exported_at: now })
           .eq("id", inv.id);
         if (mark.error) {
           const again = await admin
             .from("invoices")
-            .update({ external_system: c.system, external_id: externalId })
+            .update({ external_system: c.system, external_id: externalId, external_tenant: c.tenant_id })
             .eq("id", inv.id);
           if (again.error) {
             console.error("sent but not marked", { invoice: inv.id, system: c.system, externalId, error: again.error });
@@ -148,6 +154,7 @@ export async function sync(orgId: string, ids: string[]) {
     .select("id, external_id, card_payments(amount)")
     .eq("org_id", orgId)
     .eq("external_system", c.system)
+    .eq("external_tenant", c.tenant_id)
     .not("external_id", "is", null)
     .is("paid_at", null)
     .order("date", { ascending: false })

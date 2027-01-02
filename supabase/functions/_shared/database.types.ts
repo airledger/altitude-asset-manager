@@ -159,14 +159,14 @@ isOneToOne: false
                   ]
                 },"client_billing": {
                   Row: {
-                    "accounts_name": string,"client_id": string,"external_id": string | null,"external_system": string | null,"org_id": string,"plan_billing": string | null,"plan_price": number | null,"sage_ref": string,"updated_at": string
+                    "accounts_name": string,"client_id": string,"external_id": string | null,"external_system": string | null,"external_tenant": string | null,"org_id": string,"plan_billing": string | null,"plan_price": number | null,"sage_ref": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "accounts_name"?: string,"client_id": string,"external_id"?: string | null,"external_system"?: string | null,"org_id": string,"plan_billing"?: string | null,"plan_price"?: number | null,"sage_ref"?: string,"updated_at"?: string
+                    "accounts_name"?: string,"client_id": string,"external_id"?: string | null,"external_system"?: string | null,"external_tenant"?: string | null,"org_id": string,"plan_billing"?: string | null,"plan_price"?: number | null,"sage_ref"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "accounts_name"?: string,"client_id"?: string,"external_id"?: string | null,"external_system"?: string | null,"org_id"?: string,"plan_billing"?: string | null,"plan_price"?: number | null,"sage_ref"?: string,"updated_at"?: string
+                    "accounts_name"?: string,"client_id"?: string,"external_id"?: string | null,"external_system"?: string | null,"external_tenant"?: string | null,"org_id"?: string,"plan_billing"?: string | null,"plan_price"?: number | null,"sage_ref"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -385,6 +385,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"demo_requests": {
+                  Row: {
+                    "best_time": string | null,"business": string,"created_at": string,"email": string,"engineers": string | null,"id": string,"name": string,"notes": string | null,"phone": string | null,"source": string | null,"updated_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "best_time"?: string | null,"business": string,"created_at"?: string,"email": string,"engineers"?: string | null,"id"?: string,"name": string,"notes"?: string | null,"phone"?: string | null,"source"?: string | null,"updated_at"?: string | null
+                  }
+                  Update: {
+                    "best_time"?: string | null,"business"?: string,"created_at"?: string,"email"?: string,"engineers"?: string | null,"id"?: string,"name"?: string,"notes"?: string | null,"phone"?: string | null,"source"?: string | null,"updated_at"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"diary_links": {
                   Row: {
                     "claimed_at": string | null,"created_at": string,"error": string,"id": string,"org_id": string,"show_titles": boolean,"synced_at": string | null,"url": string,"user_id": string
@@ -599,6 +613,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"form_attempts": {
+                  Row: {
+                    "at": string,"form": string,"id": number,"ip_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at"?: string,"form": string,"id"?: never,"ip_hash"?: string
+                  }
+                  Update: {
+                    "at"?: string,"form"?: string,"id"?: never,"ip_hash"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"form_templates": {
                   Row: {
                     "active": boolean,"created_at": string,"fields": NonNullable<Json>,"id": string,"job_types": (string)[],"name": string,"org_id": string,"required": boolean,"updated_at": string
@@ -665,6 +693,32 @@ isOneToOne: false
       referencedColumns: ["id","org_id"]
     }
                   ]
+                },"invoice_checkouts": {
+                  Row: {
+                    "amount_pence": number,"created_at": string,"invoice_id": string,"org_id": string,"session_id": string,"stripe_account": string,"url": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_pence": number,"created_at"?: string,"invoice_id": string,"org_id": string,"session_id": string,"stripe_account": string,"url": string
+                  }
+                  Update: {
+                    "amount_pence"?: number,"created_at"?: string,"invoice_id"?: string,"org_id"?: string,"session_id"?: string,"stripe_account"?: string,"url"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invoice_checkouts_invoice_id_org_id_fkey"
+      columns: ["invoice_id","org_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["id","org_id"]
+    },{
+      foreignKeyName: "invoice_checkouts_org_id_fkey"
+      columns: ["org_id"]
+isOneToOne: false
+      referencedRelation: "orgs"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"invoice_counters": {
                   Row: {
                     "next_number": number,"org_id": string,"prefix": string,"updated_at": string
@@ -713,14 +767,14 @@ isOneToOne: false
                   ]
                 },"invoices": {
                   Row: {
-                    "amount_paid": number,"auto": boolean,"client_id": string,"created_at": string,"created_by": string | null,"date": string,"due_date": string | null,"exported_at": string | null,"external_id": string | null,"external_system": string | null,"id": string,"job_id": string | null,"legacy_id": string | null,"number": string,"org_id": string,"paid_at": string | null,"pay_token": string,"reference": string,"status": string,"sync_error": string,"sync_status": string | null,"synced_at": string | null,"updated_at": string,"vat_rate": number
+                    "amount_paid": number,"auto": boolean,"client_id": string,"created_at": string,"created_by": string | null,"date": string,"due_date": string | null,"exported_at": string | null,"external_id": string | null,"external_system": string | null,"external_tenant": string | null,"id": string,"job_id": string | null,"legacy_id": string | null,"number": string,"org_id": string,"overpaid": number,"paid_at": string | null,"pay_token": string,"reference": string,"status": string,"sync_error": string,"sync_status": string | null,"synced_at": string | null,"updated_at": string,"vat_rate": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_paid"?: number,"auto"?: boolean,"client_id": string,"created_at"?: string,"created_by"?: string | null,"date": string,"due_date"?: string | null,"exported_at"?: string | null,"external_id"?: string | null,"external_system"?: string | null,"id"?: string,"job_id"?: string | null,"legacy_id"?: string | null,"number": string,"org_id": string,"paid_at"?: string | null,"pay_token"?: string,"reference"?: string,"status"?: string,"sync_error"?: string,"sync_status"?: string | null,"synced_at"?: string | null,"updated_at"?: string,"vat_rate"?: number
+                    "amount_paid"?: number,"auto"?: boolean,"client_id": string,"created_at"?: string,"created_by"?: string | null,"date": string,"due_date"?: string | null,"exported_at"?: string | null,"external_id"?: string | null,"external_system"?: string | null,"external_tenant"?: string | null,"id"?: string,"job_id"?: string | null,"legacy_id"?: string | null,"number": string,"org_id": string,"overpaid"?: number,"paid_at"?: string | null,"pay_token"?: string,"reference"?: string,"status"?: string,"sync_error"?: string,"sync_status"?: string | null,"synced_at"?: string | null,"updated_at"?: string,"vat_rate"?: number
                   }
                   Update: {
-                    "amount_paid"?: number,"auto"?: boolean,"client_id"?: string,"created_at"?: string,"created_by"?: string | null,"date"?: string,"due_date"?: string | null,"exported_at"?: string | null,"external_id"?: string | null,"external_system"?: string | null,"id"?: string,"job_id"?: string | null,"legacy_id"?: string | null,"number"?: string,"org_id"?: string,"paid_at"?: string | null,"pay_token"?: string,"reference"?: string,"status"?: string,"sync_error"?: string,"sync_status"?: string | null,"synced_at"?: string | null,"updated_at"?: string,"vat_rate"?: number
+                    "amount_paid"?: number,"auto"?: boolean,"client_id"?: string,"created_at"?: string,"created_by"?: string | null,"date"?: string,"due_date"?: string | null,"exported_at"?: string | null,"external_id"?: string | null,"external_system"?: string | null,"external_tenant"?: string | null,"id"?: string,"job_id"?: string | null,"legacy_id"?: string | null,"number"?: string,"org_id"?: string,"overpaid"?: number,"paid_at"?: string | null,"pay_token"?: string,"reference"?: string,"status"?: string,"sync_error"?: string,"sync_status"?: string | null,"synced_at"?: string | null,"updated_at"?: string,"vat_rate"?: number
                   }
                   Relationships: [
                     {
@@ -991,14 +1045,14 @@ isOneToOne: false
                   ]
                 },"job_signoffs": {
                   Row: {
-                    "absent_note": string,"client_email": string,"customer_absent": boolean,"customer_name": string,"customer_signature_file_id": string | null,"engineer_cert": string,"engineer_name": string,"engineer_signature_file_id": string,"job_id": string,"org_id": string,"signed_at": string
+                    "absent_note": string,"client_email": string,"customer_absent": boolean,"customer_name": string,"customer_signature_file_id": string | null,"engineer_cert": string,"engineer_name": string,"engineer_person_id": string | null,"engineer_signature_file_id": string,"job_id": string,"org_id": string,"signed_at": string,"signed_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "absent_note"?: string,"client_email"?: string,"customer_absent"?: boolean,"customer_name"?: string,"customer_signature_file_id"?: string | null,"engineer_cert"?: string,"engineer_name": string,"engineer_signature_file_id": string,"job_id": string,"org_id": string,"signed_at"?: string
+                    "absent_note"?: string,"client_email"?: string,"customer_absent"?: boolean,"customer_name"?: string,"customer_signature_file_id"?: string | null,"engineer_cert"?: string,"engineer_name": string,"engineer_person_id"?: string | null,"engineer_signature_file_id": string,"job_id": string,"org_id": string,"signed_at"?: string,"signed_by"?: string | null
                   }
                   Update: {
-                    "absent_note"?: string,"client_email"?: string,"customer_absent"?: boolean,"customer_name"?: string,"customer_signature_file_id"?: string | null,"engineer_cert"?: string,"engineer_name"?: string,"engineer_signature_file_id"?: string,"job_id"?: string,"org_id"?: string,"signed_at"?: string
+                    "absent_note"?: string,"client_email"?: string,"customer_absent"?: boolean,"customer_name"?: string,"customer_signature_file_id"?: string | null,"engineer_cert"?: string,"engineer_name"?: string,"engineer_person_id"?: string | null,"engineer_signature_file_id"?: string,"job_id"?: string,"org_id"?: string,"signed_at"?: string,"signed_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -1006,6 +1060,12 @@ isOneToOne: false
       columns: ["customer_signature_file_id","org_id"]
 isOneToOne: false
       referencedRelation: "files"
+      referencedColumns: ["id","org_id"]
+    },{
+      foreignKeyName: "job_signoffs_engineer_person_fk"
+      columns: ["engineer_person_id","org_id"]
+isOneToOne: false
+      referencedRelation: "people"
       referencedColumns: ["id","org_id"]
     },{
       foreignKeyName: "job_signoffs_engineer_signature_file_id_org_id_fkey"
@@ -1215,14 +1275,14 @@ isOneToOne: false
                   ]
                 },"org_plans": {
                   Row: {
-                    "billing": string,"billing_email": string,"billing_name": string,"chosen_at": string | null,"created_at": string,"dd_ref": string,"dd_status": string,"extra_engineers": number,"org_id": string,"paid_until": string | null,"plan": string,"status": string,"trial_ends": string,"updated_at": string
+                    "billing": string,"billing_email": string,"billing_name": string,"chosen_at": string | null,"created_at": string,"dd_ref": string,"dd_status": string,"extra_engineers": number,"founding_claimed_at": string | null,"founding_place": number | null,"founding_starts": string | null,"org_id": string,"paid_until": string | null,"plan": string,"status": string,"trial_ends": string,"updated_at": string,"founding_ends": string | null
                   }
-                  ComputedFields: never
+                  ComputedFields: "founding_ends"
                   Insert: {
-                    "billing"?: string,"billing_email"?: string,"billing_name"?: string,"chosen_at"?: string | null,"created_at"?: string,"dd_ref"?: string,"dd_status"?: string,"extra_engineers"?: number,"org_id": string,"paid_until"?: string | null,"plan"?: string,"status"?: string,"trial_ends"?: string,"updated_at"?: string
+                    "billing"?: string,"billing_email"?: string,"billing_name"?: string,"chosen_at"?: string | null,"created_at"?: string,"dd_ref"?: string,"dd_status"?: string,"extra_engineers"?: number,"founding_claimed_at"?: string | null,"founding_place"?: number | null,"founding_starts"?: string | null,"org_id": string,"paid_until"?: string | null,"plan"?: string,"status"?: string,"trial_ends"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "billing"?: string,"billing_email"?: string,"billing_name"?: string,"chosen_at"?: string | null,"created_at"?: string,"dd_ref"?: string,"dd_status"?: string,"extra_engineers"?: number,"org_id"?: string,"paid_until"?: string | null,"plan"?: string,"status"?: string,"trial_ends"?: string,"updated_at"?: string
+                    "billing"?: string,"billing_email"?: string,"billing_name"?: string,"chosen_at"?: string | null,"created_at"?: string,"dd_ref"?: string,"dd_status"?: string,"extra_engineers"?: number,"founding_claimed_at"?: string | null,"founding_place"?: number | null,"founding_starts"?: string | null,"org_id"?: string,"paid_until"?: string | null,"plan"?: string,"status"?: string,"trial_ends"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1343,17 +1403,23 @@ isOneToOne: false
                   ]
                 },"platform": {
                   Row: {
-                    "dd_setup_url": string,"id": boolean,"legacy_org": string | null,"require_invite": boolean,"trial_days": number,"vat_registered": boolean
+                    "dd_setup_url": string,"founding_monthly": number,"founding_months": number,"founding_open": boolean,"founding_places": number,"founding_plan": string,"id": boolean,"legacy_org": string | null,"require_invite": boolean,"trial_days": number,"vat_registered": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "dd_setup_url"?: string,"id"?: boolean,"legacy_org"?: string | null,"require_invite"?: boolean,"trial_days"?: number,"vat_registered"?: boolean
+                    "dd_setup_url"?: string,"founding_monthly"?: number,"founding_months"?: number,"founding_open"?: boolean,"founding_places"?: number,"founding_plan"?: string,"id"?: boolean,"legacy_org"?: string | null,"require_invite"?: boolean,"trial_days"?: number,"vat_registered"?: boolean
                   }
                   Update: {
-                    "dd_setup_url"?: string,"id"?: boolean,"legacy_org"?: string | null,"require_invite"?: boolean,"trial_days"?: number,"vat_registered"?: boolean
+                    "dd_setup_url"?: string,"founding_monthly"?: number,"founding_months"?: number,"founding_open"?: boolean,"founding_places"?: number,"founding_plan"?: string,"id"?: boolean,"legacy_org"?: string | null,"require_invite"?: boolean,"trial_days"?: number,"vat_registered"?: boolean
                   }
                   Relationships: [
                     {
+      foreignKeyName: "platform_founding_plan_fkey"
+      columns: ["founding_plan"]
+isOneToOne: false
+      referencedRelation: "plans"
+      referencedColumns: ["code"]
+    },{
       foreignKeyName: "platform_legacy_org_fkey"
       columns: ["legacy_org"]
 isOneToOne: false
@@ -1919,7 +1985,7 @@ isOneToOne: false
                            },
 "accounts_connection":
 { Args: { "p_org": string }; Returns: {
-              "connected_at": string,"last_error": string,"last_sync_at": string,"system": string,"tenant_name": string
+              "connected_at": string,"last_error": string,"last_sync_at": string,"system": string,"tenant_id": string,"tenant_name": string
             }[]
                            },
 "apply_tenant_rules":
@@ -2003,6 +2069,21 @@ isOneToOne: false
               "error": string,"synced_at": string,"user_id": string
             }[]
                            },
+"form_attempt":
+{ Args: { "p_form": string }; Returns: boolean
+                           },
+"form_junk":
+{ Args: { "p": (string)[] }; Returns: boolean
+                           },
+"founding_applies":
+{ Args: { "o": Omit<Database["public"]['Tables']["org_plans"]['Row'], Database["public"]['Tables']["org_plans"]['ComputedFields']>,"p_on": string }; Returns: boolean
+                           },
+"founding_ends":
+{ Args: { "o": Omit<Database["public"]['Tables']["org_plans"]['Row'], Database["public"]['Tables']["org_plans"]['ComputedFields']> }; Returns: string
+                           },
+"founding_left":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "ics_text":
 { Args: { "t": string }; Returns: string
                            },
@@ -2025,6 +2106,9 @@ isOneToOne: false
 "invoice_gross":
 { Args: { "p_invoice": string }; Returns: number
                            },
+"invoice_in_accounts":
+{ Args: { "p_id": string,"p_org": string,"p_system": string,"p_tenant": string }; Returns: boolean
+                           },
 "is_member":
 { Args: { "p_org": string }; Returns: boolean
                            },
@@ -2044,7 +2128,7 @@ isOneToOne: false
 { Args: { "p_code": string }; Returns: string
                            },
 "join_waitlist":
-{ Args: { "p_business": string,"p_current_system"?: string,"p_email": string,"p_engineers"?: string,"p_name": string,"p_source"?: string }; Returns: undefined
+{ Args: { "p_business": string,"p_current_system"?: string,"p_email": string,"p_engineers"?: string,"p_name": string,"p_source"?: string,"p_website"?: string }; Returns: Json
                            },
 "learn_equipment":
 { Args: { "p_capacity": number,"p_charge": number,"p_indoor_type": string,"p_manufacturer": string,"p_model": string,"p_org": string,"p_refrigerant": string,"p_role": string }; Returns: undefined
@@ -2054,6 +2138,11 @@ isOneToOne: false
                            },
 "mark_parts_ordered":
 { Args: { "p_job": string,"p_parts": Json }; Returns: undefined
+                           },
+"my_founding":
+{ Args: { "p_org": string }; Returns: {
+              "amount_now": number,"ends": string,"monthly": number,"months": number,"open": boolean,"place": number,"places": number,"places_left": number,"plan": string
+            }[]
                            },
 "my_org_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
@@ -2088,6 +2177,9 @@ isOneToOne: false
               "charges_enabled": boolean,"connected": boolean,"details_submitted": boolean
             }[]
                            },
+"plan_amount":
+{ Args: { "o": Omit<Database["public"]['Tables']["org_plans"]['Row'], Database["public"]['Tables']["org_plans"]['ComputedFields']>,"p_on": string }; Returns: number
+                           },
 "plan_has":
 { Args: { "p_feature": string,"p_org": string }; Returns: boolean
                            },
@@ -2096,7 +2188,7 @@ isOneToOne: false
                            },
 "platform_businesses":
 { Args: Record<PropertyKey, never>; Returns: {
-              "amount": number,"assets": number,"billing": string,"billing_email": string,"billing_name": string,"chosen_at": string,"created_at": string,"dd_ref": string,"dd_status": string,"engineers": number,"extra_engineers": number,"name": string,"org_id": string,"owner_email": string,"paid_until": string,"plan": string,"plan_name": string,"status": string,"subcontractors": number,"trial_ends": string
+              "amount": number,"assets": number,"billing": string,"billing_email": string,"billing_name": string,"chosen_at": string,"created_at": string,"dd_ref": string,"dd_status": string,"engineers": number,"extra_engineers": number,"founding_amount": number,"founding_ends": string,"founding_place": number,"founding_starts": string,"name": string,"normal_amount": number,"org_id": string,"owner_email": string,"paid_until": string,"plan": string,"plan_name": string,"status": string,"subcontractors": number,"trial_ends": string
             }[]
                            },
 "platform_set_plan":
@@ -2130,11 +2222,17 @@ isOneToOne: false
 "record_card_payment":
 { Args: { "p_amount": number,"p_currency": string,"p_invoice": string,"p_session": string }; Returns: boolean
                            },
+"release_stale_founding":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "renew_contract":
 { Args: { "p_contract": string }; Returns: string
                            },
 "replace_busy_blocks":
 { Args: { "p_blocks": Json,"p_claim": string,"p_link": string }; Returns: undefined
+                           },
+"request_demo":
+{ Args: { "p_best_time"?: string,"p_business": string,"p_email": string,"p_engineers"?: string,"p_name": string,"p_notes"?: string,"p_phone"?: string,"p_source"?: string,"p_website"?: string }; Returns: Json
                            },
 "require_feature":
 { Args: { "p_feature": string,"p_org": string }; Returns: undefined
@@ -2156,6 +2254,9 @@ isOneToOne: false
                            },
 "set_invoice_counter":
 { Args: { "p_next": number,"p_org": string,"p_prefix": string }; Returns: undefined
+                           },
+"settle_founding":
+{ Args: { "p_org": string }; Returns: boolean
                            },
 "slugify":
 { Args: { "p": string }; Returns: string

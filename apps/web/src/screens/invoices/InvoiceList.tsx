@@ -234,7 +234,16 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
                             .join(" · ")}
                         </span>
                       </a>
-                      {i.paid_at && <span className="pill green">Paid</span>}
+                      {Number(i.overpaid) > 0 ? (
+                        <span
+                          className="pill red"
+                          title="Paid more than once: refund the extra from your Stripe dashboard"
+                        >
+                          Overpaid {formatMoney(Number(i.overpaid))}
+                        </span>
+                      ) : (
+                        i.paid_at && <span className="pill green">Paid</span>
+                      )}
                       {i.sync_status === "failed" && !i.external_id && (
                         <span className="pill red" title={i.sync_error}>
                           Not sent

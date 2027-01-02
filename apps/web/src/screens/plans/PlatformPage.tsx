@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   DD_LABEL,
   STATUS_LABEL,
+  billFor,
   billingCsv,
   dueThisMonth,
   type OrgPlan,
@@ -33,7 +34,11 @@ export function PlatformPage({ plans }: { plans: PlansApi }) {
   const [invite, setInvite] = useState("");
   const act = useAction();
   const due = rows ? dueThisMonth(rows, month) : [];
-  const total = due.reduce((n, r) => n + Number(r.amount), 0);
+  const total = due.reduce(
+    (n, r) => n + billFor(r, r.status === "trial" ? r.trial_ends : `${month}-01`).amount,
+    0,
+  );
+  const foundingTaken = (rows ?? []).filter((r) => r.founding_place != null).length;
   return (
     <>
       <PageHead
@@ -106,6 +111,14 @@ export function PlatformPage({ plans }: { plans: PlansApi }) {
                           {r.plan_name} {r.billing} · £{Number(r.amount).toFixed(2)} · {r.engineers} engineers
                           {r.subcontractors ? `, ${r.subcontractors} subcontractors` : ""} · {r.assets} assets
                         </div>
+                        {r.founding_place != null && (
+                          <div className="note">
+                            Founding place {r.founding_place}
+                            {r.founding_amount != null && r.founding_ends
+                              ? ` · £${Number(r.founding_amount).toFixed(2)} until ${formatDate(r.founding_ends)}${r.founding_starts ? "" : " (from when paying starts)"}, then £${Number(r.normal_amount).toFixed(2)}`
+                              : " · not on the founding plan paid monthly, so the normal price applies"}
+                          </div>
+                        )}
                         <div className="note">
                           {[
                             r.owner_email,
@@ -128,7 +141,13 @@ export function PlatformPage({ plans }: { plans: PlansApi }) {
               ))}
             </ul>
           </section>
-          <PlatformSettingsForm plans={plans} settings={settings} saved={data.reload} />
+          <PlatformSettingsForm
+            plans={plans}
+            settings={settings}
+            list={list}
+            foundingTaken={foundingTaken}
+            saved={data.reload}
+          />
           <section className="card form">
             <h2>Invite a new business</h2>
             {settings.require_invite ? (
@@ -178,7 +197,9 @@ function EditBusiness(p: { plans: PlansApi; row: PlatformBusiness; list: Plan[];
         const f = new FormData(e.currentTarget);
         const g = (k: string) => String(f.get(k) ?? "");
         void act.run(async () => {
+          const founding = f.get("founding") === "on";
           await p.plans.setPlan(r.org_id, {
+            ...(founding !== (r.founding_place != null) ? { founding } : {}),
             status: g("status") as PlanStatus,
             plan: g("plan"),
             billing: g("billing") as "monthly" | "yearly",
@@ -248,6 +269,10 @@ function EditBusiness(p: { plans: PlansApi; row: PlatformBusiness; list: Plan[];
           <input name="dd_ref" defaultValue={r.dd_ref} />
         </label>
       </div>
+      <label className="check">
+        <input type="checkbox" name="founding" defaultChecked={r.founding_place != null} />
+        Founding offer place{r.founding_place != null ? ` (number ${r.founding_place})` : ""}
+      </label>
       <ErrorLine error={act.error} />
       <div className="row">
         <button className="btn pri" type="submit" disabled={act.busy}>
@@ -261,7 +286,13 @@ function EditBusiness(p: { plans: PlansApi; row: PlatformBusiness; list: Plan[];
   );
 }
 
-function PlatformSettingsForm(p: { plans: PlansApi; settings: PlatformSettings; saved: () => void }) {
+function PlatformSettingsForm(p: {
+  plans: PlansApi;
+  settings: PlatformSettings;
+  list: Plan[];
+  foundingTaken: number;
+  saved: () => void;
+}) {
   const [s, setS] = useState(p.settings);
   const act = useAction();
   return (
@@ -303,6 +334,66 @@ function PlatformSettingsForm(p: { plans: PlansApi; settings: PlatformSettings; 
         />
         Air Ledger Ltd charges VAT (prices shown plus VAT)
       </label>
+      <h3>Founding offer</h3>
+      <p className="note">
+        {p.foundingTaken} of {s.founding_places} places taken. A business gets a place when it picks the{" "}
+        {p.list.find((x) => x.code === s.founding_plan)?.name ?? s.founding_plan} plan paid monthly. Its
+        founding months start when it starts paying (when the free trial ends), then the normal price applies
+        by itself.
+      </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={s.founding_open}
+          onChange={(e) => setS({ ...s, founding_open: e.currentTarget.checked })}
+        />
+        Founding offer open to new businesses (places already given are kept if you close it)
+      </label>
+      <div className="grid2">
+        <label>
+          Plan
+          <select
+            value={s.founding_plan}
+            onChange={(e) => setS({ ...s, founding_plan: e.currentTarget.value })}
+          >
+            {p.list.map((x) => (
+              <option key={x.code} value={x.code}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Founding price (£ a month)
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            value={s.founding_monthly}
+            onChange={(e) => setS({ ...s, founding_monthly: Number(e.currentTarget.value) || 0 })}
+          />
+        </label>
+        <label>
+          For how many months
+          <input
+            type="number"
+            min={1}
+            max={60}
+            value={s.founding_months}
+            onChange={(e) => setS({ ...s, founding_months: Math.round(Number(e.currentTarget.value) || 1) })}
+          />
+        </label>
+        <label>
+          Places
+          <input
+            type="number"
+            min={0}
+            max={10000}
+            value={s.founding_places}
+            onChange={(e) => setS({ ...s, founding_places: Math.round(Number(e.currentTarget.value) || 0) })}
+          />
+        </label>
+      </div>
       <ErrorLine error={act.error} />
       <button
         type="button"

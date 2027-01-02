@@ -3,6 +3,7 @@ import { Capacitor } from "@capacitor/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import {
+  billFor,
   billingCsv,
   dueThisMonth,
   planHas,
@@ -115,6 +116,33 @@ describe("plan rules", () => {
     expect(price(starter, "yearly", 1)).toBe(396);
   });
 
+  it("bills the founding price for the first 12 months of paying, then the normal price by itself", () => {
+    const r = {
+      ...plan({ status: "active", plan: "pro", chosen_at: "2027-01-02T00:00:00Z", dd_status: "active" }),
+      name: "Founder Ltd",
+      created_at: "2027-01-02T00:00:00Z",
+      owner_email: "f@f.test",
+      plan_name: "Pro",
+      engineers: 3,
+      subcontractors: 0,
+      assets: 0,
+      amount: 30,
+      normal_amount: 50,
+      founding_amount: 30,
+      founding_place: 7,
+      trial_ends: "2027-02-01",
+      founding_starts: "2027-02-01",
+      founding_ends: "2028-02-01",
+    } satisfies PlatformBusiness;
+    expect(billFor(r, "2027-02-01")).toEqual({ amount: 30, foundingMonth: [1, 12] });
+    expect(billFor(r, "2028-01-01")).toEqual({ amount: 30, foundingMonth: [12, 12] });
+    expect(billFor(r, "2028-02-01")).toEqual({ amount: 50, foundingMonth: null });
+    expect(billingCsv([r], "2027-06", false)).toContain(
+      '"Air Ledger Pro plan, founding price (month 5 of 12), June 2027",1,30.00',
+    );
+    expect(billingCsv([r], "2028-03", false)).toContain('"Air Ledger Pro plan, March 2028",1,50.00');
+  });
+
   it("says how long the trial has left, and stops new work once it's ended", () => {
     expect(planState(plan({ trial_ends: "2026-11-30" }), "2026-11-24")).toMatchObject({
       live: true,
@@ -144,6 +172,11 @@ describe("plan rules", () => {
       subcontractors: 0,
       assets: 10,
       amount: 38,
+      normal_amount: 38,
+      founding_amount: null,
+      founding_place: null,
+      founding_starts: null,
+      founding_ends: null,
       extra_engineers: 1,
       billing_name: "Cool Co Ltd",
       billing_email: "accounts@cool.test",
@@ -204,6 +237,39 @@ describe("plan and billing", () => {
       p_name: "Business A Ltd",
       p_email: "accounts@a.test",
     });
+  });
+
+  it("offers the founding price on Pro monthly, and shows a business its place", async () => {
+    window.location.hash = "#/plan";
+    const offer = {
+      place: null,
+      ends: null,
+      amount_now: 75,
+      places_left: 12,
+      open: true,
+      plan: "pro",
+      monthly: 30,
+      months: 12,
+      places: 50,
+    };
+    app("owner", {}, { my_founding: [offer] });
+    expect(
+      await screen.findByText(/Founding offer: Pro at £30 a month for your first 12 months of paying/),
+    ).toBeTruthy();
+    expect(screen.getByText(/12 of 50 places left/)).toBeTruthy();
+    const card = screen.getByRole("region", { name: "Choose a plan" });
+    fireEvent.click(within(card).getByLabelText(/^Pro/));
+    expect(within(card).getByText(/Total: £30 a month/)).toBeTruthy();
+    fireEvent.click(within(card).getByRole("radio", { name: /Yearly/ }));
+    expect(within(card).getByText(/The founding price is for paying monthly/)).toBeTruthy();
+    cleanup();
+    app(
+      "owner",
+      { org_plans: [plan({ plan: "pro", chosen_at: "2027-01-02T00:00:00Z", trial_ends: iso(10) })] },
+      { my_founding: [{ ...offer, place: 7, ends: "2028-01-12", amount_now: 30, places_left: 11 }] },
+    );
+    expect(await screen.findByText(/You have founding place 7 of 50/)).toBeTruthy();
+    expect(screen.getByText(/until 12 Jan 2028/)).toBeTruthy();
   });
 
   it("shows the Adfin link once a plan is chosen", async () => {

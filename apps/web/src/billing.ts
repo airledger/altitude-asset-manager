@@ -82,16 +82,35 @@ export type InvoiceRow = Pick<
   | "auto"
   | "external_system"
   | "external_id"
+  | "external_tenant"
+  | "synced_at"
   | "sync_status"
   | "sync_error"
   | "amount_paid"
   | "paid_at"
   | "pay_token"
+  | "overpaid"
 > & {
   invoice_lines: LineRow[];
   clients: { name: string; email?: string } | null;
   jobs: { id: string; type: string; date: string | null } | null;
 };
+
+/**
+ * Whether an invoice is in the connected Xero or QuickBooks company, so it's locked here (as the database decides
+ * it, guard_sent_invoice): sent there, and that company (or nothing) is connected. One sent to a company connected
+ * before can be changed and sent to the new one.
+ */
+export function inAccounts(
+  inv: Pick<InvoiceRow, "external_id" | "external_system" | "external_tenant">,
+  connection: { system: string; tenant_id: string } | null,
+): boolean {
+  if (!inv.external_id || (inv.external_system !== "xero" && inv.external_system !== "quickbooks"))
+    return false;
+  return (
+    !connection || (connection.system === inv.external_system && connection.tenant_id === inv.external_tenant)
+  );
+}
 
 export const n = (v: unknown) => (v == null || v === "" ? null : Number(v));
 

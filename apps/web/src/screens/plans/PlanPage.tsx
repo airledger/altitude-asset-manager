@@ -10,6 +10,7 @@ import {
   planState,
   price,
   priceText,
+  type Founding,
   type OrgPlan,
   type Plan,
   type PlansApi,
@@ -32,10 +33,16 @@ export function PlanPage({
   businessName: string;
 }) {
   const data = useLoad(
-    () => Promise.all([plans.plans(), plans.mine(orgId), plans.settings()]),
+    () =>
+      Promise.all([
+        plans.plans(),
+        plans.mine(orgId),
+        plans.settings(),
+        plans.founding(orgId).catch(() => null),
+      ]),
     [plans, orgId],
   );
-  const [list, mine, settings] = data.value ?? [];
+  const [list, mine, settings, founding] = data.value ?? [];
   // App Store and Google Play rules: the phone apps don't sell plans or link to paying, they only show the plan.
   if (isNative())
     return (
@@ -79,6 +86,7 @@ export function PlanPage({
           list={list}
           mine={mine}
           settings={settings}
+          founding={founding ?? null}
           reload={data.reload}
         />
       )}
@@ -92,9 +100,10 @@ function PlanForm(p: {
   list: Plan[];
   mine: OrgPlan;
   settings: PlatformSettings;
+  founding: Founding | null;
   reload: () => void;
 }) {
-  const { mine } = p;
+  const { mine, founding: fo } = p;
   const [plan, setPlan] = useState(mine.plan);
   const [billing, setBilling] = useState(mine.billing);
   const [extra, setExtra] = useState(mine.extra_engineers);
@@ -108,6 +117,14 @@ function PlanForm(p: {
   const free = mine.status === "free";
   const chosen = !!mine.chosen_at;
   const lost = current && picked ? lostFeatures(current, picked) : [];
+  // The founding offer: held, or still open with places left.
+  const held = !!fo?.place;
+  const offered = !!fo && (held || (fo.open && fo.places_left > 0));
+  const foundingPlan = fo ? p.list.find((x) => x.code === fo.plan) : undefined;
+  const foundingFor = (code: string, b: "monthly" | "yearly") =>
+    offered && fo?.plan === code && b === "monthly";
+  const total = (x: Plan) =>
+    foundingFor(x.code, billing) && fo ? fo.monthly + extra * x.extra_engineer : price(x, billing, extra);
   const changed =
     !chosen ||
     plan !== mine.plan ||
@@ -125,8 +142,25 @@ function PlanForm(p: {
           {chosen &&
             !free &&
             current &&
-            ` · ${priceText(price(current, mine.billing, mine.extra_engineers), mine.billing)}`}
+            ` · ${priceText(held && fo?.amount_now != null ? fo.amount_now : price(current, mine.billing, mine.extra_engineers), mine.billing)}`}
         </p>
+        {!free && fo && held && (
+          <p className="banner ok" role="note">
+            You have founding place {fo.place} of {fo.places}. {foundingPlan?.name ?? "Your plan"} is £
+            {fo.monthly} a month for your first {fo.months} months of paying
+            {fo.ends ? ` (until ${formatDate(fo.ends)})` : ""}, then the normal price
+            {foundingPlan ? `, ${priceText(foundingPlan.monthly, "monthly")}` : ""}. Your free trial comes
+            first. The founding price is for {foundingPlan?.name ?? "that plan"} paid monthly.
+          </p>
+        )}
+        {!free && fo && !held && offered && (
+          <p className="banner" role="note">
+            Founding offer: {foundingPlan?.name ?? fo.plan} at £{fo.monthly} a month for your first{" "}
+            {fo.months} months of paying, then{" "}
+            {foundingPlan ? priceText(foundingPlan.monthly, "monthly") : "the normal price"}. {fo.places_left}{" "}
+            of {fo.places} places left. Choose {foundingPlan?.name ?? "it"}, paid monthly, to take one.
+          </p>
+        )}
         {s.message && <p className={`banner${s.live ? "" : " bad"}`}>{s.message}</p>}
         {free && <p className="note">Air Ledger doesn't charge this business.</p>}
         {!free && mine.status === "trial" && !chosen && (
@@ -170,7 +204,16 @@ function PlanForm(p: {
                     />
                     <b>{x.name}</b>
                     <span className="price">
-                      {priceText(billing === "yearly" ? x.yearly : x.monthly, billing)}
+                      {foundingFor(x.code, billing) && fo ? (
+                        <>
+                          {priceText(fo.monthly, "monthly")}{" "}
+                          <span className="note">
+                            for {fo.months} months, then {priceText(x.monthly, "monthly")}
+                          </span>
+                        </>
+                      ) : (
+                        priceText(billing === "yearly" ? x.yearly : x.monthly, billing)
+                      )}
                     </span>
                     <span className="note">{x.blurb}</span>
                     <span className="note">
@@ -223,7 +266,10 @@ function PlanForm(p: {
               </div>
               <p className="note">
                 Subcontractors don't count as engineers. Owners do.{" "}
-                {picked && `Total: ${priceText(price(picked, billing, extra), billing)}`}
+                {picked && `Total: ${priceText(total(picked), billing)}`}
+                {picked && offered && fo?.plan === picked.code && billing === "yearly"
+                  ? " The founding price is for paying monthly."
+                  : ""}
                 {p.settings.vat_registered ? " plus VAT." : "."}
               </p>
               <ErrorLine error={act.error} />

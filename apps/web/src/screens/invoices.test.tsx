@@ -121,10 +121,10 @@ const invoice = {
   jobs: { id: "j1", type: "Annual service", date: "2026-11-03" },
 };
 
-function app(role: string, tables: Record<string, unknown[]> = {}) {
+function app(role: string, tables: Record<string, unknown[]> = {}, rpc: Record<string, unknown> = {}) {
   const fake = fakeSupabase({
     signedInAs: olivia,
-    rpc: { create_invoice: "i-new" },
+    rpc: { create_invoice: "i-new", ...rpc },
     tables: {
       members: [membership(role)],
       org_settings: [{ accounts_app: "xero", vat_registered: true, payment_days: 14 }],
@@ -439,6 +439,61 @@ describe("deleting an invoice", () => {
     const sent = calls.filter((c) => c.name === "material_prices.upsert");
     expect(sent).toHaveLength(1);
     expect((sent[0]?.args as unknown[])[0]).toHaveLength(2);
+  });
+
+  it("locks an invoice that's in Xero: changes are made there, so the two copies can't quietly differ", async () => {
+    window.location.hash = "#/invoice/i1";
+    const inXero = {
+      ...invoice,
+      status: "exported",
+      external_system: "xero",
+      external_id: "X-1",
+      external_tenant: "t1",
+    };
+    const xero = {
+      system: "xero",
+      tenant_id: "t1",
+      tenant_name: "Cool Co",
+      connected_at: "2026-12-01",
+      last_sync_at: null,
+      last_error: "",
+    };
+    app("owner", { jobs: [], invoices: [inXero] }, { accounts_connection: [xero] });
+    expect(await screen.findByText(/This invoice is in Xero/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    expect(screen.getByLabelText("Line 1 description").matches(":disabled")).toBe(true);
+  });
+
+  it("after switching to another Xero company, an invoice sent to the old one can be changed and sent again", async () => {
+    window.location.hash = "#/invoice/i1";
+    const inOld = {
+      ...invoice,
+      status: "exported",
+      external_system: "xero",
+      external_id: "X-1",
+      external_tenant: "old",
+    };
+    const xero = {
+      system: "xero",
+      tenant_id: "new",
+      tenant_name: "New Co",
+      connected_at: "2026-12-01",
+      last_sync_at: null,
+      last_error: "",
+    };
+    app("owner", { jobs: [], invoices: [inOld] }, { accounts_connection: [xero] });
+    expect(await screen.findByText(/isn't the one connected now \(New Co\)/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+  });
+
+  it("warns when an invoice has been paid twice", async () => {
+    window.location.hash = "#/invoices?show=all";
+    app("owner", {
+      jobs: [],
+      invoices: [{ ...invoice, amount_paid: 400, paid_at: "2026-12-01", overpaid: 200 }],
+    });
+    expect(await screen.findByText("Overpaid £200.00")).toBeTruthy();
   });
 
   it("explains that an invoice paid by card can't be deleted", async () => {
