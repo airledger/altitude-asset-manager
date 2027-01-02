@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import type { Assets, SystemRow } from "../../data/assets";
 import { Area, Pick, readForm, Text } from "../../fields";
 import type { JobListRow, JobsApi } from "../../data/jobs";
-import type { PersonRow } from "../../data/team";
+import { defaultPerson } from "../../data/team";
 import { Loading } from "../../ui";
 import { ErrorLine, useAction } from "../../useAction";
 import { go } from "../../nav";
@@ -12,16 +12,6 @@ import { todayIso } from "../../dates";
 import { useLoad } from "../../useLoad";
 import { PlanNotice, useFeature } from "../plans/Features";
 import type { Ctx } from "./useJobContext";
-
-/** Who a new job goes to: the business's default engineer if they're in the team, otherwise you. */
-export function defaultPerson(people: PersonRow[], defaultName: string, userId: string) {
-  const name = defaultName.trim().toLowerCase();
-  return (
-    (name && people.find((x) => x.active && x.name.trim().toLowerCase() === name)) ||
-    people.find((x) => x.active && x.user_id === userId) ||
-    null
-  );
-}
 
 /** The engineer choice that keeps a job's name-only engineer as it is. */
 const KEEP_NAME = "keep-name";
@@ -105,8 +95,13 @@ export function BookJob(p: {
           required
           value={systemId}
           onChange={(e) => {
+            // Keeps what the booking came with (a customer's request, a date from the schedule) and any notes typed.
+            const q = new URLSearchParams(p.query);
+            q.set("system", e.currentTarget.value);
+            const notes = e.currentTarget.form ? readForm(e.currentTarget.form).text("notes") : "";
+            if (notes) q.set("notes", notes);
             setSystemId(e.currentTarget.value);
-            go(`#/job/new?system=${e.currentTarget.value}`);
+            go(`#/job/new?${q}`);
           }}
           disabled={!!j}
         >

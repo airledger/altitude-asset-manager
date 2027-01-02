@@ -1,9 +1,7 @@
 // What the iPhone and Android apps add (apps/mobile wraps this web app with Capacitor).
 // On the website none of this runs: isNative() is false and every caller keeps its web behaviour.
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { addDays, siteShort, formatDate } from "@airledger/domain";
-import { toDomain } from "./data/assets";
-import type { Overview } from "./overview";
+import type { Reminder } from "./reminders";
 
 interface ScannerPlugin {
   scanBarcode(o: {
@@ -21,13 +19,6 @@ interface FilesystemPlugin {
 interface SharePlugin {
   share(o: { title?: string; files?: string[] }): Promise<unknown>;
 }
-export type Reminder = {
-  id: number;
-  title: string;
-  body: string;
-  schedule: { at: Date; allowWhileIdle: boolean };
-  extra: { hash: string };
-};
 interface NotificationsPlugin {
   checkPermissions(): Promise<{ display: string }>;
   requestPermissions(): Promise<{ display: string }>;
@@ -98,53 +89,13 @@ export async function shareFile(blob: Blob, name: string): Promise<void> {
   }
 }
 
-const NOTIFY_HOUR = 8;
-const MAX_NOTES = 40;
 const KEY = "al-notify-plan";
-
-/**
- * One 8am notification on each day an install comes into its reminder window, falls due, or needs a leak
- * check. Ids are the date (20261104), so planning again replaces rather than duplicates.
- */
-export function reminderPlan(o: Overview, leadDays: number, now = new Date()): Reminder[] {
-  const afterHour = now.getHours() >= NOTIFY_HOUR;
-  const days = new Map<string, string[]>();
-  const add = (iso: string | null, line: string) => {
-    if (!iso || iso < o.today || (iso === o.today && afterHour)) return;
-    days.set(iso, [...(days.get(iso) ?? []), line]);
-  };
-  for (const s of o.sites) {
-    if (s.system.inactive) continue;
-    const name = [s.client?.name, s.system.name || siteShort(toDomain(s.system))].filter(Boolean).join(" · ");
-    const { nextDue, booked, nextLeakCheck } = s.info;
-    if (nextDue && !booked) {
-      add(addDays(nextDue, -leadDays), `Service due ${formatDate(nextDue)}: ${name}`);
-      add(nextDue, `Service due today: ${name}`);
-    }
-    add(nextLeakCheck, `F-gas leak check due: ${name}`);
-  }
-  return [...days.keys()]
-    .sort()
-    .slice(0, MAX_NOTES)
-    .map((iso) => {
-      const lines = days.get(iso) ?? [];
-      const [y = 0, m = 1, d = 1] = iso.split("-").map(Number);
-      return {
-        id: Number(iso.replace(/-/g, "")),
-        title: lines.length === 1 ? "Air Ledger reminder" : `${lines.length} Air Ledger reminders`,
-        body: lines.slice(0, 4).join("\n") + (lines.length > 4 ? `\n+${lines.length - 4} more` : ""),
-        schedule: { at: new Date(y, m - 1, d, NOTIFY_HOUR), allowWhileIdle: true },
-        extra: { hash: "#/reminders" },
-      };
-    });
-}
 
 let asked = false;
 /** Replaces the phone's scheduled reminders with a fresh plan. Does nothing on the website. */
-export async function scheduleReminders(o: Overview, leadDays: number): Promise<void> {
+export async function scheduleReminders(want: Reminder[]): Promise<void> {
   if (!isNative()) return;
   try {
-    const want = reminderPlan(o, leadDays);
     const sig = JSON.stringify(want);
     let last: string | null = null;
     try {

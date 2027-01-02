@@ -30,10 +30,13 @@ describe.each(Object.keys(formats) as (keyof typeof formats)[])("%s export", (ap
     pricing: [],
   } as unknown as LegacyData);
   const live = L.toCSV(L[legacyNames[app]](input.invoices, input.settings)) as string;
-  if (process.env.UPDATE_GOLDEN) writeFileSync(file, live);
+  // Sage's made-up account references changed on purpose (Codex review, 2 Jan 2027: 6 letters of the name and 2
+  // from the client's id, so two similar names can't share an account), so its file is no longer the live app's.
+  const changed = app === "sage";
+  if (process.env.UPDATE_GOLDEN && !changed) writeFileSync(file, live);
   const golden = readFileSync(file, "utf8");
 
   it("matches the golden file byte for byte", () =>
     expect(toCsv(formats[app](input.invoices, input.settings, clientOf))).toBe(golden));
-  it("is still what the live app makes", () => expect(live).toBe(golden));
+  it.skipIf(changed)("is still what the live app makes", () => expect(live).toBe(golden));
 });

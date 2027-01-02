@@ -14,10 +14,22 @@ const FILTERS = { booked: "Booked", completed: "Completed", cancelled: "Cancelle
 
 type Filter = keyof typeof FILTERS;
 
-export function JobRows({ jobs, empty }: { jobs: JobListRow[]; empty: ReactNode }) {
+/** Job rows. With `table`, a wide screen shows the details in columns (the Jobs page); a phone shows one line. */
+export function JobRows({ jobs, empty, table }: { jobs: JobListRow[]; empty: ReactNode; table?: boolean }) {
   if (!jobs.length) return <>{empty}</>;
   return (
-    <ul className="rows">
+    <ul className={table ? "rows widetable" : "rows"}>
+      {table && (
+        <li className="thead" aria-hidden="true">
+          <span className="datebox-gap" />
+          <span className="main">Job</span>
+          <span className="cell wide w-time">Time</span>
+          <span className="cell wide w-site">Install</span>
+          <span className="cell wide w-pc">Postcode</span>
+          <span className="cell wide w-name">Engineer</span>
+          <span className="w-status" />
+        </li>
+      )}
       {jobs.map((j) => (
         <li key={j.id}>
           <a className="item" href={`#/job/${j.id}`}>
@@ -36,13 +48,21 @@ export function JobRows({ jobs, empty }: { jobs: JobListRow[]; empty: ReactNode 
               <span className="t">
                 {j.type} · {j.systems?.clients?.name ?? "No client"}
               </span>
-              <span className="m">
+              <span className="m narrow">
                 {[j.time?.slice(0, 5), j.systems?.name, j.systems?.site_postcode, j.engineer]
                   .filter(Boolean)
                   .join(" · ")}
               </span>
             </span>
-            {statusPill(j)}
+            {table && (
+              <>
+                <span className="cell wide w-time">{j.time?.slice(0, 5) || "–"}</span>
+                <span className="cell wide w-site">{j.systems?.name}</span>
+                <span className="cell wide w-pc">{j.systems?.site_postcode}</span>
+                <span className="cell wide w-name">{j.engineer || "Not assigned"}</span>
+              </>
+            )}
+            {table ? <span className="w-status">{statusPill(j)}</span> : statusPill(j)}
             <Icon name="chevron" size={18} />
           </a>
         </li>
@@ -167,6 +187,7 @@ export function JobsPage({
           <Loading />
         ) : (
           <JobRows
+            table
             jobs={shown}
             empty={
               <Empty icon="calendar" title={filter === "booked" ? "Nothing booked" : "No jobs here"}>

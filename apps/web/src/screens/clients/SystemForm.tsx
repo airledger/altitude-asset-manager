@@ -1,5 +1,5 @@
 // Adding or changing an install.
-import { fgas, REFRIGERANT_GWP } from "@airledger/domain";
+import { fgas, fgasKnown, REFRIGERANT_GWP } from "@airledger/domain";
 import { useState, type FormEvent } from "react";
 import type { Assets, ClientRow, SystemRow } from "../../data/assets";
 import { Area, Check, readForm, Text } from "../../fields";
@@ -100,7 +100,12 @@ export function SystemForm(p: {
       {s && preview.kg > 0 && (
         <p className="note">
           Saved charge: {preview.tonnesCo2e.toFixed(2)} t CO₂e, leak checks{" "}
-          {preview.required ? `every ${plural(preview.months, "month")}` : "not required"}.
+          {!fgasKnown(preview)
+            ? "can't be worked out until the refrigerant is chosen"
+            : preview.required
+              ? `every ${plural(preview.months, "month")}`
+              : "not required"}
+          .
         </p>
       )}
       <Area name="access_notes" label="Access notes" value={s?.access_notes} />

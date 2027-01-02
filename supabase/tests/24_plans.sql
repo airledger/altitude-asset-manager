@@ -1,4 +1,4 @@
--- Paid plans: a new business starts a 14-day trial, its plan's limits are kept, an ended trial can't add new
+-- Paid plans: a new business starts a 30-day trial, its plan's limits are kept, an ended trial can't add new
 -- work, owners choose their plan, and only Air Ledger sees and changes every business's plan.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -21,7 +21,7 @@ create temp table biz as select public.create_business('Cool Co', null) id;
 reset role;
 
 select is((select status || ' ' || plan || ' ' || (trial_ends - current_date)::text from public.org_plans
-  where org_id = (select id from biz)), 'trial complete 14', 'a new business starts a 14-day trial of Complete');
+  where org_id = (select id from biz)), 'trial complete 30', 'a new business starts a 30-day trial of Complete');
 
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000f');
 set local role authenticated;

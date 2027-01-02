@@ -5,6 +5,7 @@ import type { Assets } from "../data/assets";
 import { useEffect } from "react";
 import { Icon } from "../icons";
 import { scheduleReminders } from "../native";
+import { reminderPlan } from "../reminders";
 import type { ContractsApi } from "../contracts";
 import type { JobsApi } from "../data/jobs";
 import type { PortalApi } from "../portal";
@@ -50,7 +51,7 @@ export function Home(p: {
   const me = data.value?.[1] ?? null;
   // In the phone apps, 8am service-due and leak-check notifications are planned from this load.
   useEffect(() => {
-    if (o) void scheduleReminders(o, o.leadDays);
+    if (o) void scheduleReminders(reminderPlan(o, o.leadDays));
   }, [o]);
   const owner = p.current.role === "owner";
   const rows = (o?.sites ?? []).map((x) => ({

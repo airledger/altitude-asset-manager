@@ -166,7 +166,15 @@ export function SendReport(p: {
                 ]
                   .filter(Boolean)
                   .join("&");
+                // A mail link can't carry a file, so download the PDF first for them to attach. We can't tell
+                // whether they then send it, so it's logged as a draft, not as sent.
+                const { blob } = await getPdf();
+                download(blob, file);
                 await p.reports.logSend(report.id, "mail-app", emails(`${to},${cc}`));
+                setDone(
+                  `Your mail app should open with the message filled in. The PDF (${file}) has been downloaded to this device: attach it before you press send.`,
+                );
+                data.reload();
                 window.location.href = `mailto:${encodeURIComponent(to)}?${q}`;
               })
             }

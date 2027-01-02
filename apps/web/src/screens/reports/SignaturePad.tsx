@@ -33,9 +33,17 @@ export function SignaturePad({ label, pad }: { label: string; pad: (p: Pad) => v
     fit();
     let drawing = false;
     let ink = false;
+    // Where the finger is, in the canvas's own pixels. Measured each time: turning the phone resizes the box on
+    // screen, and the ink must still land under the finger.
     const at = (e: PointerEvent) => {
       const r = cv.getBoundingClientRect();
-      return [(e.clientX - r.left) * ratio, (e.clientY - r.top) * ratio] as const;
+      const sx = r.width ? cv.width / r.width : ratio;
+      const sy = r.height ? cv.height / r.height : ratio;
+      return [(e.clientX - r.left) * sx, (e.clientY - r.top) * sy] as const;
+    };
+    // A blank box is re-fitted to its new size when the phone turns; a signed one keeps its signature.
+    const resized = () => {
+      if (!ink && !drawing) fit();
     };
     const down = (e: PointerEvent) => {
       e.preventDefault();
@@ -61,12 +69,14 @@ export function SignaturePad({ label, pad }: { label: string; pad: (p: Pad) => v
     cv.addEventListener("pointerdown", down);
     cv.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("resize", resized);
     controls.current = {
       isEmpty: () => !ink,
       clear: () => {
         cv.getContext("2d")?.clearRect(0, 0, cv.width, cv.height);
         ink = false;
         setInked(false);
+        fit();
       },
       png: () =>
         ink
@@ -84,6 +94,7 @@ export function SignaturePad({ label, pad }: { label: string; pad: (p: Pad) => v
       cv.removeEventListener("pointerdown", down);
       cv.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("resize", resized);
     };
   }, []);
   return (

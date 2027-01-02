@@ -1,4 +1,5 @@
 // The pieces of a job's page: notices at the top, what can be done with it, its details, and what to take.
+import type { ReactNode } from "react";
 import { londonTime, type MaterialLine } from "@airledger/domain";
 import { toPart, type JobListRow, type JobsApi } from "../../data/jobs";
 import type { UnitRow } from "../../data/units";
@@ -53,7 +54,7 @@ export function JobBanners(p: {
       {waiting && (
         <p className="banner">
           {waiting.error
-            ? `Completed on this phone but not saved: ${waiting.error}`
+            ? `Completed on this phone but not saved: ${waiting.error} Open the unsent changes at the top of the page to try again or discard it.`
             : `Completed on this phone at ${londonTime(new Date(waiting.createdAt).toISOString())}. It sends by itself when there's signal.`}
         </p>
       )}
@@ -67,10 +68,13 @@ export function JobActions(p: {
   parts: MaterialLine[];
   owner: boolean;
   sub: boolean;
+  /** Completed on this phone but not sent yet: changing the job now would be overwritten, or overwrite it. */
+  waiting: boolean;
   act: ReturnType<typeof useAction>;
   reload: () => void;
 }) {
   const { job: j, parts, owner, sub, act, reload } = p;
+  if (p.waiting) return null;
   const run = (f: () => Promise<void>) => void act.run(async () => (await f(), reload()));
   return (
     <div className="pgactions">
@@ -137,6 +141,45 @@ export function JobActions(p: {
             </button>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** A card's place on a phone, where the job page is one column in the order the work happens. */
+export function Slot({ order, children }: { order: number; children: ReactNode }) {
+  return (
+    <div className="jobslot" style={{ order }}>
+      {children}
+    </div>
+  );
+}
+
+/** Directions to a site, by address and postcode (opens the phone's maps app). */
+export const directionsUrl = (address: string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}`;
+
+/** The first things an engineer needs on the way to a job: ring the customer and get directions. */
+export function GetThere({ job: j }: { job: JobListRow }) {
+  const s = j.systems;
+  if (j.status !== "booked" || !s) return null;
+  const address = [s.site_address, s.site_postcode].filter(Boolean).join(", ");
+  const phone = s.clients?.phone?.replace(/[^\d+]/g, "");
+  const who = s.clients?.contact_name || s.clients?.name || "the customer";
+  if (!address && !phone) return null;
+  return (
+    <div className="getthere">
+      {phone && (
+        <a className="btn" href={`tel:${phone}`}>
+          <Icon name="phone" size={18} />
+          Call {who.split(" ")[0]}
+        </a>
+      )}
+      {address && (
+        <a className="btn" href={directionsUrl(address)} target="_blank" rel="noreferrer">
+          <Icon name="pin" size={18} />
+          Directions
+        </a>
       )}
     </div>
   );

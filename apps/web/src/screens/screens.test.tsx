@@ -168,7 +168,9 @@ describe("signed in", () => {
     render(<App client={client} />);
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
     fireEvent.click(await screen.findByText("Sign out and use another account"));
-    expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/^1 change hasn't been sent yet/));
+    await waitFor(() =>
+      expect(confirm).toHaveBeenLastCalledWith(expect.stringMatching(/^1 change hasn't been sent yet/)),
+    );
     expect(outboxItems()).toHaveLength(1);
     expect(calls.some((c) => c.name === "signOut")).toBe(false);
     fireEvent.click(screen.getByText("Sign out and use another account"));
@@ -198,6 +200,10 @@ describe("signed in", () => {
     });
     render(<App client={client} />);
     expect(await screen.findByText("Only an owner can change the business details.")).toBeTruthy();
+    // Engineers aren't offered pages they can't open (Codex review).
+    expect(screen.queryByRole("link", { name: /^Subcontractors/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Forms and checklists/ })).toBeNull();
+    expect(screen.getByRole("link", { name: /^Materials/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("link", { name: /^Team/ }));
     expect(await screen.findByText(/olivia@a.test/)).toBeTruthy();
     expect(screen.queryByText("Add an engineer")).toBeNull();

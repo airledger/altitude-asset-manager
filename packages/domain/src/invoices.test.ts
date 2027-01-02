@@ -123,3 +123,50 @@ describe("invoiceReference", () => {
     expect(invoiceReference("Repair", null)).toBe("Repair");
   });
 });
+
+describe("VAT on each line of an export", () => {
+  it("adds up to exactly the invoice's VAT", async () => {
+    const { lineVat } = await import("./exports");
+    // Three lines of £0.03: 20% of each rounds to £0.01 (3p), but 20% of the 9p total is 2p.
+    const inv = { vat: true, lines: [1, 2, 3].map(() => ({ desc: "x", qty: 1, unit: 0.03 })) };
+    const each = lineVat(inv as never);
+    expect(Math.round(each.reduce((t, v) => t + v, 0) * 100)).toBe(
+      Math.round(invoiceTotals(inv as never).vat * 100),
+    );
+    expect(lineVat({ vat: false, lines: inv.lines } as never)).toEqual([0, 0, 0]);
+  });
+});
+
+describe("Sage account references", () => {
+  it("don't put two similar names in the same account", async () => {
+    const { sageRef, sageRows } = await import("./exports");
+    const a = { id: "c-1", name: "Smith Johnson Ltd" };
+    const b = { id: "c-2", name: "Smith John Ltd" };
+    expect(sageRef(a as never)).not.toBe(sageRef(b as never));
+    expect(sageRef(a as never)).toBe(sageRef({ ...a } as never));
+    expect(sageRef({ ...a, sageRef: "SMJ01" } as never)).toBe("SMJ01");
+    const clash = [
+      {
+        number: "1",
+        clientId: "c-1",
+        date: "2027-01-02",
+        lines: [{ desc: "x", qty: 1, unit: 1 }],
+        vat: false,
+      },
+      {
+        number: "2",
+        clientId: "c-2",
+        date: "2027-01-02",
+        lines: [{ desc: "x", qty: 1, unit: 1 }],
+        vat: false,
+      },
+    ];
+    // One typed in can be shared on purpose (two sites billed to one account).
+    const typed = (id?: string) => ({ id: id ?? "", name: "Same", sageRef: "SAME" });
+    expect(() => sageRows(clash as never, {} as never, typed as never)).not.toThrow();
+    const madeUp = () => ({ id: "x", name: "Same" });
+    expect(() => sageRows(clash as never, {} as never, madeUp as never)).toThrow(
+      /would share the Sage account reference/,
+    );
+  });
+});

@@ -43,3 +43,12 @@ describe("fgas", () => {
     expect(f.months).toBe(12);
   });
 });
+
+describe("when the refrigerant or charge is missing", () => {
+  it("can't say whether leak checks are needed", async () => {
+    const { fgas, fgasKnown } = await import("./fgas");
+    expect(fgasKnown(fgas({ refrigerant: "R32", factoryChargeKg: 1.2 } as never))).toBe(true);
+    expect(fgasKnown(fgas({ refrigerant: "", factoryChargeKg: 1.2 } as never))).toBe(false);
+    expect(fgasKnown(fgas({ refrigerant: "R32" } as never))).toBe(false);
+  });
+});

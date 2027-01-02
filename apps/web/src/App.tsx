@@ -12,7 +12,8 @@ import { payParams } from "./payments";
 import { portalApi, type MyPortal } from "./portal";
 import { clearReminders } from "./native";
 import { clearSavedCopies, isNetworkError } from "./offline";
-import { clearOutbox, outboxItems } from "./outbox";
+import { clearOutbox, unsentCount } from "./outbox";
+import { clearDrafts } from "./drafts";
 import { supabase } from "./supabase";
 import { Frame, Loading } from "./ui";
 import { ErrorLine } from "./useAction";
@@ -133,6 +134,14 @@ function Account({ client }: { client: Db }) {
   return <SignedIn client={client} session={session} />;
 }
 
+/** If someone else used this device last and never signed out, clears what they left before anything loads. */
+export async function claimDevice(userId: string): Promise<void> {
+  const last = local.get(keys.user);
+  if (last === userId) return;
+  if (last) await Promise.all([clearSavedCopies(), clearReminders()]);
+  local.set(keys.user, userId);
+}
+
 function SignedIn({ client, session }: { client: Db; session: Session }) {
   const api = useMemo(() => makeApi(client), [client]);
   const portal = useMemo(() => portalApi(client), [client]);
@@ -149,13 +158,15 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
     () =>
       // A failed portal lookup is an error, not "no portals": treating it as none sent customers to "Set up
       // your business" (review B14).
-      Promise.all([api.myBusinesses(session.user.id), portal.mine()]).then(
-        ([list, mine]) => {
-          setBusinesses(list);
-          setPortals(mine);
-        },
-        (e: Error) => setError(e.message),
-      ),
+      claimDevice(session.user.id)
+        .then(() => Promise.all([api.myBusinesses(session.user.id), portal.mine()]))
+        .then(
+          ([list, mine]) => {
+            setBusinesses(list);
+            setPortals(mine);
+          },
+          (e: Error) => setError(e.message),
+        ),
     [api, portal, session.user.id],
   );
   useEffect(() => {
@@ -177,8 +188,10 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
     );
   }, [portal, portalCode]);
   // Nothing of this person's stays on the device for the next one to see or send (review S9).
-  const signOut = () => {
-    const unsent = outboxItems().length;
+  const signOut = async () => {
+    const id = session.user.id;
+    // If the device's storage can't be read there is nothing to keep, and signing out must still work.
+    const unsent = await unsentCount(id).catch(() => 0);
     if (
       unsent &&
       !window.confirm(
@@ -187,7 +200,8 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
       )
     )
       return;
-    void Promise.all([clearSavedCopies(), clearOutbox(), clearReminders()]).then(() => client.auth.signOut());
+    await Promise.allSettled([clearSavedCopies(), clearOutbox(id), clearReminders(), clearDrafts()]);
+    await client.auth.signOut();
   };
 
   function choose(id: string) {
@@ -211,7 +225,7 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
             >
               Try again
             </button>
-            <button className="btn" onClick={signOut}>
+            <button className="btn" onClick={() => void signOut()}>
               Sign out
             </button>
           </div>
@@ -228,14 +242,21 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
   const current = businesses.find((b) => b.id === currentId) ?? businesses.at(0);
   // Customers: signed in through a business's portal link, and not in any business's team.
   if (!current && !pendingInvite && portals.length > 0)
-    return <Portal api={portal} portals={portals} email={session.user.email ?? ""} signOut={signOut} />;
+    return (
+      <Portal
+        api={portal}
+        portals={portals}
+        email={session.user.email ?? ""}
+        signOut={() => void signOut()}
+      />
+    );
   if (!current && portalError)
     return (
       <Frame narrow>
         <section className="card">
           <h1>Portal link</h1>
           <ErrorLine error={portalError} />
-          <button className="btn" onClick={signOut}>
+          <button className="btn" onClick={() => void signOut()}>
             Sign out
           </button>
         </section>
@@ -248,7 +269,7 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
           api={api}
           hasBusiness={businesses.length > 0}
           email={session.user.email ?? ""}
-          signOut={signOut}
+          signOut={() => void signOut()}
           dismissed={() => setPendingInvite(false)}
           joined={(id) => {
             setPendingInvite(false);
@@ -267,7 +288,7 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
       current={current}
       choose={choose}
       reload={() => void load()}
-      signOut={signOut}
+      signOut={() => void signOut()}
     />
   );
 }

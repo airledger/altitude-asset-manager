@@ -6,6 +6,8 @@ import { fail, invoke, one } from "../db";
 /** The live link to Xero or QuickBooks, as owners see it (never the tokens). */
 export type AccountsConnection = {
   system: "xero" | "quickbooks";
+  /** Which company: invoices remember it, so a switch of company is noticed. */
+  tenant_id: string;
   tenant_name: string;
   connected_at: string;
   last_sync_at: string | null;

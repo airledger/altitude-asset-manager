@@ -40,8 +40,30 @@ export type OrgPlan = Pick<
 >;
 export type PlatformSettings = Pick<
   Row<"platform">,
-  "require_invite" | "dd_setup_url" | "vat_registered" | "trial_days"
+  | "require_invite"
+  | "dd_setup_url"
+  | "vat_registered"
+  | "trial_days"
+  | "founding_open"
+  | "founding_plan"
+  | "founding_monthly"
+  | "founding_months"
+  | "founding_places"
 >;
+/** The founding offer as a business sees it (my_founding): its place, if any, and how many are left. */
+export type Founding = {
+  place: number | null;
+  /** The day the founding price stops (the normal price from then on). */
+  ends: string | null;
+  /** What the next bill comes to. */
+  amount_now: number | null;
+  places_left: number;
+  open: boolean;
+  plan: string;
+  monthly: number;
+  months: number;
+  places: number;
+};
 /** One business in the platform list: its org_plans row plus counts, as platform_businesses() returns it. */
 export type PlatformBusiness = OrgPlan & {
   name: string;
@@ -51,7 +73,15 @@ export type PlatformBusiness = OrgPlan & {
   engineers: number;
   subcontractors: number;
   assets: number;
+  /** The next bill (the founding price while it lasts). */
   amount: number;
+  /** Without the founding offer. */
+  normal_amount: number;
+  /** The founding price with extra engineers, when the offer applies to this plan; null otherwise. */
+  founding_amount: number | null;
+  founding_place: number | null;
+  founding_starts: string | null;
+  founding_ends: string | null;
 };
 
 /** What only some plans include (plans.features). Everything else is on every plan. */
@@ -162,6 +192,29 @@ export function planState(o: Pick<OrgPlan, "status" | "trial_ends" | "dd_status"
 
 const day1 = (month: string) => `${month}-01`;
 
+const monthsBetween = (from: string, to: string) => {
+  const [fy = 0, fm = 0, fd = 0] = from.split("-").map(Number);
+  const [ty = 0, tm = 0, td = 0] = to.split("-").map(Number);
+  return (ty - fy) * 12 + (tm - fm) - (td < fd ? 1 : 0);
+};
+
+/**
+ * What a bill dated `on` (yyyy-mm-dd) comes to, and which founding month it is (null if the founding price
+ * doesn't apply). After the founding months the normal price applies by itself.
+ */
+export function billFor(
+  r: PlatformBusiness,
+  on: string,
+): { amount: number; foundingMonth: [number, number] | null } {
+  if (r.founding_amount == null || !r.founding_ends || on >= r.founding_ends)
+    return { amount: Number(r.normal_amount ?? r.amount), foundingMonth: null };
+  const from = r.founding_starts ?? r.trial_ends;
+  return {
+    amount: Number(r.founding_amount),
+    foundingMonth: [Math.max(1, monthsBetween(from, on) + 1), monthsBetween(from, r.founding_ends)],
+  };
+}
+
 /** A trial becomes a paying plan if they've picked one and set up the Direct Debit. */
 const joining = (r: PlatformBusiness) =>
   r.status === "trial" && !!r.chosen_at && (r.dd_status === "requested" || r.dd_status === "active");
@@ -202,8 +255,13 @@ export function billingCsv(rows: PlatformBusiness[], month: string, vat: boolean
   const out: Cell[][] = [header];
   rows.forEach((r) => {
     // A trial's first invoice is dated the day it ends, not before.
-    const date = (r.status === "trial" ? r.trial_ends : day1(month)).split("-").reverse().join("/");
-    const what = `Air Ledger ${r.plan_name} plan, ${r.billing === "yearly" ? "12 months" : new Date(`${month}-01T12:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}${r.extra_engineers ? `, with ${r.extra_engineers} extra engineer${r.extra_engineers === 1 ? "" : "s"}` : ""}`;
+    const iso = r.status === "trial" ? r.trial_ends : day1(month);
+    const date = iso.split("-").reverse().join("/");
+    const bill = billFor(r, iso);
+    const founding = bill.foundingMonth
+      ? `, founding price (month ${bill.foundingMonth[0]} of ${bill.foundingMonth[1]})`
+      : "";
+    const what = `Air Ledger ${r.plan_name} plan${founding}, ${r.billing === "yearly" ? "12 months" : new Date(`${month}-01T12:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}${r.extra_engineers ? `, with ${r.extra_engineers} extra engineer${r.extra_engineers === 1 ? "" : "s"}` : ""}`;
     out.push([
       r.billing_name || r.name,
       r.billing_email || r.owner_email || "",
@@ -214,7 +272,7 @@ export function billingCsv(rows: PlatformBusiness[], month: string, vat: boolean
       date,
       what,
       1,
-      Number(r.amount).toFixed(2),
+      bill.amount.toFixed(2),
       "200",
       vat ? "20% (VAT on Income)" : "No VAT",
       "GBP",
@@ -251,6 +309,21 @@ export function plansApi(sb: Db) {
       });
       fail(error);
     },
+    /** The founding offer: this business's place, if it has one, and how many are left. */
+    async founding(orgId: string): Promise<Founding | null> {
+      const { data, error } = await sb.rpc("my_founding", { p_org: orgId });
+      // A database from before the offer: nothing to show.
+      if (error?.code === "PGRST202") return null;
+      fail(error);
+      const f = (data ?? [])[0];
+      return f
+        ? {
+            ...f,
+            amount_now: f.amount_now == null ? null : Number(f.amount_now),
+            monthly: Number(f.monthly),
+          }
+        : null;
+    },
     async ddRequested(orgId: string) {
       const { error } = await sb.rpc("dd_requested", { p_org: orgId });
       fail(error);
@@ -262,7 +335,9 @@ export function plansApi(sb: Db) {
     async settings(): Promise<PlatformSettings> {
       const { data, error } = await sb
         .from("platform")
-        .select("require_invite, dd_setup_url, vat_registered, trial_days")
+        .select(
+          "require_invite, dd_setup_url, vat_registered, trial_days, founding_open, founding_plan, founding_monthly, founding_months, founding_places",
+        )
         .maybeSingle();
       fail(error);
       return (
@@ -270,7 +345,12 @@ export function plansApi(sb: Db) {
           require_invite: true,
           dd_setup_url: "",
           vat_registered: false,
-          trial_days: 14,
+          trial_days: 30,
+          founding_open: false,
+          founding_plan: "pro",
+          founding_monthly: 30,
+          founding_months: 12,
+          founding_places: 50,
         }
       );
     },
@@ -299,7 +379,7 @@ export function plansApi(sb: Db) {
           | "dd_ref"
           | "paid_until"
         >
-      >,
+      > & { founding?: boolean },
     ) {
       const { error } = await sb.rpc("platform_set_plan", { p_org: orgId, p: patch });
       fail(error);

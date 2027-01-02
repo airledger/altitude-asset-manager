@@ -297,11 +297,11 @@ describe("service reports", () => {
       cb(new Blob(["png"], { type: "image/png" }));
     };
     window.location.hash = "#/job/j1?do=signoff";
-    const calls = app();
+    const calls = app({}, { rpc: { issue_report: { ...report("h"), report_sends: undefined } } });
     const form = await screen.findByRole("form", { name: "Sign off" });
-    expect((screen.getByLabelText("Engineer's F-gas certificate number") as HTMLInputElement).value).toBe(
-      "F123",
-    );
+    // The job's engineer, with their own certificate from their details (never one left on the phone).
+    expect((screen.getByLabelText("Engineer who did the job") as HTMLSelectElement).value).toBe("p-ed");
+    expect((screen.getByLabelText("Their F-gas certificate number") as HTMLInputElement).value).toBe("F123");
     fireEvent.click(screen.getByRole("button", { name: "Sign and make report" }));
     expect(await screen.findByText("The engineer needs to sign in the box.")).toBeTruthy();
     const pad = screen.getByRole("img", { name: "Engineer's signature" });
@@ -315,6 +315,7 @@ describe("service reports", () => {
     const signoff = calls.find((c) => c.name === "job_signoffs.upsert")?.args as unknown[];
     expect(signoff[0]).toMatchObject({
       job_id: "j1",
+      engineer_person_id: "p-ed",
       engineer_name: "Ed Jones",
       engineer_cert: "F123",
       customer_absent: true,
@@ -331,11 +332,46 @@ describe("service reports", () => {
       .map((c) => (c.args as string[])[0]);
     expect(uploads[0]).toMatch(/^org-a\/signatures\/.+\.png$/);
     expect(uploads[1]).toMatch(/^org-a\/reports\/SR-\d{6}-[A-Z0-9]{4}-rev1-.+\.pdf$/);
-    expect((calls.find((c) => c.name === "service_reports.insert")?.args as unknown[])[0]).toMatchObject({
-      job_id: "j1",
-      rev: 1,
-      org_id: "org-a",
+    // The file record and the report are saved together, in one step.
+    expect(calls.find((c) => c.name === "issue_report")?.args).toMatchObject({
+      p_job: "j1",
+      p_rev: 1,
+      p_path: uploads[1],
     });
+  });
+
+  it("names the job's engineer on sign-off, not whoever is signed in, and asks for a missing certificate", async () => {
+    localStorage.setItem("airledger.engineerCert", "LEFT-ON-PHONE");
+    window.location.hash = "#/job/j1?do=signoff";
+    app({
+      jobs: [{ ...job, engineer: "Dee New", engineer_id: "p-dee" }],
+      people: [
+        {
+          id: "p-ed",
+          user_id: "u-ed",
+          name: "Ed Jones",
+          email: "ed@a.test",
+          phone: "",
+          fgas_cert: "F123",
+          active: true,
+        },
+        {
+          id: "p-dee",
+          user_id: null,
+          name: "Dee New",
+          email: "dee@a.test",
+          phone: "",
+          fgas_cert: "",
+          active: true,
+        },
+      ],
+    });
+    await screen.findByRole("form", { name: "Sign off" });
+    expect((screen.getByLabelText("Engineer who did the job") as HTMLSelectElement).value).toBe("p-dee");
+    const cert = screen.getByLabelText(/Dee New's F-gas certificate number/) as HTMLInputElement;
+    expect(cert.value).toBe("");
+    expect(screen.getByText(/You're signed in as Ed Jones. The report names Dee New/)).toBeTruthy();
+    expect(localStorage.getItem("airledger.engineerCert")).toBeNull();
   });
 
   it("shows the issued report, who it went to, and when it's out of date", async () => {
@@ -375,6 +411,21 @@ describe("service reports", () => {
     });
     // send-report logs it once the email has gone, so the app doesn't log it again.
     expect(calls.some((c) => c.name === "report_sends.insert")).toBe(false);
+  });
+
+  it("Open in Mail downloads the PDF to attach and logs a draft, not a send", async () => {
+    window.location.hash = "#/job/j1?do=send";
+    const calls = app({
+      service_reports: [report("h")],
+      job_signoffs: [{ job_id: "j1", engineer_name: "Ed Jones", client_email: "pat@harbour.test" }],
+    });
+    await screen.findByLabelText("To");
+    fireEvent.click(screen.getByRole("button", { name: "Open in Mail" }));
+    expect(await screen.findByText(/attach it before you press send/)).toBeTruthy();
+    expect(calls.some((c) => c.name === "storage.photos.download")).toBe(true);
+    expect(calls.find((c) => c.name === "report_sends.insert")?.args).toEqual([
+      expect.objectContaining({ via: "mail-app" }),
+    ]);
   });
 
   it("says when the customer was also asked for a Google review", async () => {

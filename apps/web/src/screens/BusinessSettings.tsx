@@ -7,6 +7,7 @@ import { portalApi } from "../portal";
 import { PortalSettingsForm } from "./PortalAdmin";
 import type { Api, Business } from "../api";
 import { Icon } from "../icons";
+import { PAGES } from "./pages";
 import { PageHead } from "../ui";
 import { PROFILE_FIELDS, type ProfileField } from "../data/orgSettings";
 import { type Assets } from "../data/assets";
@@ -18,51 +19,46 @@ import { PlanLinks } from "./plans/PlanBanner";
 import type { PlansApi } from "../plans";
 import { useLoad } from "../useLoad";
 
-/** Team and the materials catalogue live under Business. */
-function BusinessLinks() {
+const BUSINESS_LINKS = [
+  { route: "team", icon: "team", t: "Team", m: "Owners and engineers, and invite links" },
+  {
+    route: "materials",
+    icon: "jobs",
+    t: "Materials",
+    m: "The service kit each job's parts list is worked out from",
+  },
+  {
+    route: "subcontractors",
+    icon: "team",
+    t: "Subcontractors",
+    m: "Their charges to approve, and their insurance and certificates",
+  },
+  {
+    route: "forms",
+    icon: "jobs",
+    t: "Forms and checklists",
+    m: "What engineers fill in on each type of job, for the service report",
+  },
+] as const;
+
+/** Team, materials and the rest live under Business. Engineers only see the ones they can open. */
+function BusinessLinks({ owner }: { owner: boolean }) {
+  const links = BUSINESS_LINKS.filter((l) => owner || !PAGES.get(l.route)?.owners);
   return (
     <nav className="card linkcard" aria-label="Business sections">
       <ul className="rows">
-        <li>
-          <a className="item" href="#/team">
-            <Icon name="team" />
-            <span className="main">
-              <span className="t">Team</span>
-              <span className="m">Owners and engineers, and invite links</span>
-            </span>
-            <Icon name="chevron" size={18} />
-          </a>
-        </li>
-        <li>
-          <a className="item" href="#/materials">
-            <Icon name="jobs" />
-            <span className="main">
-              <span className="t">Materials</span>
-              <span className="m">The service kit each job's parts list is worked out from</span>
-            </span>
-            <Icon name="chevron" size={18} />
-          </a>
-        </li>
-        <li>
-          <a className="item" href="#/subcontractors">
-            <Icon name="team" />
-            <span className="main">
-              <span className="t">Subcontractors</span>
-              <span className="m">Their charges to approve, and their insurance and certificates</span>
-            </span>
-            <Icon name="chevron" size={18} />
-          </a>
-        </li>
-        <li>
-          <a className="item" href="#/forms">
-            <Icon name="jobs" />
-            <span className="main">
-              <span className="t">Forms and checklists</span>
-              <span className="m">What engineers fill in on each type of job, for the service report</span>
-            </span>
-            <Icon name="chevron" size={18} />
-          </a>
-        </li>
+        {links.map((l) => (
+          <li key={l.route}>
+            <a className="item" href={`#/${l.route}`}>
+              <Icon name={l.icon} />
+              <span className="main">
+                <span className="t">{l.t}</span>
+                <span className="m">{l.m}</span>
+              </span>
+              <Icon name="chevron" size={18} />
+            </a>
+          </li>
+        ))}
       </ul>
     </nav>
   );
@@ -95,7 +91,7 @@ export function BusinessSettings({
     return (
       <>
         <PageHead title={business.name} sub="Business details" />
-        <BusinessLinks />
+        <BusinessLinks owner={false} />
         <section className="card">
           <p>Only an owner can change the business details.</p>
         </section>
@@ -127,7 +123,7 @@ export function BusinessSettings({
   return (
     <>
       <PageHead title="Business" sub="Your name, sign-in link and logo" />
-      <BusinessLinks />
+      <BusinessLinks owner />
       {plans && <PlanLinks plans={plans} orgId={business.id} />}
       <form className="card form narrowform" onSubmit={submit}>
         <ErrorLine error={error} />

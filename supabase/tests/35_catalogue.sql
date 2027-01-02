@@ -17,7 +17,7 @@ select set_eq($$ select p.oid::regprocedure::text from pg_proc p
   where p.pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')
     and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e') $$,
   array['org_public(text)', 'invite_info(text)', 'portal_invite_info(text)', 'calendar_ics(uuid,text)',
-    'join_waitlist(text,text,text,text,text,text)'],
+    'join_waitlist(text,text,text,text,text,text,text)', 'request_demo(text,text,text,text,text,text,text,text,text)'],
   'signed out, only these functions can be called (spec 04)');
 
 select set_eq($$ select c.relname::text from pg_class c

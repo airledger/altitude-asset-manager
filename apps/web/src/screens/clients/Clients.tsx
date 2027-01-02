@@ -59,19 +59,34 @@ export function ClientList({ assets, owner = false }: { assets: Assets; owner?: 
             </Empty>
           )
         ) : (
-          <ul className="rows">
+          <ul className="rows widetable">
+            <li className="thead" aria-hidden="true">
+              <span className="avatar-gap" />
+              <span className="main">Client</span>
+              <span className="cell wide w-name">Contact</span>
+              <span className="cell wide w-phone">Phone</span>
+              <span className="cell wide w-pc">Postcode</span>
+              <span className="cell wide w-num">Installs</span>
+              <span className="w-status" />
+            </li>
             {shown.map((c) => (
               <li key={c.id}>
                 <a href={`#/client/${c.id}`} className="item">
                   <span className="avatar">{initials(c.name)}</span>
                   <span className="main">
                     <span className="t">{c.name}</span>
-                    <span className="m">
+                    <span className="m narrow">
                       {[c.postcode, plural(c.systems[0]?.count ?? 0, "install")].filter(Boolean).join(" · ")}
                       {c.on_service_plan && " · Service plan"}
                     </span>
                   </span>
-                  {c.on_service_plan && <span className="pill green">Plan</span>}
+                  <span className="cell wide w-name">{c.contact_name}</span>
+                  <span className="cell wide w-phone">{c.phone}</span>
+                  <span className="cell wide w-pc">{c.postcode}</span>
+                  <span className="cell wide w-num">{c.systems[0]?.count ?? 0}</span>
+                  <span className="w-status">
+                    {c.on_service_plan && <span className="pill green">Plan</span>}
+                  </span>
                   <Icon name="chevron" size={18} />
                 </a>
               </li>
@@ -109,6 +124,47 @@ export function ClientPage({
   if (!isNew && client.value === undefined) return <Loading />;
   if (!isNew && !client.value) return <NotFound what="client" />;
   const c = client.value ?? null;
+  const installs = (c: NonNullable<typeof client.value>) => (
+    <section className="card">
+      <div className="row spread">
+        <h2>Installs</h2>
+        <a className="btn pri" href={`#/system/new?client=${c.id}`}>
+          <Icon name="plus" size={18} />
+          Add install
+        </a>
+      </div>
+      {systems.value?.length === 0 && (
+        <Empty icon="snow" title="No installs yet">
+          Add the system you fitted or service here.
+        </Empty>
+      )}
+      <ul className="rows">
+        {(systems.value ?? []).map((s) => {
+          const sys = toDomain(s);
+          const st = toSettings(settings.value ?? null);
+          const done = (history.value ?? []).filter((j) => j.system_id === s.id).map(toJob);
+          const status = history.value
+            ? dueStatus(sys, systemInfo(sys, done, st, todayIso()), st, todayIso())
+            : null;
+          return (
+            <li key={s.id}>
+              <a href={`#/system/${s.id}`} className="item">
+                <span className="avatar sq">
+                  <Icon name="snow" size={18} />
+                </span>
+                <span className="main">
+                  <span className="t">{s.name}</span>
+                  <span className="m">{[s.site_postcode, s.refrigerant].filter(Boolean).join(" · ")}</span>
+                </span>
+                {status && <span className={`pill ${status.tone}`}>{status.label}</span>}
+                <Icon name="chevron" size={18} />
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 
   return (
     <>
@@ -140,63 +196,26 @@ export function ClientPage({
         />
       ) : (
         c && (
-          <section className="card">
-            <dl className="facts">
-              <Fact k="Contact" v={c.contact_name} />
-              <Fact k="Phone" v={c.phone} />
-              <Fact k="Email" v={c.email} />
-              <Fact k="Prefers" v={c.preferred_contact} />
-              <Fact k="Address" v={[c.billing_address, c.postcode].filter(Boolean).join(", ")} />
-              <Fact k="Service plan" v={c.on_service_plan ? "Yes" : "No (out of contract)"} />
-              <Fact k="Reminders" v={c.reminders_opt_in ? "Yes" : "No"} />
-              <Fact k="Notes" v={c.notes} />
-            </dl>
-          </section>
-        )
-      )}
-      {c && !editing && children}
-      {c && (
-        <section className="card">
-          <div className="row spread">
-            <h2>Installs</h2>
-            <a className="btn pri" href={`#/system/new?client=${c.id}`}>
-              <Icon name="plus" size={18} />
-              Add install
-            </a>
+          // A wide screen shows the client and their installs beside contracts, portal and money.
+          <div className="twocol">
+            <div className="col">
+              <section className="card">
+                <dl className="facts">
+                  <Fact k="Contact" v={c.contact_name} />
+                  <Fact k="Phone" v={c.phone} />
+                  <Fact k="Email" v={c.email} />
+                  <Fact k="Prefers" v={c.preferred_contact} />
+                  <Fact k="Address" v={[c.billing_address, c.postcode].filter(Boolean).join(", ")} />
+                  <Fact k="Service plan" v={c.on_service_plan ? "Yes" : "No (out of contract)"} />
+                  <Fact k="Reminders" v={c.reminders_opt_in ? "Yes" : "No"} />
+                  <Fact k="Notes" v={c.notes} />
+                </dl>
+              </section>
+              {installs(c)}
+            </div>
+            <div className="col">{children}</div>
           </div>
-          {systems.value?.length === 0 && (
-            <Empty icon="snow" title="No installs yet">
-              Add the system you fitted or service here.
-            </Empty>
-          )}
-          <ul className="rows">
-            {(systems.value ?? []).map((s) => {
-              const sys = toDomain(s);
-              const st = toSettings(settings.value ?? null);
-              const done = (history.value ?? []).filter((j) => j.system_id === s.id).map(toJob);
-              const status = history.value
-                ? dueStatus(sys, systemInfo(sys, done, st, todayIso()), st, todayIso())
-                : null;
-              return (
-                <li key={s.id}>
-                  <a href={`#/system/${s.id}`} className="item">
-                    <span className="avatar sq">
-                      <Icon name="snow" size={18} />
-                    </span>
-                    <span className="main">
-                      <span className="t">{s.name}</span>
-                      <span className="m">
-                        {[s.site_postcode, s.refrigerant].filter(Boolean).join(" · ")}
-                      </span>
-                    </span>
-                    {status && <span className={`pill ${status.tone}`}>{status.label}</span>}
-                    <Icon name="chevron" size={18} />
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
+        )
       )}
     </>
   );

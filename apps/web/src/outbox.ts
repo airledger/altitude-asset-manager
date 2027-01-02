@@ -1,6 +1,9 @@
-// Working with no signal, part 2: writing. Completing a job, logging a contact, adding a site note
-// (with photos), timesheet taps, forms and risk assessment sign-offs are saved on the device when there's no connection, then sent in order once it's back.
-// Photos are uploaded first and the records that use them are updated with the real file ids.
+// Working with no signal, part 2: writing. With no connection, work (each `kind` below) is saved on the device,
+// then sent in order once it's back. Photos are uploaded first and the records that use them are updated with
+// the real file ids.
+//
+// Each item belongs to whoever saved it. On a shared phone nobody else sees it or sends it as themselves; it waits
+// until that person signs in again.
 //
 // Something the server turns down (say the office cancelled the job while you were offline) stays in
 // the outbox marked as failed, with the reason, so it can be retried after fixing it or thrown away.
@@ -16,6 +19,8 @@ import { timesApi, type Stage } from "./timesheets";
 export type OutboxItem = {
   id: string;
   orgId: string;
+  /** Who saved it. Missing on items saved before this was recorded. */
+  userId?: string;
   createdAt: string;
   /** Shown in the outbox list, e.g. "Annual service · Harbour Dental". */
   label: string;
@@ -32,7 +37,7 @@ export type OutboxItem = {
 
 export type NewItem = OutboxItem extends infer T
   ? T extends OutboxItem
-    ? Omit<T, "id" | "createdAt" | "error">
+    ? Omit<T, "id" | "userId" | "createdAt" | "error">
     : never
   : never;
 
@@ -86,12 +91,17 @@ let store: Store = typeof indexedDB === "undefined" ? memoryStore() : idbStore()
 /** Tests start each case with an empty outbox. */
 export const resetOutboxForTests = () => {
   store = memoryStore();
+  items = [];
+  owner = "";
   notify();
 };
 
 // ---------- state everyone can watch ----------
 
 let items: OutboxItem[] = [];
+/** The signed-in person, whose work is shown and sent. */
+let owner = "";
+const belongsTo = (userId: string) => (i: OutboxItem) => !i.userId || i.userId === userId;
 let sending = false;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((fn) => fn());
@@ -102,7 +112,7 @@ export function onOutboxChange(fn: () => void) {
   return () => void listeners.delete(fn);
 }
 async function refresh() {
-  items = await store.all();
+  items = (await store.all()).filter(belongsTo(owner));
   notify();
 }
 
@@ -111,7 +121,12 @@ const newId = () =>
   `${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 export async function enqueue(item: NewItem): Promise<void> {
-  await store.put({ ...item, id: newId(), createdAt: new Date().toISOString() } as OutboxItem);
+  await store.put({
+    ...item,
+    id: newId(),
+    ...(owner ? { userId: owner } : {}),
+    createdAt: new Date().toISOString(),
+  } as OutboxItem);
   await refresh();
 }
 
@@ -126,12 +141,12 @@ export async function enqueuePhotos(orgId: string, label: string, blobs: Blob[])
   return ids;
 }
 
-/**
- * Empties the outbox, for signing out: anything left in it would otherwise be sent later as whoever signs in
- * next on this device (review S9). The app asks first when there's unsent work.
- */
-export async function clearOutbox(): Promise<void> {
-  for (const i of await store.all()) await store.remove(i.id);
+/** How much of this person's work is still on the device. */
+export const unsentCount = async (userId: string) => (await store.all()).filter(belongsTo(userId)).length;
+
+/** Empties this person's outbox, for signing out (review S9). The app asks first when there's unsent work. */
+export async function clearOutbox(userId: string): Promise<void> {
+  for (const i of (await store.all()).filter(belongsTo(userId))) await store.remove(i.id);
   items = [];
   notify();
 }
@@ -176,15 +191,29 @@ export async function discard(id: string) {
 
 const swap = (ids: string[], from: string, to: string) => ids.map((x) => (x === from ? to : x));
 
-/** Sends everything waiting, oldest first. Stops at the first network failure and tries again later. */
+/**
+ * Sends everything waiting, oldest first. Stops at the first network failure and tries again later. The app may be
+ * open in two windows, which share what's saved on the device, so only one sends at a time.
+ */
 export async function flush(sb: Db): Promise<void> {
+  // Older phones have no locks; there, one window at a time is as good as it gets.
+  if (!("locks" in navigator)) return sendAll(sb);
+  await navigator.locks.request("airledger-outbox", { ifAvailable: true }, async (lock) => {
+    if (lock) await sendAll(sb);
+  });
+}
+
+async function sendAll(sb: Db): Promise<void> {
   if (sending) return;
   sending = true;
   notify();
+  const sender = owner;
   try {
     await refresh();
     for (const item of items) {
       if (item.error) continue;
+      // Someone else signed in meanwhile: the rest isn't theirs to send.
+      if (owner !== sender) break;
       try {
         await send(sb, item);
         await store.remove(item.id);
@@ -194,9 +223,12 @@ export async function flush(sb: Db): Promise<void> {
       }
       await refresh();
     }
+  } catch (e) {
+    // The device's own storage failed (full, or blocked in a private window). It's tried again next time.
+    console.warn("Couldn't read what's waiting to send", e);
   } finally {
     sending = false;
-    await refresh();
+    await refresh().catch(notify);
   }
 }
 
@@ -254,8 +286,7 @@ async function send(sb: Db, item: OutboxItem) {
 export async function retry(sb: Db, id: string) {
   const item = items.find((i) => i.id === id);
   if (!item) return;
-  const { error: _gone, ...rest } = item;
-  void _gone;
+  const { error: _, ...rest } = item;
   await store.put(rest as OutboxItem);
   await flush(sb);
 }
@@ -283,9 +314,10 @@ export async function sendOrSave(
 }
 
 /** Sends the outbox now, whenever the connection comes back, when the app is reopened, and every 30 s. */
-export function startOutbox(sb: Db): () => void {
+export function startOutbox(sb: Db, userId: string): () => void {
+  owner = userId;
   const go = () => void flush(sb);
-  void refresh().then(go);
+  go();
   const visible = () => document.visibilityState === "visible" && go();
   window.addEventListener("online", go);
   document.addEventListener("visibilitychange", visible);

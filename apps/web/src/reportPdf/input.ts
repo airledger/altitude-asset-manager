@@ -15,7 +15,10 @@ export type ReportPdfInput = {
   job: JobListRow;
   record: JobRecord;
   info: SystemInfo;
-  signoff: Omit<SignoffRow, "job_id" | "engineer_signature_file_id" | "customer_signature_file_id">;
+  signoff: Omit<
+    SignoffRow,
+    "job_id" | "engineer_signature_file_id" | "customer_signature_file_id" | "engineer_person_id"
+  >;
   images: { logo: Blob | null; engineerSig: Blob | null; customerSig: Blob | null; photos: Blob[] };
   meta: { ref: string; rev: number; issuedAt: string; hash: string };
   /** Risk assessments for the job and who signed them on site. */

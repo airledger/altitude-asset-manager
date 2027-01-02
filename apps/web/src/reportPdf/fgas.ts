@@ -1,5 +1,5 @@
 // Refrigerant: the F-gas summary, then commissioning or the leak check.
-import { isInstallType } from "@airledger/domain";
+import { fgasKnown, isInstallType } from "@airledger/domain";
 import { type ReportPdfInput } from "./input";
 import { num, type Writer } from "./writer";
 
@@ -15,7 +15,11 @@ export function fgas(page: Writer, r: ReportPdfInput) {
     ["CO2 equivalent", f.kg ? `${num(f.tonnesCo2e, 2)} tonnes` : ""],
     [
       "Leak check frequency",
-      f.required ? `Required every ${f.months} months` : "Not mandatory (below threshold)",
+      !fgasKnown(f)
+        ? "Not known (refrigerant or charge missing)"
+        : f.required
+          ? `Required every ${f.months} months`
+          : "Not mandatory (below threshold)",
     ],
   ]);
   const cm = r.record.commissioning;

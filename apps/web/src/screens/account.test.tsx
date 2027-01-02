@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { App } from "../App";
-import { reminderPlan } from "../native";
+import { reminderPlan } from "../reminders";
 import type { Overview } from "../overview";
 import { fakeSupabase } from "../test/fakeSupabase";
 

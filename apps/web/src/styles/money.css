@@ -82,3 +82,14 @@
 .facts.totals dd {
   text-align: right;
 }
+
+/* Numbered steps, such as setting up the Direct Debit. */
+ol.steps {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 12px;
+}
+ol.steps li {
+  line-height: 1.9;
+}
