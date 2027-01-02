@@ -1,6 +1,7 @@
 // Live accounts sync with Xero and QuickBooks Online (part 2). One function, deployed without the gateway's
 // sign-in check because Xero and Intuit send the browser back here (GET) after the owner approves; every POST
-// checks the caller's sign-in itself and that they own the business.
+// checks the caller's sign-in itself and that they own the business, and (except to disconnect) that its plan
+// includes the live link.
 //
 // POST { action: "connect", orgId, system, returnTo }  → { url } to send the owner to Xero/Intuit
 // GET  ?code&state from Xero/Intuit → keeps the code, back to the app with #/pricing?accounts=finish&s=<state>
@@ -41,6 +42,13 @@ serve(async (req) => {
     .eq("user_id", user.id)
     .maybeSingle();
   if (m?.role !== "owner") return json({ error: "Only business owners can connect the accounts." }, 403);
+  // A business that has moved to a smaller plan can still disconnect.
+  if (b.action !== "disconnect") {
+    const { error } = await admin.rpc("require_feature", { p_org: orgId, p_feature: "accounts_sync" });
+    // P0001 is the database's own message, which says which plan has it.
+    if (error?.code === "P0001") return json({ error: error.message }, 403);
+    if (error) throw error;
+  }
 
   try {
     switch (b.action) {

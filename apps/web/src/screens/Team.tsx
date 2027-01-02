@@ -5,6 +5,7 @@ import type { JobsApi } from "../data/jobs";
 import type { PersonRow } from "../data/team";
 import { Loading, PageHead } from "../ui";
 import { ErrorLine, useAction } from "../useAction";
+import { PlanNotice, useFeature } from "./plans/Features";
 import { appOrigin } from "../native";
 import { londonDay } from "@airledger/domain";
 
@@ -259,6 +260,7 @@ function PersonForm(p: {
   cancel?: () => void;
 }) {
   const x = p.person;
+  const subsOnPlan = useFeature("subcontractors");
   return (
     <form
       className="form"
@@ -277,10 +279,14 @@ function PersonForm(p: {
         {p.owner && <Text name="company" label="Company (subcontractors)" value={x?.company} />}
       </div>
       {p.owner && (
-        <label className="check">
-          <input name="sub" type="checkbox" defaultChecked={!!x?.sub} />
-          Subcontractor: they see only the jobs you send them, never your prices, other clients or team
-        </label>
+        <>
+          <label className="check">
+            {/* Someone who already is one can stay one, or be made an engineer. */}
+            <input name="sub" type="checkbox" defaultChecked={!!x?.sub} disabled={!subsOnPlan && !x?.sub} />
+            Subcontractor: they see only the jobs you send them, never your prices, other clients or team
+          </label>
+          <PlanNotice feature="subcontractors" />
+        </>
       )}
       {!x && (
         <label className="check">

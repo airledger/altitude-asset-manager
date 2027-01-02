@@ -48,6 +48,7 @@ import { subsApi } from "../subs";
 import { plansApi } from "../plans";
 import { PAGES, SUB_TABS, TABS, type Tab } from "./pages";
 import { PlanBanner } from "./plans/PlanBanner";
+import { PlanFeatures } from "./plans/Features";
 import { PlanPage } from "./plans/PlanPage";
 import { PlatformPage } from "./plans/PlatformPage";
 import { SubPapersCard, SubcontractorsPage } from "./Subs";
@@ -148,9 +149,18 @@ export function Shell(props: {
     >
       <OutboxBar client={api.client} />
       {!sub && <PlanBanner plans={plans} orgId={current.id} owner={owner} key={current.id} />}
-      <div className="page" key={current.id + route.page + route.arg}>
-        {page(route)}
-      </div>
+      <PlanFeatures
+        plans={plans}
+        orgId={current.id}
+        owner={owner}
+        skip={sub}
+        // Coming back from the plan page, it may have changed.
+        refresh={route.page === "plan"}
+      >
+        <div className="page" key={current.id + route.page + route.arg}>
+          {page(route)}
+        </div>
+      </PlanFeatures>
     </Frame>
   );
 

@@ -1329,14 +1329,14 @@ isOneToOne: false
                   ]
                 },"plans": {
                   Row: {
-                    "active": boolean,"assets": number | null,"blurb": string,"code": string,"engineers": number,"extra_engineer": number,"monthly": number,"name": string,"sort": number,"yearly": number
+                    "active": boolean,"assets": number | null,"blurb": string,"code": string,"engineers": number,"extra_engineer": number,"features": (string)[],"monthly": number,"name": string,"sort": number,"yearly": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"assets"?: number | null,"blurb"?: string,"code": string,"engineers": number,"extra_engineer"?: number,"monthly": number,"name": string,"sort"?: number,"yearly": number
+                    "active"?: boolean,"assets"?: number | null,"blurb"?: string,"code": string,"engineers": number,"extra_engineer"?: number,"features"?: (string)[],"monthly": number,"name": string,"sort"?: number,"yearly": number
                   }
                   Update: {
-                    "active"?: boolean,"assets"?: number | null,"blurb"?: string,"code"?: string,"engineers"?: number,"extra_engineer"?: number,"monthly"?: number,"name"?: string,"sort"?: number,"yearly"?: number
+                    "active"?: boolean,"assets"?: number | null,"blurb"?: string,"code"?: string,"engineers"?: number,"extra_engineer"?: number,"features"?: (string)[],"monthly"?: number,"name"?: string,"sort"?: number,"yearly"?: number
                   }
                   Relationships: [
                     
@@ -2088,6 +2088,9 @@ isOneToOne: false
               "charges_enabled": boolean,"connected": boolean,"details_submitted": boolean
             }[]
                            },
+"plan_has":
+{ Args: { "p_feature": string,"p_org": string }; Returns: boolean
+                           },
 "plan_is_live":
 { Args: { "p_org": string }; Returns: boolean
                            },
@@ -2132,6 +2135,9 @@ isOneToOne: false
                            },
 "replace_busy_blocks":
 { Args: { "p_blocks": Json,"p_claim": string,"p_link": string }; Returns: undefined
+                           },
+"require_feature":
+{ Args: { "p_feature": string,"p_org": string }; Returns: undefined
                            },
 "reserve_email":
 { Args: { "p_kind": string,"p_limit": number,"p_org": string,"p_report": string,"p_subject": string,"p_to": (string)[],"p_user": string }; Returns: string

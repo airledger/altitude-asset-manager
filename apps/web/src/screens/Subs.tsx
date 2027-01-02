@@ -17,6 +17,8 @@ import {
   type SubsApi,
 } from "../subs";
 import { Loading, PageHead } from "../ui";
+import { FEATURES } from "../plans";
+import { PlanNotice } from "./plans/Features";
 import { ErrorLine, useAction } from "../useAction";
 import { todayIso } from "../dates";
 import { useLoad } from "../useLoad";
@@ -389,6 +391,7 @@ export function SubcontractorsPage({ subs, jobs, assets }: { subs: SubsApi; jobs
         title="Subcontractors"
         sub="Outside engineers you send jobs to. They see only those jobs, never your prices or other clients."
       />
+      <PlanNotice feature="subcontractors">{team.length > 0 && FEATURES.subcontractors.kept}</PlanNotice>
       <ErrorLine error={data.error} />
       {!data.value ? (
         <Loading />

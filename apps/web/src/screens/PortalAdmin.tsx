@@ -9,6 +9,8 @@ import { jobTypeFor, type PortalApi } from "../portal";
 import { ErrorLine, useAction } from "../useAction";
 import { useLoad } from "../useLoad";
 import { CopyLine } from "../ui";
+import { FEATURES } from "../plans";
+import { PlanNotice, useFeature } from "./plans/Features";
 
 export const portalLink = (code: string, origin = appOrigin()) => `${origin}/?portal=${code}`;
 
@@ -17,6 +19,7 @@ export function PortalCard(p: { portal: PortalApi; assets: Assets; clientId: str
   const client = useLoad(() => p.assets.client(p.clientId), [p.assets, p.clientId]);
   const clientName = client.value?.name ?? "";
   const [sent, setSent] = useState<{ link: string; email: string } | null>(null);
+  const onPlan = useFeature("portal");
   const act = useAction();
   const a = data.value;
   // The client's email until something is typed; typing early isn't wiped when the client loads.
@@ -45,6 +48,7 @@ export function PortalCard(p: { portal: PortalApi; assets: Assets; clientId: str
         The customer sees their sites, units, visits and service reports, accepts visit times and asks for
         visits. Never prices or your notes.
       </p>
+      <PlanNotice feature="portal">{a && a.users.length > 0 && FEATURES.portal.kept}</PlanNotice>
       <ErrorLine error={data.error || act.error} />
       {a && a.users.length > 0 && (
         <ul className="rows">
@@ -72,7 +76,7 @@ export function PortalCard(p: { portal: PortalApi; assets: Assets; clientId: str
           ))}
         </ul>
       )}
-      {a && a.invites.length > 0 && !sent && (
+      {a && a.invites.length > 0 && !sent && onPlan && (
         <p className="note">
           Waiting for {a.invites.map((i) => i.email || "someone").join(", ")} to open their link.
         </p>
@@ -92,7 +96,7 @@ export function PortalCard(p: { portal: PortalApi; assets: Assets; clientId: str
             </button>
           </div>
         </div>
-      ) : (
+      ) : !onPlan ? null : (
         <form className="row" onSubmit={submit}>
           <label className="grow">
             Their email
@@ -179,7 +183,15 @@ export function RequestsCard(p: { portal: PortalApi; orgId: string }) {
 export function PortalSettingsForm(p: { portal: PortalApi; orgId: string }) {
   const data = useLoad(() => p.portal.bookingSettings(p.orgId), [p.portal, p.orgId]);
   const [done, setDone] = useState(false);
+  const onPlan = useFeature("portal");
   const act = useAction();
+  if (!onPlan)
+    return (
+      <section className="card" aria-label="Customer portal booking">
+        <h2>Customer portal</h2>
+        <PlanNotice feature="portal" />
+      </section>
+    );
   if (!data.value) return <ErrorLine error={data.error} />;
   const v = data.value;
   function submit(e: FormEvent<HTMLFormElement>) {

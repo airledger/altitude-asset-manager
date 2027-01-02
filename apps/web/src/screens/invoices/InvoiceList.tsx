@@ -12,6 +12,7 @@ import { go } from "../../nav";
 import { todayIso } from "../../dates";
 import { useLoad } from "../../useLoad";
 import { download } from "../../files";
+import { PlanNotice, useFeature } from "../plans/Features";
 
 export const APP_LABEL = { xero: "Xero", quickbooks: "QuickBooks", sage: "Sage 50" } as const;
 
@@ -57,7 +58,9 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
   const chosen = toExport.filter((i) => picked.has(i.id));
   const batch = chosen.length ? chosen : toExport;
   const app = d ? APP_LABEL[d.accounts.accounts_app] : "";
-  const live = d?.connection ? SYSTEM_LABEL[d.connection.system] : "";
+  // Connected on a bigger plan: nothing goes across now, so it's the CSV export like everyone else.
+  const onPlan = useFeature("accounts_sync");
+  const live = d?.connection && onPlan ? SYSTEM_LABEL[d.connection.system] : "";
   const [result, setResult] = useState<SyncResult | null>(null);
 
   function sendNow() {
@@ -139,7 +142,12 @@ export function InvoicesPage(p: { invoices: InvoicesApi; jobs: JobsApi; query: U
           ))}
         </div>
         <ErrorLine error={data.error || act.error} />
-        {typeof d?.pulled === "string" && (
+        {d?.connection && (
+          <PlanNotice feature="accounts_sync">
+            Export invoices as a CSV instead, and mark off payments in {SYSTEM_LABEL[d.connection.system]}.
+          </PlanNotice>
+        )}
+        {typeof d?.pulled === "string" && onPlan && (
           <p className="error">
             Couldn't check payments in {live}: {d.pulled}
           </p>

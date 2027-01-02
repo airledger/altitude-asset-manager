@@ -1,7 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Capacitor } from "@capacitor/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { billingCsv, dueThisMonth, planState, price, type OrgPlan, type PlatformBusiness } from "../plans";
+import {
+  billingCsv,
+  dueThisMonth,
+  planHas,
+  planState,
+  price,
+  whichPlans,
+  type OrgPlan,
+  type PlatformBusiness,
+} from "../plans";
 import { fakeSupabase } from "../test/fakeSupabase";
 
 const olivia = { id: "u-olivia", email: "olivia@a.test" };
@@ -21,6 +31,7 @@ const PLANS = [
     blurb: "",
     sort: 1,
     active: true,
+    features: [],
   },
   {
     code: "pro",
@@ -33,6 +44,7 @@ const PLANS = [
     blurb: "",
     sort: 2,
     active: true,
+    features: ["contracts", "portal"],
   },
   {
     code: "complete",
@@ -45,6 +57,7 @@ const PLANS = [
     blurb: "",
     sort: 3,
     active: true,
+    features: ["contracts", "portal", "accounts_sync", "subcontractors"],
   },
 ];
 const plan = (x: Partial<OrgPlan> = {}): OrgPlan => ({
@@ -91,6 +104,7 @@ function app(role: string, tables: Record<string, unknown[]> = {}, rpc: Record<s
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   window.location.hash = "";
 });
 
@@ -217,6 +231,140 @@ describe("plan and billing", () => {
     app("member", { org_plans: [plan({ trial_ends: iso(-1) })] });
     expect(await screen.findByText(/Your free trial has ended/)).toBeTruthy();
     expect(screen.getByText(/Ask the business's owner to choose a plan/)).toBeTruthy();
+  });
+});
+
+describe("what each plan includes", () => {
+  const on = (code: string, status: OrgPlan["status"] = "active") => ({
+    org_plans: [plan({ plan: code, status, chosen_at: "2026-11-24T10:00:00Z" })],
+  });
+  const sam = {
+    id: "p-sam",
+    user_id: null,
+    name: "Sam",
+    email: "sam@subs.test",
+    phone: "",
+    fgas_cert: "",
+    active: true,
+    sub: true,
+    company: "",
+  };
+  const contract = {
+    id: "k1",
+    client_id: "c1",
+    name: "Gold cover",
+    start_date: "2026-01-01",
+    end_date: "2026-12-31",
+    visits_per_year: 2,
+    visit_type: "Annual service",
+    auto_renew: true,
+    status: "active",
+    notes: "",
+    contract_systems: [],
+    clients: { name: "Harbour Dental" },
+  };
+  const client = { id: "c1", name: "Harbour Dental", email: "pat@harbour.test" };
+
+  it("follows the plan, except for free businesses and plans that aren't known", () => {
+    const list = PLANS as Parameters<typeof planHas>[1];
+    expect(planHas(plan({ plan: "starter" }), list, "contracts")).toBe(false);
+    expect(planHas(plan({ plan: "pro" }), list, "contracts")).toBe(true);
+    expect(planHas(plan({ plan: "pro" }), list, "subcontractors")).toBe(false);
+    expect(planHas(plan({ plan: "complete" }), list, "accounts_sync")).toBe(true);
+    expect(planHas(plan({ plan: "starter", status: "free" }), list, "contracts")).toBe(true);
+    expect(planHas(null, list, "contracts")).toBe(true);
+    expect(planHas(plan({ plan: "starter" }), [{ code: "starter" }] as typeof list, "contracts")).toBe(true);
+    expect(whichPlans(PLANS, "portal")).toBe("The customer portal is on the Pro and Complete plans.");
+    expect(whichPlans(PLANS, "subcontractors")).toBe("Subcontractors are on the Complete plan.");
+  });
+
+  it("Starter: a client's contract still shows, but there's no adding, renewing or inviting", async () => {
+    window.location.hash = "#/client/c1";
+    app("owner", { ...on("starter"), clients: [client], contracts: [contract] });
+    const contracts = await screen.findByRole("region", { name: "Contracts" });
+    expect(await within(contracts).findByText("Gold cover")).toBeTruthy();
+    expect(await within(contracts).findByText(/Contracts are on the Pro and Complete plans/)).toBeTruthy();
+    expect(within(contracts).getByRole("link", { name: "See plans" }).getAttribute("href")).toBe("#/plan");
+    expect(within(contracts).queryByRole("button", { name: "Add contract" })).toBeNull();
+    expect(within(contracts).queryByRole("button", { name: "Renew" })).toBeNull();
+    expect(within(contracts).getByRole("button", { name: "Cancel contract" })).toBeTruthy();
+    const portal = screen.getByRole("region", { name: "Customer portal" });
+    expect(within(portal).getByText(/The customer portal is on the Pro and Complete plans/)).toBeTruthy();
+    expect(within(portal).queryByRole("button", { name: "Invite to portal" })).toBeNull();
+  });
+
+  it("Pro: contracts and the portal are there", async () => {
+    window.location.hash = "#/client/c1";
+    const fake = app("owner", { ...on("pro"), clients: [client], contracts: [contract] });
+    expect(await screen.findByRole("button", { name: "Invite to portal" })).toBeTruthy();
+    await waitFor(() => expect(fake.calls.some((c) => c.name === "plans.select")).toBe(true));
+    expect(screen.getByRole("button", { name: "Add contract" })).toBeTruthy();
+    expect(screen.queryByText(/on the .* plans?\./)).toBeNull();
+  });
+
+  it("Pro: a Xero connection made before is kept, and invoices go by CSV", async () => {
+    window.location.hash = "#/invoices";
+    const connection = { system: "xero", tenant_name: "A Ltd", connected_at: "2026-11-01", last_error: "" };
+    app(
+      "owner",
+      {
+        ...on("pro"),
+        invoices: [
+          { id: "i1", number: "INV-1", status: "draft", date: "2026-12-01", vat_rate: 0, invoice_lines: [] },
+        ],
+      },
+      { accounts_connection: [connection] },
+    );
+    expect(await screen.findByText(/live link to Xero or QuickBooks is on the Complete plan/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /^Export 1 to/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Send 1 to Xero/ })).toBeNull();
+  });
+
+  it("Pro: nobody new can be made a subcontractor, but one in the team can be changed", async () => {
+    window.location.hash = "#/team";
+    app("owner", { ...on("pro"), people: [sam] });
+    const add = await screen.findByRole("form", { name: "Add an engineer" });
+    expect(await within(add).findByText(/Subcontractors are on the Complete plan/)).toBeTruthy();
+    expect(within(add).getByRole("checkbox", { name: /Subcontractor/ })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const edit = screen.getByRole("form", { name: "Edit Sam" });
+    expect(within(edit).getByRole("checkbox", { name: /Subcontractor/ })).toMatchObject({
+      checked: true,
+      disabled: false,
+    });
+  });
+
+  it("Pro: a job can't be booked to a subcontractor", async () => {
+    window.location.hash = "#/job/new";
+    app("owner", {
+      ...on("pro"),
+      people: [sam, { ...sam, id: "p-ed", name: "Ed", email: "ed@a.test", sub: false }],
+    });
+    expect(await screen.findByText(/Subcontractors are on the Complete plan/)).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Ed" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: /Sam/ })).toBeNull();
+  });
+
+  it("says what stops before moving to a smaller plan", async () => {
+    window.location.hash = "#/plan";
+    app("owner", on("complete"));
+    const region = await screen.findByRole("region", { name: "Choose a plan" });
+    expect(within(region).queryByText(/Nothing is deleted/)).toBeNull();
+    fireEvent.click(within(region).getByRole("radio", { name: /^Pro/ }));
+    expect(within(region).getByText(/Nothing is deleted/)).toBeTruthy();
+    expect(within(region).getByText(/can't be sent more/)).toBeTruthy();
+    expect(within(region).queryByText(/Contracts you have stay/)).toBeNull();
+  });
+
+  it("the phone apps say which plan has it, with no price and no link to buy", async () => {
+    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true);
+    window.location.hash = "#/client/c1";
+    app("owner", { ...on("starter"), clients: [client], contracts: [contract] });
+    expect(await screen.findByText(/Contracts are on the Pro and Complete plans/)).toBeTruthy();
+    expect(screen.getAllByText(/Your plan is managed on the Air Ledger website/).length).toBe(2);
+    expect(screen.queryByRole("link", { name: "See plans" })).toBeNull();
+    expect(document.body.textContent).not.toContain("£30");
+    expect(document.body.textContent).not.toMatch(/£\d+ a (month|year)/);
   });
 });
 

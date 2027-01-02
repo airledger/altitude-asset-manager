@@ -16,9 +16,11 @@ import {
   type ContractRow,
   type ContractsApi,
 } from "../contracts";
+import { FEATURES } from "../plans";
 import { Area, Check, Pick, readForm, Text } from "../fields";
 import { Icon } from "../icons";
 import { Empty } from "../ui";
+import { PlanNotice, useFeature } from "./plans/Features";
 import { ErrorLine, useAction } from "../useAction";
 import { todayIso } from "../dates";
 import { plural } from "../text";
@@ -45,6 +47,7 @@ export function ContractsCard(p: {
   }, [p.contracts, p.assets, p.clientId, p.owner]);
   const [editing, setEditing] = useState<ContractRow | "new" | null>(null);
   const [said, setSaid] = useState("");
+  const onPlan = useFeature("contracts");
   const act = useAction();
   const d = data.value;
   const systems = d?.systems ?? [];
@@ -71,18 +74,21 @@ export function ContractsCard(p: {
     <section className="card" aria-label="Contracts">
       <div className="row spread">
         <h2>Contracts</h2>
-        {p.owner && (
+        {p.owner && onPlan && (
           <button className="btn pri" onClick={() => setEditing("new")}>
             <Icon name="plus" size={18} />
             Add contract
           </button>
         )}
       </div>
+      {p.owner && (
+        <PlanNotice feature="contracts">{d && d.list.length > 0 && FEATURES.contracts.kept}</PlanNotice>
+      )}
       {said && <p className="banner ok">{said}</p>}
       <ErrorLine error={data.error || act.error} />
       {d && d.list.length === 0 && (
         <Empty icon="calendar" title="No contracts">
-          {p.owner
+          {p.owner && onPlan
             ? "Add a planned maintenance contract and its visits are booked in for the year."
             : "This client isn't on a maintenance contract."}
         </Empty>
@@ -110,7 +116,7 @@ export function ContractsCard(p: {
                   {c.status === "active" && (
                     <span className="m">
                       {next ? `Next visit ${formatDate(next)}` : "No visits booked ahead"}
-                      {c.auto_renew ? " · renews by itself" : ""}
+                      {c.auto_renew && onPlan ? " · renews by itself" : ""}
                     </span>
                   )}
                 </span>
@@ -122,7 +128,7 @@ export function ContractsCard(p: {
                     <Icon name="edit" size={18} />
                     Edit
                   </button>
-                  {(st.label === "Renewal due" || st.label === "Ended") && (
+                  {onPlan && (st.label === "Renewal due" || st.label === "Ended") && (
                     <button
                       className="btn pri"
                       disabled={act.busy}
@@ -181,6 +187,7 @@ function ContractForm(p: {
   const [start, setStart] = useState(c?.start_date ?? todayIso());
   const [end, setEnd] = useState(c?.end_date ?? defaultEnd(todayIso()));
   const [visits, setVisits] = useState(c?.visits_per_year ?? 1);
+  const onPlan = useFeature("contracts");
   const act = useAction();
   const covered = new Set(c ? c.contract_systems.map((s) => s.system_id) : live.map((s) => s.id));
 
@@ -209,7 +216,9 @@ function ContractForm(p: {
       p.done(
         booked
           ? `Saved. ${plural(booked, "visit")} booked in the diary, ready to give to an engineer.`
-          : "Saved. Its visits were already booked.",
+          : onPlan
+            ? "Saved. Its visits were already booked."
+            : "Saved. No new visits were booked.",
       );
     });
   }
@@ -267,8 +276,10 @@ function ContractForm(p: {
         />
       </div>
       <p className="note">
-        Visits: {dates.map((x) => formatDate(x)).join(", ") || "none in these dates"}. Ones still to come are
-        booked in the diary when you save.
+        Visits: {dates.map((x) => formatDate(x)).join(", ") || "none in these dates"}.{" "}
+        {onPlan
+          ? "Ones still to come are booked in the diary when you save."
+          : "Your plan doesn't include contracts, so new ones aren't booked when you save."}
       </p>
       <fieldset>
         <legend>Installs covered</legend>
@@ -312,12 +323,14 @@ function ContractForm(p: {
 export function RenewalsCard(p: { contracts: ContractsApi }) {
   const today = todayIso();
   const data = useLoad(() => p.contracts.renewingSoon(today), [p.contracts]);
+  const onPlan = useFeature("contracts");
   const act = useAction();
   const list = data.value ?? [];
   if (!list.length && !data.error) return null;
   return (
     <section className="card" aria-label="Contracts up for renewal">
       <h2>Contracts up for renewal</h2>
+      <PlanNotice feature="contracts" />
       <ErrorLine error={data.error || act.error} />
       <ul className="rows">
         {list.map((c) => (
@@ -326,23 +339,26 @@ export function RenewalsCard(p: { contracts: ContractsApi }) {
               <span className="main">
                 <span className="t">{c.clients?.name ?? c.name}</span>
                 <span className="m">
-                  {c.name} · {c.end_date <= today ? "ended" : "renews"} {formatDate(c.end_date)}
-                  {c.auto_renew ? " (renews by itself)" : ""}
+                  {c.name} · {c.end_date <= today ? "ended" : onPlan ? "renews" : "ends"}{" "}
+                  {formatDate(c.end_date)}
+                  {c.auto_renew && onPlan ? " (renews by itself)" : ""}
                 </span>
               </span>
             </a>
-            <button
-              className="btn"
-              disabled={act.busy}
-              onClick={() =>
-                void act.run(async () => {
-                  await p.contracts.renew(c.id);
-                  data.reload();
-                })
-              }
-            >
-              Renew
-            </button>
+            {onPlan && (
+              <button
+                className="btn"
+                disabled={act.busy}
+                onClick={() =>
+                  void act.run(async () => {
+                    await p.contracts.renew(c.id);
+                    data.reload();
+                  })
+                }
+              >
+                Renew
+              </button>
+            )}
           </li>
         ))}
       </ul>

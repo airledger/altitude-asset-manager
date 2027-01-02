@@ -2,6 +2,8 @@
 //   { job: "<id>" }      from the business's app after a visit is booked, moved, cancelled or deleted: emails
 //                        the client's portal users the visit, with a link to accept it or ask for another time.
 //                        What was last sent is kept in portal_notices, so an unchanged save sends nothing.
+//                        Without the portal on its plan, a business's new visits aren't emailed, but customers
+//                        already told about a visit still hear if it moves or is cancelled.
 //   { request: "<id>" }  from the portal after a customer asks for a visit: emails the business's owners.
 // The job is read with the caller's own token, so only the business's team can trigger visit emails; a request
 // email is only sent for a request the caller (a portal user of that client) made.
@@ -70,6 +72,11 @@ serve(async (req) => {
       const to = [...new Set((users ?? []).map((u) => String(u.email).toLowerCase()).filter((e) => EMAIL.test(e)))];
       if (!to.length) return json({ sent: [] });
       const { data: prev } = await admin.from("portal_notices").select("fingerprint").eq("job_id", j.id).maybeSingle();
+      if (!prev) {
+        const { data: has, error } = await admin.rpc("plan_has", { p_org: j.org_id, p_feature: "portal" });
+        if (error) throw error;
+        if (!has) return json({ sent: [] });
+      }
       const gone = !!j.deleted_at || j.status === "cancelled";
       const fingerprint = JSON.stringify(gone ? ["gone"] : [j.status, j.date, j.time]);
       // Only booked visits with a date, and only when something the customer sees has changed.
