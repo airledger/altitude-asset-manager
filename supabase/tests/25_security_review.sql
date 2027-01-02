@@ -17,9 +17,6 @@ insert into public.orgs (id, name) values
 insert into public.members (org_id, user_id, role, email) values
   ('a0000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-00000000000f', 'owner', 'olivia@a.test'),
   ('b0000000-0000-0000-0000-000000000000', '00000000-0000-0000-0000-00000000000b', 'owner', 'bea@b.test');
--- Business A pays for Starter: two engineers, owners included.
-update public.org_plans set status = 'active', plan = 'starter', extra_engineers = 0
-  where org_id = 'a0000000-0000-0000-0000-000000000000';
 insert into public.clients (id, org_id, name) values
   ('c0000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-000000000000', 'Harbour Dental'),
   ('c0000000-0000-0000-0000-00000000000b', 'a0000000-0000-0000-0000-000000000000', 'Cliff Hotel');
@@ -63,6 +60,9 @@ select is((select count(*)::int from public.clients), 1, 'so they still see only
 reset role;
 
 -- ---------- S14: joining has to fit in the plan; plan limits stay private ----------
+-- Business A pays for Starter: two engineers, owners included.
+update public.org_plans set status = 'active', plan = 'starter', extra_engineers = 0
+  where org_id = 'a0000000-0000-0000-0000-000000000000';
 select pg_temp.as_user('00000000-0000-0000-0000-00000000000e');
 set local role authenticated;
 select lives_ok($$ select public.join_business((select ed from codes)) $$, 'Ed joins: two engineers with the owner');
@@ -76,6 +76,8 @@ select throws_ok($$ select * from public.org_limits('a0000000-0000-0000-0000-000
 select is(public.org_can_add('a0000000-0000-0000-0000-000000000000'), false,
   'and get no answer about a business they''re not in');
 reset role;
+-- The rest needs the customer portal, which Starter doesn't have.
+update public.org_plans set plan = 'complete' where org_id = 'a0000000-0000-0000-0000-000000000000';
 select is((select used_by from public.invites where code = (select jo from codes)), null::uuid,
   'the refused invite is still unused');
 

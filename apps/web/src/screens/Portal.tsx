@@ -119,7 +119,19 @@ function PortalHome({ api, portal }: { api: PortalApi; portal: MyPortal }) {
         </ul>
       </section>
 
-      <RequestVisit api={api} o={o} scanned={scanned} done={data.reload} />
+      {o.business.can_request === false ? (
+        <section className="card" aria-label="Ask for a visit">
+          <h2>Need a visit?</h2>
+          <p className="note">
+            Contact {o.business.name} directly
+            {[o.business.phone, o.business.email].some(Boolean) &&
+              `: ${[o.business.phone, o.business.email].filter(Boolean).join(" or ")}`}
+            .
+          </p>
+        </section>
+      ) : (
+        <RequestVisit api={api} o={o} scanned={scanned} done={data.reload} />
+      )}
 
       {recent.length > 0 && (
         <section className="card" aria-label="Your requests">

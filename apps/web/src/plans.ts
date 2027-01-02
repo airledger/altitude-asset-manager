@@ -19,6 +19,7 @@ export type Plan = Pick<
   | "blurb"
   | "sort"
   | "active"
+  | "features"
 >;
 export type PlanStatus = "trial" | "active" | "past_due" | "cancelled" | "free";
 export type DdStatus = "none" | "requested" | "active" | "failed" | "cancelled";
@@ -52,6 +53,57 @@ export type PlatformBusiness = OrgPlan & {
   assets: number;
   amount: number;
 };
+
+/** What only some plans include (plans.features). Everything else is on every plan. */
+export type Feature = "contracts" | "portal" | "accounts_sync" | "subcontractors";
+export const FEATURES: Record<Feature, { name: string; are: "is" | "are"; kept: string }> = {
+  contracts: {
+    name: "Contracts",
+    are: "are",
+    kept: "Contracts you have stay and are billed to their end, but aren't renewed and no more visits are booked.",
+  },
+  portal: {
+    name: "The customer portal",
+    are: "is",
+    kept: "Customers already in the portal can still see their records, but can't ask for visits, and you can't invite more.",
+  },
+  accounts_sync: {
+    name: "The live link to Xero or QuickBooks",
+    are: "is",
+    kept: "Invoices stop going across by themselves. You can still export them as a CSV.",
+  },
+  subcontractors: {
+    name: "Subcontractors",
+    are: "are",
+    kept: "Subcontractors you have keep the jobs they've been sent, but can't be sent more.",
+  },
+};
+const FEATURE_LIST = Object.keys(FEATURES) as Feature[];
+
+/** Whether a business has a feature, as plan_has() in the database decides it. Yes if the plan isn't known. */
+export function planHas(
+  mine: Pick<OrgPlan, "plan" | "status"> | null,
+  list: Pick<Plan, "code" | "features">[],
+  feature: Feature,
+): boolean {
+  const plan = list.find((x) => x.code === mine?.plan);
+  // A copy of the plans saved on the phone before this was added has no list: the database decides then.
+  return !mine || !plan?.features || mine.status === "free" || plan.features.includes(feature);
+}
+
+/** "Contracts are on the Pro and Complete plans." */
+export function whichPlans(list: Pick<Plan, "name" | "active" | "features">[], feature: Feature): string {
+  const names = list.filter((x) => x.active && x.features.includes(feature)).map((x) => x.name);
+  const f = FEATURES[feature];
+  return `${f.name} ${f.are} on ${names.length ? `the ${names.join(" and ")} plan${names.length === 1 ? "" : "s"}` : "bigger plans"}.`;
+}
+
+/** What a plan includes of these, in order. */
+export const planFeatures = (p: Pick<Plan, "features">) => FEATURE_LIST.filter((f) => p.features.includes(f));
+
+/** What moving from one plan to another loses. */
+export const lostFeatures = (from: Pick<Plan, "features">, to: Pick<Plan, "features">) =>
+  planFeatures(from).filter((f) => !to.features.includes(f));
 
 export const STATUS_LABEL: Record<PlanStatus, string> = {
   trial: "Free trial",

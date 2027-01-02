@@ -10,6 +10,7 @@ import { ErrorLine, useAction } from "../../useAction";
 import { go } from "../../nav";
 import { todayIso } from "../../dates";
 import { useLoad } from "../../useLoad";
+import { PlanNotice, useFeature } from "../plans/Features";
 import type { Ctx } from "./useJobContext";
 
 /** Who a new job goes to: the business's default engineer if they're in the team, otherwise you. */
@@ -47,7 +48,9 @@ export function BookJob(p: {
   const indoor = ctx?.units.filter((u) => u.role === "indoor").length ?? 0;
   const type = j?.type ?? p.query.get("type") ?? (isNewSystem ? "Installation" : "Annual service");
   const date = j?.date ?? p.query.get("date") ?? (isNewSystem ? todayIso() : addDays(todayIso(), 7));
-  const team = people.value ?? [];
+  const subsOnPlan = useFeature("subcontractors");
+  // Without subcontractors on the plan, only the one this job is already with can be chosen.
+  const team = (people.value ?? []).filter((x) => subsOnPlan || !x.sub || x.id === j?.engineer_id);
   // Older and imported jobs may name their engineer without linking a team member; that name is kept as its
   // own choice, so editing only the date doesn't erase who the job was booked to (review B11).
   const namedOnly = j && !j.engineer_id && j.engineer ? j.engineer : null;
@@ -140,6 +143,7 @@ export function BookJob(p: {
         />
         <Text name="duration_hrs" label="Allow (hours)" type="number" value={duration} />
       </div>
+      {(people.value ?? []).some((x) => x.sub && x.active) && <PlanNotice feature="subcontractors" />}
       <Area name="notes" label="Notes for the engineer" value={j?.notes ?? p.query.get("notes") ?? ""} />
       <div className="row">
         <button className="btn pri" type="submit" disabled={busy || !systemId}>

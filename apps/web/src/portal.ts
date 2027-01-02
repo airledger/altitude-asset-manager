@@ -36,7 +36,15 @@ export type PortalRequest = {
 };
 
 export type PortalOverview = {
-  business: { name: string; logo_url: string | null; phone: string; email: string; self_booking: boolean };
+  business: {
+    name: string;
+    logo_url: string | null;
+    phone: string;
+    email: string;
+    self_booking: boolean;
+    /** False when the business's plan no longer has the portal: customers see their records but can't ask for visits. */
+    can_request?: boolean;
+  };
   client: { id: string; name: string };
   sites: {
     id: string;

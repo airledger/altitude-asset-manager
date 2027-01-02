@@ -28,15 +28,16 @@ set local role authenticated;
 select is((select count(*)::int from public.org_plans), 1, 'the owner sees their plan');
 select throws_ok($$ select public.choose_plan((select id from biz), 'starter', 'monthly', 0, 'Cool Co Ltd', 'not-an-email') $$,
   null, 'Enter the email address invoices go to', 'invoices need an email address');
+-- Added while the trial has every feature; Starter can't add one (39_plan_features.sql).
+select lives_ok($$ insert into public.people (org_id, name, email, sub) values ((select id from biz), 'Sub', 's@x.test', true) $$,
+  'the trial includes subcontractors');
 select lives_ok($$ select public.choose_plan((select id from biz), 'starter', 'monthly', 0, 'Cool Co Ltd', 'Accounts@Cool.test') $$,
   'the owner chooses Starter');
 select is((select plan || ' ' || status || ' ' || billing_email from public.org_plans), 'starter trial accounts@cool.test',
   'the trial carries on with Starter''s limits');
 insert into public.people (org_id, name, email) values ((select id from biz), 'Eng 1', 'e1@cool.test');
 select throws_like($$ insert into public.people (org_id, name, email) values ((select id from biz), 'Eng 2', 'e2@cool.test') $$,
-  'Your Starter plan includes 2 engineers%', 'Starter has room for 2 engineers, owners included');
-select lives_ok($$ insert into public.people (org_id, name, email, sub) values ((select id from biz), 'Sub', 's@x.test', true) $$,
-  'subcontractors don''t count');
+  'Your Starter plan includes 2 engineers%', 'Starter has room for 2 engineers: owners count, subcontractors don''t');
 select throws_like($$ select public.choose_plan((select id from biz), 'starter', 'monthly', 0, '', 'a@cool.test');
   update public.people set sub = false where name = 'Sub' $$,
   'Your Starter plan includes 2 engineers%', 'nor can one be switched to an engineer past the limit');

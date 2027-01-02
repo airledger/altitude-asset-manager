@@ -3,7 +3,10 @@ import { useState } from "react";
 import { isNative } from "../../native";
 import {
   DD_LABEL,
+  FEATURES,
   STATUS_LABEL,
+  lostFeatures,
+  planFeatures,
   planState,
   price,
   priceText,
@@ -104,6 +107,7 @@ function PlanForm(p: {
   const picked = p.list.find((x) => x.code === plan);
   const free = mine.status === "free";
   const chosen = !!mine.chosen_at;
+  const lost = current && picked ? lostFeatures(current, picked) : [];
   const changed =
     !chosen ||
     plan !== mine.plan ||
@@ -128,7 +132,7 @@ function PlanForm(p: {
         {!free && mine.status === "trial" && !chosen && (
           <p className="note">
             Your trial includes everything. Choose the plan you want before it ends; you aren't charged until
-            then.
+            then. Once you choose, the rest of the trial has what that plan includes.
           </p>
         )}
       </section>
@@ -173,9 +177,24 @@ function PlanForm(p: {
                       {x.engineers} engineers ·{" "}
                       {x.assets ? `${x.assets.toLocaleString("en-GB")} assets` : "unlimited assets"}
                     </span>
+                    {planFeatures(x).map((f) => (
+                      <span className="note" key={f}>
+                        ✓ {FEATURES[f].name}
+                      </span>
+                    ))}
                   </label>
                 ))}
             </div>
+            {lost.length > 0 && picked && (
+              <div className="banner" role="status">
+                <p>{picked.name} doesn't include everything you have now. Nothing is deleted, but:</p>
+                <ul>
+                  {lost.map((f) => (
+                    <li key={f}>{FEATURES[f].kept}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="form">
               <div className="grid2">
                 <label>

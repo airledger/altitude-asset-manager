@@ -89,6 +89,16 @@ afterEach(() => {
 });
 
 describe("the customer's portal", () => {
+  it("a business whose plan no longer has the portal: records still show, visits are asked for directly", async () => {
+    customer({
+      portal_overview: { ...overview, business: { ...overview.business, can_request: false } },
+    });
+    expect(await screen.findByText("Need a visit?")).toBeTruthy();
+    expect(screen.getByText(/Contact Cool Air Ltd directly: 01202 111111/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ask for a visit" })).toBeNull();
+    expect(screen.getByText(/SR-261103-AB12/)).toBeTruthy();
+  });
+
   it("shows their units, reports and the visit to accept", async () => {
     const calls = customer();
     expect(await screen.findByRole("heading", { name: "Harbour Dental" })).toBeTruthy();
