@@ -412,6 +412,21 @@ describe("service reports", () => {
     expect(calls.some((c) => c.name === "report_sends.insert")).toBe(false);
   });
 
+  it("Open in Mail downloads the PDF to attach and logs a draft, not a send", async () => {
+    window.location.hash = "#/job/j1?do=send";
+    const calls = app({
+      service_reports: [report("h")],
+      job_signoffs: [{ job_id: "j1", engineer_name: "Ed Jones", client_email: "pat@harbour.test" }],
+    });
+    await screen.findByLabelText("To");
+    fireEvent.click(screen.getByRole("button", { name: "Open in Mail" }));
+    expect(await screen.findByText(/attach it before you press send/)).toBeTruthy();
+    expect(calls.some((c) => c.name === "storage.photos.download")).toBe(true);
+    expect(calls.find((c) => c.name === "report_sends.insert")?.args).toEqual([
+      expect.objectContaining({ via: "mail-app" }),
+    ]);
+  });
+
   it("says when the customer was also asked for a Google review", async () => {
     window.location.hash = "#/job/j1?do=send";
     app(

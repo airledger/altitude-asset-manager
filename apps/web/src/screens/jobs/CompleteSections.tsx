@@ -1,5 +1,5 @@
 // The parts of the complete-job form: each unit's checks, then commissioning or the leak check.
-import { isInstallType, type SystemInfo } from "@airledger/domain";
+import { fgasKnown, isInstallType, type SystemInfo } from "@airledger/domain";
 import { INDOOR_ONLY, LEAK_METHODS } from "../../checks";
 import type { CommissioningRow, LeakCheckRow, UnitCheckRow } from "../../data/jobs";
 import type { UnitRow } from "../../data/units";
@@ -151,7 +151,11 @@ export function LeakCheckSection({
     <section className="card">
       <div className="row spread">
         <h2>Leak check</h2>
-        {fgas.required && <span className="pill amber">Required every {fgas.months} months</span>}
+        {!fgasKnown(fgas) ? (
+          <span className="pill">Can't tell if required: refrigerant or charge missing</span>
+        ) : (
+          fgas.required && <span className="pill amber">Required every {fgas.months} months</span>
+        )}
       </div>
       <Check name="lc_performed" label="Leak check carried out" value={lc ? lc.performed : due} />
       <div className="grid2">

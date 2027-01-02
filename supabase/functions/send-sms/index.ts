@@ -37,6 +37,24 @@ serve(async (req) => {
   const { data: org } = await sb.from("orgs").select("name").eq("id", orgId).maybeSingle();
   if (!org) return json({ error: "Business not found" }, 403);
   const admin = adminClient();
+  // A subcontractor texts only "on my way", only for a job sent to them, only to that job's customer (Codex review).
+  const { data: member } = await admin.from("members").select("role").eq("org_id", orgId).eq("user_id", user.id).maybeSingle();
+  if (member?.role === "sub") {
+    const jobId = id("jobId");
+    const { data: job } = jobId
+      ? await admin
+          .from("jobs")
+          .select("org_id, engineer_id, people(user_id), systems(clients(id, phone))")
+          .eq("id", jobId)
+          .maybeSingle()
+      : { data: null };
+    const j = job as unknown as
+      | { org_id: string; people: { user_id: string | null } | null; systems: { clients: { id: string; phone: string } | null } | null }
+      | null;
+    const phone = toMobile(j?.systems?.clients?.phone ?? "");
+    if (kind !== "on_the_way" || !j || j.org_id !== orgId || j.people?.user_id !== user.id || !phone || phone !== to)
+      return json({ error: "Subcontractors can only send the on-my-way text to the customer of a job sent to them." }, 403);
+  }
   const reserved = await admin.rpc("reserve_sms", {
     p_org: orgId, p_user: user.id, p_limit: DAILY_LIMIT, p_client: id("clientId"), p_job: id("jobId"),
     p_system: id("systemId"), p_kind: kind, p_to: to, p_body: body,

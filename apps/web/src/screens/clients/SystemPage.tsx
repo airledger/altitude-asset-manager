@@ -1,5 +1,5 @@
 // An install's page: its units, jobs, documents and records.
-import { dueStatus, formatDate, systemInfo } from "@airledger/domain";
+import { dueStatus, fgasKnown, formatDate, systemInfo } from "@airledger/domain";
 import { useState } from "react";
 import { toDomain, type Assets } from "../../data/assets";
 import { toSettings } from "../../data/orgSettings";
@@ -131,9 +131,11 @@ export function SystemPage({
           <Fact
             k="F-gas leak checks"
             v={
-              f.required
-                ? `Every ${plural(f.months, "month")}, next ${info.nextLeakCheck ? formatDate(info.nextLeakCheck) : "needs an install date"}`
-                : "Not required"
+              !fgasKnown(f)
+                ? "Can't tell yet: add the refrigerant and its charge"
+                : f.required
+                  ? `Every ${plural(f.months, "month")}, next ${info.nextLeakCheck ? formatDate(info.nextLeakCheck) : "needs an install date"}`
+                  : "Not required"
             }
           />
           <Fact k="Access" v={s.access_notes} />

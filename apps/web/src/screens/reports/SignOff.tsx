@@ -1,3 +1,4 @@
+import { formatDate } from "@airledger/domain";
 // Signing off a completed job, which makes its service report.
 import { useRef, useState, type FormEvent } from "react";
 import type { Business } from "../../api";
@@ -160,6 +161,7 @@ export function SignOff(p: {
         title={reissue ? `Re-issue report (revision ${(latest(previous)?.rev ?? 0) + 1})` : "Sign off"}
         sub={`${j.systems?.clients?.name ?? ""} · ${j.systems?.name ?? ""}`}
       />
+      <SigningFor ctx={ctx} engineer={engineer?.name || prev?.engineer_name || j.engineer} />
       <form className="card form narrowform signoff" onSubmit={submit} aria-label="Sign off">
         <ErrorLine error={error} />
         <div className="grid2">
@@ -247,5 +249,78 @@ export function SignOff(p: {
         </button>
       </form>
     </>
+  );
+}
+
+const kg = (n: number | null | undefined) => (n ? `${Number(n)} kg` : "none");
+
+/**
+ * What the customer is signing for, in front of them before they sign (Codex review): the visit, the work done,
+ * the gas put in or taken out, the leak check result and the parts used.
+ */
+function SigningFor({ ctx, engineer }: { ctx: ReportCtx; engineer: string }) {
+  const j = ctx.job;
+  const r = ctx.record;
+  const gas = ctx.system.refrigerant ? ` (${ctx.system.refrigerant})` : "";
+  const work = (r.report?.text ?? j.completion_notes ?? "").trim();
+  const checked = ctx.units.filter((u) => r.checks.some((c) => c.unit_id === u.id));
+  const lc = r.leak;
+  const cm = r.commissioning;
+  return (
+    <section className="card narrowform signing-for" aria-label="What you're signing for">
+      <h2>What you're signing for</h2>
+      <dl className="facts">
+        <dt>Visit</dt>
+        <dd>
+          {j.type}
+          {j.date ? `, ${formatDate(j.date)}` : ""}
+          {engineer ? `, by ${engineer}` : ""}
+        </dd>
+        <dt>Work done</dt>
+        <dd className="pre">{work || "Nothing written"}</dd>
+        {checked.length > 0 && (
+          <>
+            <dt>Units checked</dt>
+            <dd>
+              {checked
+                .map((u) => u.location || u.model || u.sticker_code || `Asset ${u.asset_no}`)
+                .join(", ")}
+            </dd>
+          </>
+        )}
+        {lc && (
+          <>
+            <dt>Leak check</dt>
+            <dd>
+              {lc.performed
+                ? `${lc.result === "fail" ? "Leak found" : lc.result === "pass" ? "No leak found" : "Carried out"}${lc.method ? ` (${lc.method})` : ""}`
+                : "Not carried out"}
+            </dd>
+            <dt>Refrigerant{gas}</dt>
+            <dd>
+              Added {kg(lc.added_kg)}, recovered {kg(lc.recovered_kg)}
+            </dd>
+          </>
+        )}
+        {cm && (
+          <>
+            <dt>Pressure test</dt>
+            <dd>
+              {cm.pressure_bar != null
+                ? `${cm.pressure_bar} bar, ${cm.pressure_held === false ? "did not hold" : "held"}`
+                : "Not recorded"}
+            </dd>
+            <dt>Refrigerant added{gas}</dt>
+            <dd>{kg(cm.added_kg)}</dd>
+          </>
+        )}
+        {r.used.length > 0 && (
+          <>
+            <dt>Parts used</dt>
+            <dd>{r.used.map((x) => `${x.name} × ${x.qty}`).join(", ")}</dd>
+          </>
+        )}
+      </dl>
+    </section>
   );
 }

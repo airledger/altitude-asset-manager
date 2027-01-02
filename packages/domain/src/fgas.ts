@@ -59,3 +59,9 @@ export function fgas(sys: FgasInput): Fgas {
   if (months && sys.leakDetection) months *= 2;
   return { gwp, kg, tonnesCo2e, months, required: months > 0, threshold };
 }
+
+/**
+ * Whether the leak check rules can be worked out: the refrigerant (its GWP) and the charge are both known. If not,
+ * "not required" would be a guess (Codex review), so say it can't be told yet.
+ */
+export const fgasKnown = (f: Pick<Fgas, "gwp" | "kg">): boolean => f.gwp > 0 && f.kg > 0;

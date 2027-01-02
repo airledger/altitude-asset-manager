@@ -2,6 +2,7 @@
 // These must stay byte-identical to the live app's files (see the golden tests).
 
 import { formatUk, roundPence } from "./format";
+import { invoiceTotals } from "./invoices";
 import type { Client, Invoice, Settings } from "./types";
 
 export type AccountsApp = "xero" | "quickbooks" | "sage";
@@ -101,6 +102,24 @@ export function xeroRows(list: readonly Invoice[], st: Settings, clientOf: Clien
   return rows;
 }
 
+/**
+ * Each line's VAT, so that the lines add up to exactly the invoice's VAT (worked out on the total, as the invoice
+ * shows it). Rounding each line separately could leave the file a penny out (Codex review); the difference goes
+ * on the largest line.
+ */
+export function lineVat(inv: Pick<Invoice, "lines" | "vat">): number[] {
+  const amounts = inv.lines.map((l) => roundPence((Number(l.qty) || 0) * (Number(l.unit) || 0)));
+  if (!inv.vat) return amounts.map(() => 0);
+  const each = amounts.map((a) => roundPence(a * 0.2));
+  const want = invoiceTotals(inv).vat;
+  const diff = roundPence(want - each.reduce((t, v) => t + v, 0));
+  if (diff !== 0 && each.length) {
+    const big = amounts.reduce((b, a, i) => (Math.abs(a) > Math.abs(amounts[b] ?? 0) ? i : b), 0);
+    each[big] = roundPence((each[big] ?? 0) + diff);
+  }
+  return each;
+}
+
 /** One row per line, grouped by InvoiceNo. */
 export function quickbooksRows(list: readonly Invoice[], st: Settings, clientOf: ClientOf): Cell[][] {
   const rows: Cell[][] = [
@@ -125,7 +144,8 @@ export function quickbooksRows(list: readonly Invoice[], st: Settings, clientOf:
   ];
   for (const i of list) {
     const c = clientOf(i.clientId) ?? ({ id: "" } as Client);
-    for (const l of i.lines) {
+    const vat = lineVat(i);
+    i.lines.forEach((l, n) => {
       const amt = roundPence((Number(l.qty) || 0) * (Number(l.unit) || 0));
       rows.push([
         i.number,
@@ -141,22 +161,32 @@ export function quickbooksRows(list: readonly Invoice[], st: Settings, clientOf:
         Number(l.unit).toFixed(2),
         amt.toFixed(2),
         i.vat ? st.qbTaxCode : "No VAT",
-        i.vat ? roundPence(amt * 0.2).toFixed(2) : "0.00",
+        (vat[n] ?? 0).toFixed(2),
         "GBP",
         "",
       ]);
-    }
+    });
   }
   return rows;
 }
 
-/** The client's Sage account reference, or one made up from the name (8 letters and digits). */
+/** Two letters or digits from the client's own id, the same every time. */
+function idTag(id: string): string {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return (h % 1296).toString(36).toUpperCase().padStart(2, "0");
+}
+
+/**
+ * The client's Sage account reference, or one made up (8 letters and digits): the first 6 of the name and 2 from
+ * the client's id, so "Smith Johnson Ltd" and "Smith John Ltd" don't land in the same Sage account (Codex review).
+ */
 export const sageRef = (c: Client): string =>
   c.sageRef ||
   (c.name || "")
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "")
-    .slice(0, 8);
+    .slice(0, 6) + idTag(c.id || c.name || "");
 
 /** Sage 50 audit trail import: one SI (sales invoice) row per line, grouped by Reference. */
 export function sageRows(list: readonly Invoice[], st: Settings, clientOf: ClientOf): Cell[][] {
@@ -179,9 +209,23 @@ export function sageRows(list: readonly Invoice[], st: Settings, clientOf: Clien
       "Cost Code Refn",
     ],
   ];
+  // Two different clients must never share a made-up account reference (one typed in can be shared on purpose).
+  const refs = new Map<string, string>();
   for (const i of list) {
     const c = clientOf(i.clientId) ?? ({ id: "" } as Client);
-    for (const l of i.lines) {
+    if (c.sageRef) continue;
+    const ref = sageRef(c);
+    const other = refs.get(ref);
+    if (other !== undefined && other !== (i.clientId ?? ""))
+      throw new Error(
+        `Two clients would share the Sage account reference ${ref}. Give one of them its own Sage reference on its client page.`,
+      );
+    refs.set(ref, i.clientId ?? "");
+  }
+  for (const i of list) {
+    const c = clientOf(i.clientId) ?? ({ id: "" } as Client);
+    const vat = lineVat(i);
+    i.lines.forEach((l, n) => {
       const amt = roundPence((Number(l.qty) || 0) * (Number(l.unit) || 0));
       rows.push([
         "SI",
@@ -193,14 +237,14 @@ export function sageRows(list: readonly Invoice[], st: Settings, clientOf: Clien
         String(l.desc || "").slice(0, 60),
         amt.toFixed(2),
         i.vat ? st.sageTaxCode : st.sageNoVatCode,
-        i.vat ? roundPence(amt * 0.2).toFixed(2) : "0.00",
+        (vat[n] ?? 0).toFixed(2),
         "",
         i.reference || "",
         "",
         "",
         "",
       ]);
-    }
+    });
   }
   return rows;
 }

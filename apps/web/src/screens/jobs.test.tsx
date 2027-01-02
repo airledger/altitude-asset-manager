@@ -7,6 +7,7 @@ import { todayIso } from "../dates";
 import { jobsApi } from "../data/jobs";
 import { defaultPerson, type PersonRow } from "../data/team";
 import { nearestBooked } from "./jobs/SystemJobs";
+import { resetDraftsForTests } from "../drafts";
 
 const ed = { id: "u-ed", email: "ed@a.test" };
 const member = { role: "member", orgs: { id: "org-a", name: "Business A", slug: "a", logo_url: null } };
@@ -121,6 +122,7 @@ function app(m: unknown, tables: Record<string, unknown[]> = {}) {
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
+  resetDraftsForTests();
   cleanup();
   window.location.hash = "";
 });
@@ -286,6 +288,31 @@ describe("jobs", () => {
     await waitFor(() => expect(calls.some((c) => c.name === "jobs.update")).toBe(true));
     const saved = calls.find((c) => c.name === "jobs.update")?.args as [Record<string, unknown>];
     expect(saved[0]).toMatchObject({ engineer: "Dave (old system)", engineer_id: null, date: "2026-12-30" });
+  });
+
+  it("keeps what's been typed on the phone, so a reload before Complete loses nothing", async () => {
+    window.location.hash = "#/job/j1?do=complete";
+    app(member);
+    const notes = await screen.findByLabelText("What was found and done");
+    fireEvent.change(notes, { target: { value: "Cleaned filters, drain blocked" } });
+    fireEvent.input(notes);
+    await new Promise((r) => setTimeout(r, 500));
+    cleanup();
+    const calls = app(member);
+    expect(await screen.findByText(/Carried on from what you'd already filled in/)).toBeTruthy();
+    await waitFor(() =>
+      expect((screen.getByLabelText("What was found and done") as HTMLTextAreaElement).value).toBe(
+        "Cleaned filters, drain blocked",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Complete job/ }));
+    await waitFor(() => expect(calls.some((c) => c.name === "complete_job")).toBe(true));
+    cleanup();
+    window.location.hash = "#/job/j1?do=complete";
+    app(member);
+    await screen.findByLabelText("What was found and done");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/Carried on from what you'd already filled in/)).toBeNull();
   });
 
   it("correcting the job type keeps the readings already typed in (review B10)", async () => {

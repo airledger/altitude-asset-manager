@@ -13,6 +13,9 @@ type InvoiceRow = SyncInvoice & {
 
 /** The most invoices sent in one call; the app sends longer lists in parts. */
 const MAX_SEND = 100;
+/** Unpaid invoices checked per request to Xero/QuickBooks, and at most this many requests (5,000 invoices) a sync. */
+const PAYMENT_PAGE = 100;
+const MAX_PAYMENT_PAGES = 50;
 
 export async function sync(orgId: string, ids: string[]) {
   if (ids.length > MAX_SEND) throw new Problem(`Send up to ${MAX_SEND} invoices at a time.`);
@@ -147,22 +150,35 @@ export async function sync(orgId: string, ids: string[]) {
     }
   }
 
-  // What's been paid, on invoices already sent and not yet fully paid.
+  // What's been paid, on invoices already sent and not yet fully paid: all of them, 100 at a time (Codex review:
+  // only the newest 100 used to be checked, so older ones never showed as paid). Pages go by id, so invoices that
+  // become paid on the way don't make the next page skip any.
   let paid = 0;
-  const { data: open, error: openError } = await admin
-    .from("invoices")
-    .select("id, external_id, card_payments(amount)")
-    .eq("org_id", orgId)
-    .eq("external_system", c.system)
-    .eq("external_tenant", c.tenant_id)
-    .not("external_id", "is", null)
-    .is("paid_at", null)
-    .order("date", { ascending: false })
-    .limit(100);
-  if (openError) throw openError;
-  const outstanding = (open ?? []) as { id: string; external_id: string; card_payments: { amount: number }[] }[];
-  const cards = new Map(outstanding.map((o) => [o.id, o.card_payments.reduce((t, p) => t + Number(p.amount), 0)]));
-  if (outstanding.length) {
+  let after = "";
+  for (let page = 0; page < MAX_PAYMENT_PAGES; page++) {
+    let q = admin
+      .from("invoices")
+      .select("id, external_id, card_payments(amount)")
+      .eq("org_id", orgId)
+      .eq("external_system", c.system)
+      .eq("external_tenant", c.tenant_id)
+      .not("external_id", "is", null)
+      .is("paid_at", null)
+      .order("id")
+      .limit(PAYMENT_PAGE);
+    if (after) q = q.gt("id", after);
+    const { data: open, error: openError } = await q;
+    if (openError) throw openError;
+    const outstanding = (open ?? []) as { id: string; external_id: string; card_payments: { amount: number }[] }[];
+    if (!outstanding.length) break;
+    after = outstanding[outstanding.length - 1]!.id;
+    paid += await bringBackPayments(outstanding);
+    if (outstanding.length < PAYMENT_PAGE) break;
+  }
+
+  async function bringBackPayments(outstanding: { id: string; external_id: string; card_payments: { amount: number }[] }[]) {
+    let n = 0;
+    const cards = new Map(outstanding.map((o) => [o.id, o.card_payments.reduce((t, p) => t + Number(p.amount), 0)]));
     const byExt = new Map(outstanding.map((o) => [o.external_id, o.id]));
     const found = new Map<string, Paid>();
     if (c.system === "xero") {
@@ -172,7 +188,7 @@ export async function sync(orgId: string, ids: string[]) {
       );
       for (const x of r.Invoices ?? []) found.set(x.InvoiceID, xeroPaid(x));
     } else {
-      const q = `select Id, TotalAmt, Balance, MetaData from Invoice where Id in (${outstanding.map((o) => qbQuote(o.external_id)).join(", ")})`;
+      const q = `select Id, TotalAmt, Balance, MetaData from Invoice where Id in (${outstanding.map((o) => qbQuote(o.external_id)).join(", ")}) maxresults ${PAYMENT_PAGE}`;
       const r = await call<{ QueryResponse: { Invoice?: { Id: string; TotalAmt: number; Balance: number }[] } }>(
         "GET",
         `query?query=${encodeURIComponent(q)}`,
@@ -187,8 +203,9 @@ export async function sync(orgId: string, ids: string[]) {
         .update({ amount_paid: paidSoFar(p.amountPaid, cards.get(id) ?? 0), paid_at: p.paidOn })
         .eq("id", id);
       if (error) throw error;
-      if (p.paidOn) paid++;
+      if (p.paidOn) n++;
     }
+    return n;
   }
 
   const noted = await admin

@@ -1,5 +1,5 @@
 /** Shrinks a phone photo to at most 1600 px on its longest side, as a JPEG. Falls back to the original. */
-export async function shrinkPhoto(file: File, max = 1600): Promise<Blob> {
+export async function shrinkPhoto(file: Blob, max = 1600): Promise<Blob> {
   try {
     const bmp = await createImageBitmap(file);
     const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));

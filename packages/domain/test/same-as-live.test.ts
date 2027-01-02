@@ -150,8 +150,22 @@ describe.each(Array.from({ length: BUSINESSES }, (_, i) => i + 1))("made-up busi
     const list = data.invoices as Invoice[];
     for (const inv of list) expect(invoiceTotals(inv)).toEqual(plain(L.invTotals(inv)));
     expect(toCsv(xeroRows(list, settings, clientOf))).toBe(L.toCSV(L.xeroRows(list, settings)));
-    expect(toCsv(quickbooksRows(list, settings, clientOf))).toBe(L.toCSV(L.quickbooksRows(list, settings)));
-    expect(toCsv(sageRows(list, settings, clientOf))).toBe(L.toCSV(L.sageRows(list, settings)));
+    // On purpose since the Codex review (2 Jan 2027): each line's VAT now adds up to the invoice's VAT exactly, and
+    // Sage's made-up account references include 2 characters from the client's id. Everything else is the same.
+    const without = (rows: unknown[][], cols: number[]) =>
+      rows.map((r) => r.map((x, i) => (cols.includes(i) ? "" : String(x))));
+    const qb = quickbooksRows(list, settings, clientOf);
+    expect(without(qb, [13])).toEqual(without(L.quickbooksRows(list, settings) as unknown[][], [13]));
+    const sage = sageRows(list, settings, clientOf);
+    expect(without(sage, [1, 9])).toEqual(without(L.sageRows(list, settings) as unknown[][], [1, 9]));
+    for (const inv of list) {
+      const vatIn = (rows: unknown[][], numCol: number, vatCol: number) =>
+        Math.round(
+          rows.filter((r) => r[numCol] === inv.number).reduce((t, r) => t + Number(r[vatCol]), 0) * 100,
+        );
+      expect(vatIn(qb, 0, 13)).toBe(Math.round(invoiceTotals(inv).vat * 100));
+      expect(vatIn(sage, 5, 9)).toBe(Math.round(invoiceTotals(inv).vat * 100));
+    }
   });
 });
 

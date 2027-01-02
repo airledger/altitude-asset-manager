@@ -13,6 +13,7 @@ import { portalApi, type MyPortal } from "./portal";
 import { clearReminders } from "./native";
 import { clearSavedCopies, isNetworkError } from "./offline";
 import { clearOutbox, unsentCount } from "./outbox";
+import { clearDrafts } from "./drafts";
 import { supabase } from "./supabase";
 import { Frame, Loading } from "./ui";
 import { ErrorLine } from "./useAction";
@@ -199,7 +200,7 @@ function SignedIn({ client, session }: { client: Db; session: Session }) {
       )
     )
       return;
-    await Promise.allSettled([clearSavedCopies(), clearOutbox(id), clearReminders()]);
+    await Promise.allSettled([clearSavedCopies(), clearOutbox(id), clearReminders(), clearDrafts()]);
     await client.auth.signOut();
   };
 

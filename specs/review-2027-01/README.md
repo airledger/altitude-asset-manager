@@ -30,3 +30,22 @@ Website and social items are done in airledger/airledger-website and the social 
    or if its trial ended over 14 days ago with no Direct Debit; kept once paying. Price after month 12 is worked
    out from the date, so the change is automatic. Plan page, Air Ledger admin page (places taken, settings, per
    business, give/take a place) and the billing CSV ("founding price (month 5 of 12)") show it.
+
+## Worth doing soon (second PR)
+
+- **Subcontractors** (`20270102160000_sub_limits.sql`): on a job sent to them they can reply and complete it
+  (with the day, engineer and kind of visit it really was), add notes, photos and readings. They can't cancel,
+  delete, move, re-time or hand the job on, or change the business's notes. The `send-sms` function lets them send
+  only "on my way", only for their own job, only to that job's customer.
+- **Portal requests** (`20270102170000_portal_request_limit.sql`): a customer can have 3 requests waiting and send
+  5 a day; the business's own team isn't limited.
+- **Payments from Xero/QuickBooks** are checked for every unpaid invoice, 100 at a time, not just the first page.
+- **Exports**: QuickBooks and Sage rows split the invoice's VAT over its lines (so the lines add up to the invoice
+  to the penny); made-up Sage account refs carry a short tag so two similar names never share an account, and a
+  clash stops the export instead of merging two customers.
+- **Unknown refrigerant or charge** shows "can't tell yet" for CO₂e and leak-check frequency, never "none needed".
+- **Job completion autosaves on the phone** (IndexedDB, per job), so a closed tab or a flat battery doesn't lose
+  what was filled in. Cleared on sign-out and when the job is sent.
+- **Sign-off** shows what the customer is signing for (work, units, leak check, refrigerant, parts) above the form.
+- **Open in Mail** downloads the PDF to attach (a mail link can't carry a file), says so, and is logged as
+  "Drafted in Mail", not as sent.

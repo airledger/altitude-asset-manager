@@ -168,7 +168,7 @@ const VIA_LABEL: Record<SendRow["via"], string> = {
   email: "Emailed",
   share: "Shared",
   download: "Downloaded",
-  "mail-app": "Opened in Mail",
+  "mail-app": "Drafted in Mail",
 };
 export const viaLabel = (v: SendRow["via"]) => VIA_LABEL[v] ?? v;
 
